@@ -62,6 +62,9 @@ lute test snapshots tests -u          # accept new or changed snapshots
   why in a comment.
 - Files and functions are `camelCase`, types are `PascalCase`, constants are `UPPER_CASE`. Lint rule files use the
   rule's `snake_case` name.
+- Classes follow [Luau's guide](https://luau.org/types/object-oriented-programs/): one table that is its own `__index`, a
+  separate data type, `export type Node = setmetatable<NodeData, typeof(Node)>`, and methods written as
+  `function Node.method(self: Node)`. Keep helpers as local functions, because every key of the class table is public.
 - Comments explain what the code cannot: a spec reference, an invariant, a trade-off.
 - Keep status out of docs and comments: what is built, planned or blocked, and which version does what. It goes out of
   date unnoticed. Write lasting rules and reasons; leave status to issues, pull requests and commit messages.
@@ -180,7 +183,7 @@ unsupported features go in an explicit skip list with a reason.
 - **A registry maps `display` to a function.** Algorithms do not require each other.
 - **Shared passes** surround the algorithms: root, leaf, hidden, cached, out-of-flow and rounding.
 - **Node objects are the public API,** and the node table is itself the handle. There are no IDs.
-- **Styles are parsed and validated once, when set.** Layout never reads a string.
+- **Styles are parsed and validated once, when set.** Layout compares keywords but never parses a string.
 - **Each node caches** one final layout and a few measurements.
 - **Rounding is a separate pass** that keeps the unrounded values, so that repeated layouts do not drift.
 

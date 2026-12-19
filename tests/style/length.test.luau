@@ -1,7 +1,5 @@
-const Flow = require("../../src")
+const Length = require("../../src/style/length")
 const test = require("@std/test")
-
-const Length = Flow.Length
 
 test.suite("Length.parse", function(suite)
 	suite:case("reads numbers as pixels", function(assert)
@@ -44,7 +42,8 @@ test.suite("Length.parse", function(suite)
 	suite:case(
 		"rejects numbers and percentages that are not finite, including after conversion to 32 bits",
 		function(assert)
-			const inputs: { Flow.LengthInput } = { math.huge, -math.huge, math.nan, 1e300, string.rep("9", 60) .. "%" }
+			const inputs: { Length.LengthInput } =
+				{ math.huge, -math.huge, math.nan, 1e300, string.rep("9", 60) .. "%" }
 			for _, input in inputs do
 				assert.throwsWith("is not a finite number", Length.parse, input)
 			end
@@ -60,7 +59,7 @@ test.suite("Length.parse", function(suite)
 	end)
 
 	suite:case("points errors at the caller", function(assert)
-		const inputs: { Flow.LengthInput } = { math.huge, "12px" }
+		const inputs: { Length.LengthInput } = { math.huge, "12px" }
 		for _, input in inputs do
 			local line = 0
 			const _, message = pcall(function()

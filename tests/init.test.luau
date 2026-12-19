@@ -13,7 +13,17 @@ end
 test.suite("Flow", function(suite)
 	suite:case("exposes only its public API", function(assert)
 		-- The checker iterates over maps only, not over tables with named fields.
-		assert.eq(sortedKeys(Flow :: { read [string]: unknown }), { "Length" })
-		assert.eq(sortedKeys(Flow.Length :: { read [string]: unknown }), { "AUTO", "isAuto", "parse", "resolve" })
+		assert.eq(sortedKeys(Flow :: { read [string]: unknown }), { "Node" })
+		assert.eq(sortedKeys(Flow.Node :: { read [string]: unknown }), {
+			"__index",
+			"insertChild",
+			"isDirty",
+			"markDirty",
+			"new",
+			"removeChild",
+			"setChildren",
+			"setMeasure",
+			"setStyle",
+		})
 	end)
 end)
