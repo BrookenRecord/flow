@@ -38,14 +38,15 @@ const function rejectMeasured(measure: MeasureFunction, width: unknown, height: 
 end
 
 --- Raises when the node's tree was laid out while its measure function ran, or is still being laid out in another
---- coroutine. Both layouts store their sizes on the same nodes, so this one has to stop before it stores any more.
-const function rejectOverlap(node: Node, measure: MeasureFunction, layoutsBefore: number)
+--- coroutine. Both layouts store their sizes on the same nodes, so this one, which has the number `layout`, has to stop
+--- before it stores any more.
+const function rejectOverlap(node: Node, measure: MeasureFunction, layout: number)
 	local root = node
 	while const parent = root._parent do
 		root = parent
 	end
 	if const latest = root._layoutNumber then
-		if latest > layoutsBefore then
+		if latest > layout then
 			root._dirty = true
 			const source, line = debug.info(measure, "sl")
 			error(
@@ -127,7 +128,7 @@ const function leaf(
 
 	local contentWidth, contentHeight = 0, 0
 	if const measure = node._measure then
-		const layoutsBefore, editsAtStart = Counters.layouts, Counters.editsAtStart
+		const layout, editsAtStart = Counters.running, Counters.editsAtStart
 		const space = vector.create(width or availableWidth, height or availableHeight)
 		const limited = vector.max(minimum, vector.min(space, maximum))
 		const insideWidth = Content.sizeInside(limited.x, contentInset.x)
@@ -139,13 +140,17 @@ const function leaf(
 			contentSpace(space.x, limited.x, contentInset.x, insideWidth),
 			contentSpace(space.y, limited.y, contentInset.y, insideHeight)
 		)
-		if Counters.layouts ~= layoutsBefore then
-			rejectOverlap(node, measure, layoutsBefore)
+		if Counters.running ~= layout then
+			rejectOverlap(node, measure, layout)
+			Counters.running = layout
+			Counters.editsAtStart = editsAtStart
 			if Counters.edits ~= editsAtStart then
 				-- The node may have left the tree since this layout began, which hides an overlap. The edits already leave
-				-- this layout's tree dirty. Counting one more does the same for newer layouts, whose sizes it may overwrite.
-				-- It also keeps the edits visible here after later calls, when `editsAtStart` is that of a newer layout.
+				-- this layout's tree dirty. This layout may go on to overwrite sizes that newer ones stored. Counting an
+				-- edit leaves the trees of those still running dirty, and `lastDisturbed` keeps full layouts stored by any of
+				-- them from being used again.
 				Counters.edits += 1
+				Counters.lastDisturbed = Counters.layouts
 			end
 		end
 		if not (Length.isPixels(measuredWidth) and Length.isPixels(measuredHeight)) then

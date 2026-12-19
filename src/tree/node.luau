@@ -127,6 +127,21 @@ type NodeData = {
 	--- The start is never positive and the end is never negative.
 	_overflowStart: vector,
 	_overflowEnd: vector,
+
+	-- Earlier results, which belong to `cache.luau`.
+	--- `Counters.running` of the newest layout that used the cache, or 0 if none has.
+	_cacheOwner: number,
+	--- The key of the full layout that the private fields above hold, along with those of the descendants.
+	_layoutSpace: vector,
+	_layoutParentSize: vector,
+	--- The number of the layout that stored it, or 0 when there is none.
+	_layoutStoredBy: number,
+	--- Keys and sizes of earlier measurements. Nil until there is one, because many nodes are never measured.
+	_measurements: { vector }?,
+	--- The place in `_measurements` for the next one, counted from 0 in whole measurements.
+	_nextMeasurement: number,
+	--- One bit for each place in `_measurements`: whether it was used recently.
+	_recentMeasurements: number,
 }
 
 export type Node = setmetatable<NodeData, typeof(Node)>
@@ -256,6 +271,13 @@ function Node.new(style: StyleInput?, children: { read Node }?): Node
 		_scrollbarSize = vector.zero,
 		_overflowStart = vector.zero,
 		_overflowEnd = vector.zero,
+		_cacheOwner = 0,
+		_layoutSpace = vector.zero,
+		_layoutParentSize = vector.zero,
+		_layoutStoredBy = 0,
+		_measurements = nil,
+		_nextMeasurement = 0,
+		_recentMeasurements = 0,
 	}, Node)
 	if children ~= nil then
 		const copy, problem = readChildren(node, children)

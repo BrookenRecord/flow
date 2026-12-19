@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: CompeyDev/setup-rokit@v0.2.2
+      # Installs the type definitions that the `.config.luau` files in `.lute/` and `tests/` point to.
+      - name: Install type definitions
+        run: lute setup
       - name: Check
         run: lute run check
       - name: Test

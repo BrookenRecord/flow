@@ -1,0 +1,401 @@
+--- Random testing of relayout. Changes random trees in random ways, lays them out again and again, and compares each
+--- layout that Flow marks clean with that of a new copy of the tree, which never uses a cache.
+---
+--- Measure functions misbehave at random: they raise, change nodes, lay out trees and yield, so that several layouts are
+--- in progress at once.
+
+const Contract = require("../../src/compute/contract")
+const Counters = require("../../src/tree/counters")
+const Dispatch = require("../../src/compute/dispatch")
+const Flow = require("../../src")
+const compute = require("./compute")
+const probe = require("./probe")
+const stack = require("./stack")
+const text = require("./text")
+
+const Node = Flow.Node
+
+type Node = Flow.Node
+type Request = Contract.Request
+type Rounding = { read width: Flow.AvailableSpace, read height: Flow.AvailableSpace, read rounding: boolean }
+
+--- Uses both algorithms for children in the same tree.
+const function mixed(
+	node: Node,
+	request: Request,
+	ignoreSizeStyles: boolean,
+	knownWidth: number?,
+	knownHeight: number?,
+	parentWidth: number?,
+	parentHeight: number?,
+	width: number,
+	height: number
+): vector
+	const algorithm = if node._style.direction == "rtl" then probe else stack
+	return algorithm(node, request, ignoreSizeStyles, knownWidth, knownHeight, parentWidth, parentHeight, width, height)
+end
+
+const NODES = 12
+const MAX_DEPTH = 4
+const MAX_THREADS = 3
+const FAILURE = "failed on purpose"
+
+const SPACES: { Flow.AvailableSpace } = { 0, 33.3, 80, 80.00000001, 200, "min-content", "max-content" }
+const ROOMS = { 0, -0, 33.3, 33.30000001, 80, math.huge, -math.huge }
+const REQUESTS: { Request } = { "measureWidth", "measureHeight", "measureBoth" }
+const CONTENTS = { text("HH HHH H"), text("HHHHHH"), text("H H H H H", 7.3) }
+
+const function chance(probability: number): boolean
+	return math.random() < probability
+end
+
+const function pick<T>(options: { T }): T
+	return options[math.random(#options)]
+end
+
+const function maybe<T>(probability: number, value: T): T?
+	return if chance(probability) then value else nil
+end
+
+const function randomStyle(): Flow.StyleInput
+	const lengths: { number | string } = { 0, 12, 33.3, 60, "50%", "33%", "100%" }
+	const edges: { number | string } = { 1, 5.6, "10%" }
+	return {
+		display = if chance(0.15) then "none" else "flex",
+		direction = if chance(0.4) then "rtl" else "ltr",
+		boxSizing = if chance(0.3) then "content-box" else "border-box",
+		overflow = if chance(0.2) then "scroll" else "visible",
+		scrollbarWidth = maybe(0.5, 4),
+		position = if chance(0.2) then "relative" else "static",
+		left = maybe(0.2, pick(edges)),
+		width = maybe(0.5, pick(lengths)),
+		height = maybe(0.3, pick(lengths)),
+		minWidth = maybe(0.2, pick(lengths)),
+		maxWidth = maybe(0.2, pick(lengths)),
+		minHeight = maybe(0.1, pick(lengths)),
+		maxHeight = maybe(0.1, pick(lengths)),
+		aspectRatio = maybe(0.2, 1.5),
+		margin = maybe(0.2, pick(edges)),
+		padding = maybe(0.3, pick(edges)),
+		border = maybe(0.2, 1.5),
+	}
+end
+
+const function rootOf(node: Node): Node
+	local root = node
+	while const parent = root._parent do
+		root = parent
+	end
+	return root
+end
+
+const function heightOf(node: Node): number
+	local height = 0
+	for _, child in node._children do
+		height = math.max(height, heightOf(child))
+	end
+	return height + 1
+end
+
+const function depthOf(node: Node): number
+	local depth = 1
+	while const parent = node._parent do
+		node = parent
+		depth += 1
+	end
+	return depth
+end
+
+--- Runs `callback`, then makes Flow forget that it did.
+const function unnoticed(callback: () -> ())
+	const before = table.clone(Counters)
+	callback()
+	for name, value in before :: { [string]: number } do
+		(Counters :: { [string]: number })[name] = value
+	end
+end
+
+export type Counts = { clean: number, dirty: number, raised: number, measured: number }
+
+--- Runs `steps` random steps. Raises with a description of the first wrong result. The same seed gives the same steps.
+const function run(seed: number, steps: number): Counts
+	Dispatch.algorithms.flex = mixed
+	math.randomseed(seed)
+	const counts: Counts = { clean = 0, dirty = 0, raised = 0, measured = 0 }
+	const nodes: { Node } = {}
+	--- What each node's measure function measures. Missing for nodes without one.
+	const contents: { [Node]: Flow.MeasureFunction } = {}
+	const threads: { thread } = {}
+	--- The node whose measure function each of them last paused in.
+	const waiting: { [thread]: Node } = {}
+	--- How likely measure functions are to misbehave, and to pause if a thread runs them.
+	local mischief, pauses = 0, 0
+	local act: (nested: boolean) -> ()
+
+	const function copy(node: Node): Node
+		const children: { Node } = {}
+		for index, child in node._children do
+			children[index] = copy(child)
+		end
+		const result = Node.new(nil, children)
+		result._style = node._style
+		result._measure = contents[node]
+		-- A cache that belongs to a newer layout is never used.
+		result._cacheOwner = math.huge
+		return result
+	end
+
+	const function compare(actual: Node, expected: Node, path: string)
+		const fields = expected :: { read [string]: unknown }
+		for name, value in actual :: { read [string]: unknown } do
+			if type(value) == "vector" and name ~= "_layoutSpace" and name ~= "_layoutParentSize" then
+				if fields[name] ~= value then
+					error(`seed {seed}: {path}{name} is {value}, expected {fields[name]}`, 0)
+				end
+			end
+		end
+		for name, value in expected.layout :: { read [string]: number } do
+			const got = (actual.layout :: { read [string]: number })[name]
+			if got ~= value then
+				error(`seed {seed}: {path}{name} is {got}, expected {value}`, 0)
+			end
+		end
+		for index, child in actual._children do
+			compare(child, expected._children[index], `{path}{index}.`)
+		end
+	end
+
+	const function layOut(root: Node, options: Rounding)
+		const editsBefore, layoutsBefore = Counters.edits, Counters.layouts
+		const succeeded, problem = pcall(Flow.computeLayout, root, options)
+		if not succeeded then
+			const message = tostring(problem)
+			if not (string.find(message, FAILURE, 1, true) or string.find(message, "was laid out again", 1, true)) then
+				error(`seed {seed}: {message}`, 0)
+			elseif Counters.layouts == layoutsBefore + 1 and not root:isDirty() then
+				-- A newer layout may have finished meanwhile, and then the root is clean for a good reason.
+				error(`seed {seed}: a failed layout left its root clean`, 0)
+			end
+			counts.raised += 1
+		elseif root:isDirty() then
+			if Counters.edits == editsBefore then
+				error(`seed {seed}: a layout that nothing disturbed left its root dirty`, 0)
+			end
+			counts.dirty += 1
+		else
+			counts.clean += 1
+			unnoticed(function()
+				const expected = copy(root)
+				Flow.computeLayout(expected, options)
+				compare(root, expected, "")
+			end)
+		end
+	end
+
+	const function measure(node: Node)
+		const ignore = chance(0.3)
+		const knownWidth, knownHeight = maybe(0.3, pick({ 0, -0, 33.3, 80 })), maybe(0.3, pick({ 0, 20 }))
+		const parentWidth, parentHeight = maybe(0.6, pick({ 0, 80, 120 })), maybe(0.6, pick({ 0, 80, 120 }))
+		const width, height = pick(ROOMS), pick(ROOMS)
+		const function ask(asked: Node, request: Request): vector
+			return compute(asked, request, ignore, knownWidth, knownHeight, parentWidth, parentHeight, width, height)
+		end
+		-- Twice, because a measurement of one side must not answer for the other.
+		for _ = 1, 2 do
+			const request = pick(REQUESTS)
+			const size = ask(node, request)
+			counts.measured += 1
+			unnoticed(function()
+				const expected = ask(copy(node), request)
+				if
+					(request ~= "measureHeight" and size.x ~= expected.x)
+					or (request ~= "measureWidth" and size.y ~= expected.y)
+				then
+					error(`seed {seed}: {request} gave {size}, expected {expected}`, 0)
+				end
+			end)
+		end
+	end
+
+	const function setContent(node: Node)
+		if #node._children > 0 then
+			return
+		end
+		if chance(0.2) then
+			contents[node] = nil
+			node:setMeasure(nil)
+			return
+		end
+		contents[node] = pick(CONTENTS)
+		if node._measure and chance(0.7) then
+			node:markDirty()
+			return
+		end
+		node:setMeasure(function(...)
+			-- The answer is that for the content before any mischief, as if it took time to work out.
+			const content = contents[node] or CONTENTS[1]
+			for _ = 1, 2 do
+				if chance(mischief) then
+					act(true)
+				end
+				const thread = coroutine.running()
+				if chance(pauses) and table.find(threads, thread) then
+					waiting[thread] = node
+					coroutine.yield()
+				end
+			end
+			if chance(mischief / 2) then
+				error(FAILURE, 0)
+			end
+			return content(...)
+		end)
+	end
+
+	const function move(node: Node)
+		const parent = pick(nodes)
+		if chance(0.3) then
+			if const old = node._parent then
+				old:removeChild(node)
+			end
+		elseif rootOf(parent) ~= node and parent ~= node and not parent._measure then
+			local above: Node? = parent
+			while above do
+				if above == node then
+					return
+				end
+				above = above._parent
+			end
+			if depthOf(parent) + heightOf(node) <= MAX_DEPTH then
+				parent:insertChild(node)
+				if chance(0.2) then
+					const children = table.clone(parent._children)
+					table.insert(children, 1, table.remove(children) :: Node)
+					parent:setChildren(children)
+				end
+			end
+		end
+	end
+
+	const function resume(thread: thread, ...: unknown)
+		const resumed, problem = coroutine.resume(thread, ...)
+		if not resumed then
+			error(problem, 0)
+		end
+		if coroutine.status(thread) == "dead" then
+			table.remove(threads, table.find(threads, thread))
+		end
+	end
+
+	const function start(root: Node, options: Rounding): thread
+		const thread = coroutine.create(layOut)
+		table.insert(threads, thread)
+		resume(thread, root, options)
+		return thread
+	end
+
+	--- Lays out a tree that starts out clean, takes the part that this waits in out of the tree, and lays that out too
+	--- before either layout is finished. Random steps hardly ever do all of this in order.
+	const function overlap(root: Node)
+		const function options(): Rounding
+			return { width = pick(SPACES), height = pick(SPACES), rounding = chance(0.5) }
+		end
+		layOut(root, options())
+		pauses = 0.5
+		const older = start(root, options())
+		const node = waiting[older]
+		const parent = node and node._parent
+		if coroutine.status(older) == "suspended" and node and parent then
+			parent:removeChild(node)
+			if const above = parent._parent then
+				above:removeChild(parent)
+			end
+			const newerOptions = options()
+			const newer = start(parent, newerOptions)
+			-- It measures before it lays out, so it has to pause a few times to be halfway through the latter.
+			for _ = 1, math.random(0, 6) do
+				if coroutine.status(newer) == "suspended" then
+					resume(newer)
+				end
+			end
+			pauses = 0
+			for _, thread in if chance(0.7) then { older, newer } else { newer, older } do
+				if coroutine.status(thread) == "suspended" then
+					resume(thread)
+				end
+			end
+			layOut(parent, newerOptions)
+		end
+		pauses = 0
+	end
+
+	--- A new tree with room for two layouts to pause in different places and overwrite each other.
+	const function pausingTree(): Node
+		const function leaf(): Node
+			const node = Node.new(randomStyle())
+			setContent(node)
+			return node
+		end
+		const inner = Node.new(randomStyle(), { leaf(), leaf() })
+		return Node.new(randomStyle(), { Node.new(randomStyle(), { leaf(), leaf(), inner }) })
+	end
+
+	--- What each root was last laid out with, because caches matter most when that is repeated.
+	const latest: { [Node]: Rounding } = {}
+
+	act = function(nested: boolean)
+		const node = pick(nodes)
+		const choice = math.random()
+		if choice < 0.15 then
+			node:setStyle(randomStyle())
+		elseif choice < 0.25 then
+			setContent(node)
+		elseif choice < 0.45 then
+			move(node)
+		elseif choice < 0.5 then
+			node:setStyle({ display = if node._style.display == "none" then "flex" else "none" })
+		elseif choice < 0.6 and mischief == 0 then
+			measure(node)
+		elseif choice < 0.65 and mischief == 0 then
+			overlap(if chance(0.2) then rootOf(node) else pausingTree())
+		else
+			const root = rootOf(node)
+			local options = latest[root]
+			if options == nil or chance(0.4) then
+				options = { width = pick(SPACES), height = pick(SPACES), rounding = chance(0.5) }
+				latest[root] = options
+			end
+			if nested or #threads >= MAX_THREADS or chance(0.5) then
+				layOut(root, options)
+			else
+				start(root, options)
+			end
+		end
+	end
+
+	for index = 1, NODES do
+		const node = Node.new(randomStyle())
+		nodes[index] = node
+		setContent(node)
+		move(node)
+	end
+	for step = 1, steps do
+		-- Without mischief most of the time, so that nodes also get to be clean. Layouts started before then stay paused
+		-- for a while, as others finish undisturbed.
+		mischief = if step % 40 < 25 then 0 else 0.08
+		pauses = mischief * 2
+		if #threads > 0 and chance(0.15) then
+			resume(pick(threads))
+		else
+			act(false)
+		end
+		for _, node in nodes do
+			const parent = node._parent
+			if parent and node:isDirty() and not parent:isDirty() then
+				error(`seed {seed}: a dirty node has a clean parent`, 0)
+			end
+		end
+	end
+	return counts
+end
+
+return run

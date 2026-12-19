@@ -1,6 +1,7 @@
 --- Hands each node to the code that lays it out. Parents size and lay out their children through `compute`, so no
---- algorithm needs to know which kind of child it has.
+--- algorithm needs to know which kind of child it has, or that earlier results are reused.
 
+const Cache = require("../tree/cache")
 const Contract = require("./contract")
 const Node = require("../tree/node")
 const Style = require("../style/style")
@@ -36,13 +37,7 @@ const function compute(
 		return vector.zero
 	end
 
-	const algorithm = if #node._children == 0 then leaf else algorithms[display]
-	if algorithm == nil then
-		-- Level 0, because the line to blame is any number of calls away.
-		error(`Cannot lay out a node with children: no algorithm for display "{display}"`, 0)
-	end
-	return algorithm(
-		node,
+	const space, parentSize = Cache.toKey(
 		request,
 		ignoreSizeStyles,
 		knownWidth,
@@ -52,6 +47,29 @@ const function compute(
 		availableWidth,
 		availableHeight
 	)
+	if const size = Cache.find(node, request, space, parentSize) then
+		return size
+	end
+
+	const algorithm = if #node._children == 0 then leaf else algorithms[display]
+	if algorithm == nil then
+		-- Level 0, because the line to blame is any number of calls away.
+		error(`Cannot lay out a node with children: no algorithm for display "{display}"`, 0)
+	end
+	-- The numbers come from the key. Calls with equal keys are then the same call, even where 64-bit numbers differed.
+	const size = algorithm(
+		node,
+		request,
+		ignoreSizeStyles,
+		knownWidth and space.x,
+		knownHeight and space.y,
+		parentWidth and parentSize.x,
+		parentHeight and parentSize.y,
+		space.x,
+		space.y
+	)
+	Cache.store(node, request, space, parentSize, size)
+	return size
 end
 
 return table.freeze({

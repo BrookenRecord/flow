@@ -129,6 +129,9 @@ When bumping Lute or StyLua, read the [Luau releases](https://github.com/luau-la
 [syntax docs](https://luau.org/syntax), and add what Flow should use to the table above. An accepted RFC does not prove
 that a feature has shipped.
 
+When Lute's version number changes, also update the `~/.lute/typedefs/` paths in `.lute/.config.luau`,
+`tests/.config.luau` and `.vscode/settings.json`, and run `lute setup`. `check` does not notice old paths.
+
 ## Vectors
 
 A `vector` is three 32-bit floats stored inside Luau's normal 16-byte value. It needs no heap allocation, so it takes
@@ -194,7 +197,11 @@ prints; Lute compares its output with the `.snap` file beside it.
 - **Shared passes** surround the algorithms: root, leaf, hidden, cached, out-of-flow and rounding.
 - **Node objects are the public API,** and the node table is itself the handle. There are no IDs.
 - **Styles are parsed and validated once, when set.** Layout compares keywords but never parses a string.
-- **Each node caches** one final layout and a few measurements.
+- **Each node caches** one final layout and a few measurements. Algorithms do not know about it, but rely on its rule: a
+  result may depend only on the contract's parameters, the style, the children and the measure function. A new parameter
+  goes into the key in `src/tree/cache.luau`, and a new output has to be stored with the result.
+- **Changing a node only marks it dirty.** A layout clears the old results of a dirty node when it first reaches it, so
+  a pass that marks nodes clean without asking for their size has to clear their caches itself.
 - **Rounding changes only what hosts see.** It happens as the walk copies to `node.layout` and leaves the private fields
   alone, so repeated layouts do not drift. Algorithms and measure functions work with unrounded sizes.
 
