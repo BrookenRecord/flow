@@ -15,30 +15,33 @@ const KIND_AUTO = 2
 
 const AUTO: Length = vector.create(0, 0, KIND_AUTO)
 
-const function requireFinite(length: Length, input: LengthInput): Length
-	-- Checked on the vector because converting to 32 bits turns very large numbers into infinity.
-	if not (math.isfinite(length.x) and math.isfinite(length.y)) then
-		error(`Length {input} is not a finite number`, 3)
+const PERCENTAGE = "^([+-]?%d*%.?%d+)%%$"
+
+--- Converts a style value to a length, or returns nil when it is not a valid one.
+const function tryParse(input: LengthInput): Length?
+	local length: Length? = nil
+	if type(input) == "number" then
+		length = vector.create(0, input, KIND_PIXELS)
+	elseif input == "auto" then
+		length = AUTO
+	elseif type(input) == "string" then
+		const digits = string.match(input, PERCENTAGE)
+		if const percent = tonumber(digits) then
+			length = vector.create(percent, 0, KIND_PERCENT)
+		end
 	end
-	return length
+	-- Checked on the vector because converting to 32 bits turns very large numbers into infinity.
+	return if length and math.isfinite(length.x) and math.isfinite(length.y) then length else nil
 end
 
 --- Converts a style value to a length. Errors, blaming the caller, when the value is not a valid length.
 const function parse(input: LengthInput): Length
-	if type(input) == "number" then
-		return requireFinite(vector.create(0, input, KIND_PIXELS), input)
-	elseif input == "auto" then
-		return AUTO
+	if const length = tryParse(input) then
+		return length
+	elseif type(input) == "number" or (type(input) == "string" and string.match(input, PERCENTAGE)) then
+		error(`Length {input} is not a finite number`, 2)
 	end
-
-	local got: string = type(input)
-	if type(input) == "string" then
-		const digits = string.match(input, "^([+-]?%d*%.?%d+)%%$")
-		if const percent = tonumber(digits) then
-			return requireFinite(vector.create(percent, 0, KIND_PERCENT), input)
-		end
-		got = `"{input}"`
-	end
+	const got = if type(input) == "string" then `"{input}"` else type(input)
 	error(`Expected a length such as 12, "50%" or "auto", got {got}`, 2)
 end
 
@@ -61,6 +64,7 @@ end
 return table.freeze({
 	AUTO = AUTO,
 	parse = parse,
+	tryParse = tryParse,
 	isAuto = isAuto,
 	resolve = resolve,
 })

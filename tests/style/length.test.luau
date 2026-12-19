@@ -41,11 +41,15 @@ test.suite("Length.parse", function(suite)
 		end
 	end)
 
-	suite:case("rejects numbers that are not finite, including after conversion to 32 bits", function(assert)
-		for _, input in { math.huge, -math.huge, math.nan, 1e300 } do
-			assert.throwsWith("is not a finite number", Length.parse, input)
+	suite:case(
+		"rejects numbers and percentages that are not finite, including after conversion to 32 bits",
+		function(assert)
+			const inputs: { Flow.LengthInput } = { math.huge, -math.huge, math.nan, 1e300, string.rep("9", 60) .. "%" }
+			for _, input in inputs do
+				assert.throwsWith("is not a finite number", Length.parse, input)
+			end
 		end
-	end)
+	)
 
 	suite:case("rejects other types from untyped callers", function(assert)
 		const parse = Length.parse :: (unknown) -> unknown
@@ -53,6 +57,18 @@ test.suite("Length.parse", function(suite)
 			assert.throwsWith(`got {type(input)}`, parse, input)
 		end
 		assert.throwsWith("got nil", parse, nil)
+	end)
+
+	suite:case("points errors at the caller", function(assert)
+		const inputs: { Flow.LengthInput } = { math.huge, "12px" }
+		for _, input in inputs do
+			local line = 0
+			const _, message = pcall(function()
+				line = debug.info(1, "l") + 1
+				Length.parse(input)
+			end)
+			assert.that(string.find(tostring(message), `length.test.luau:{line}: `, 1, true) ~= nil, tostring(message))
+		end
 	end)
 end)
 
