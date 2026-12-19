@@ -30,6 +30,8 @@ test.suite("Flow.computeLayout", function(suite)
 			borderRight = 0,
 			borderBottom = 0,
 			borderLeft = 0,
+			unroundedContentWidth = 0,
+			unroundedContentHeight = 0,
 		}
 		const node = Node.new({ width = 10, padding = 1 })
 		assert.eq(node.layout, expected)
@@ -66,6 +68,8 @@ test.suite("Flow.computeLayout", function(suite)
 			borderRight = 6,
 			borderBottom = 7,
 			borderLeft = 8,
+			unroundedContentWidth = 78,
+			unroundedContentHeight = 24,
 		})
 		assert.that(node._marginStart == vector.create(3, 2) and node._marginEnd == vector.zero)
 		node:setStyle({ width = 30 })
@@ -107,7 +111,7 @@ test.suite("Flow.computeLayout", function(suite)
 	end)
 
 	suite:case("offsets only a relative root by its insets", function(assert)
-		const known = { width = 100, height = 200 }
+		const known: Flow.LayoutOptions = { width = 100, height = 200 }
 		const function offset(direction: "ltr" | "rtl", left: (number | string)?, right: (number | string)?): number
 			const node = Node.new({ position = "relative", direction = direction, left = left, right = right })
 			Flow.computeLayout(node, known)
@@ -200,6 +204,8 @@ test.suite("Flow.computeLayout errors", function(suite)
 			[`Expected height to be {spaces}, got 1e+300`] = options({ height = 1e300 }),
 			[`Expected height to be {spaces}, got "50%"`] = options({ height = "50%" }),
 			[`Expected width to be {spaces}, got boolean`] = options({ width = false }),
+			['Expected rounding to be a boolean, got "no"'] = options({ rounding = "no" }),
+			["Expected rounding to be a boolean, got 0"] = options({ rounding = 0 }),
 		}
 		for message, callback in mistakes do
 			const succeeded, raised = pcall(callback)

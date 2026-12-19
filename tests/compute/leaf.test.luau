@@ -225,6 +225,16 @@ test.suite("Leaf measuring", function(suite)
 		assert.eq(calls, { "nil nil 70 60", "nil nil 75 65", "nil nil 90 80" })
 	end)
 
+	suite:case("lets the minimum beat the maximum for the space too", function(assert)
+		const measure, calls = recorder(0, 0)
+		const limits: Flow.StyleInput = { minWidth = 100, maxWidth = 50, minHeight = 80, maxHeight = 40 }
+		for _, space in { 30, 70, 200 } do
+			Flow.computeLayout(leaf(limits, measure), { width = space, height = space })
+		end
+		Flow.computeLayout(leaf(limits, measure))
+		assert.eq(calls, table.create(4, "nil nil 100 80"))
+	end)
+
 	suite:case("lets the maximum replace max-content", function(assert)
 		const words = "HH HH HH HH"
 		assert.eq(sizeOf(leaf({ maxWidth = 50 }, text(words))), { 50, 20 })
@@ -244,9 +254,28 @@ test.suite("Leaf measuring", function(suite)
 		assert.eq(calls, { "nil nil min-content 30", "nil nil min-content min-content" })
 	end)
 
+	suite:case("compares each side's minimum with the insets of that side", function(assert)
+		const smallest: Flow.LayoutOptions = { width = "min-content", height = "min-content" }
+		const measure, calls = recorder(0, 0)
+		-- 30 exceeds the insets of only one side: the vertical ones first, then the horizontal ones.
+		for _, padding in { { 20, 5 }, { 5, 20 } } do
+			const style: Flow.StyleInput = {
+				minWidth = 30,
+				minHeight = 30,
+				paddingLeft = padding[1],
+				paddingRight = padding[1],
+				paddingTop = padding[2],
+				paddingBottom = padding[2],
+			}
+			Flow.computeLayout(leaf(style, measure), smallest)
+		end
+		assert.eq(calls, { "nil nil min-content 20", "nil nil 20 min-content" })
+	end)
+
 	suite:case("rounds results up, and the sizes it passes to the nearest, to 1/64", function(assert)
-		assert.eq(sizeOf(leaf({}, fixed(10 + 1 / 1000, 1 / 128))), { 10 + 1 / 64, 1 / 64 })
-		assert.eq(sizeOf(leaf({}, fixed(10 + 3 / 64, 7))), { 10 + 3 / 64, 7 })
+		const exact: Flow.LayoutOptions = { rounding = false }
+		assert.eq(sizeOf(leaf({}, fixed(10 + 1 / 1000, 1 / 128)), exact), { 10 + 1 / 64, 1 / 64 })
+		assert.eq(sizeOf(leaf({}, fixed(10 + 3 / 64, 7)), exact), { 10 + 3 / 64, 7 })
 		const measure, calls = recorder(0, 0)
 		Flow.computeLayout(leaf({ width = 10.01, maxHeight = 10.02 }, measure))
 		Flow.computeLayout(leaf({ height = 10.01 }, measure), { width = 10.02 })

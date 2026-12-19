@@ -173,7 +173,7 @@ test.suite("Nested layout", function(suite)
 				node:setMeasure(text("HH HHH H", 7 + step / 997))
 				const inner = Node.new({ padding = padding, margin = padding }, { node })
 				const root = Node.new({ padding = padding }, { inner, Node.new({ width = 5 }) })
-				Flow.computeLayout(root)
+				Flow.computeLayout(root, { rounding = false })
 				const lines = node.layout.height - 2 * padding
 				assert.that(math.abs(lines - 10) < 0.001, `padding {padding}, step {step}: {lines} high`)
 			end

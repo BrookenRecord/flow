@@ -1,5 +1,6 @@
 --- Layout for nodes without children: their style and their measure function decide their size.
 
+const Content = require("./content")
 const Contract = require("./contract")
 const Counters = require("../tree/counters")
 const Length = require("../style/length")
@@ -14,32 +15,16 @@ const function clamp(size: number, minimum: number, maximum: number): number
 	return math.max(minimum, math.min(size, maximum))
 end
 
---- Sizes pass through 32-bit vectors and have padding added and removed, so they come back very slightly different. Text
---- that got back less than it asked for would wrap again. Measured sizes are therefore rounded up to a multiple of 1/64,
---- and the sizes passed to a measure function to the nearest one, which undoes the error. Multiples of 1/64 are exact in
---- 32 bits below 262,144 pixels. Chrome's unit is also 1/64 of a pixel.
-const UNITS_PER_PIXEL = 64
-
-const function roundUp(size: number): number
-	return math.ceil(size * UNITS_PER_PIXEL) / UNITS_PER_PIXEL
-end
-
---- Converts a size of the border box to one of the content box, as a measure function takes it. `inset` is what
---- surrounds the content.
-const function contentSize(size: number, inset: number): number
-	return math.round(math.max(size - inset, 0) * UNITS_PER_PIXEL) / UNITS_PER_PIXEL
-end
-
---- Converts available space to the form a measure function takes. As in Chrome, but not Taffy, a maximum limits unlimited
---- space and a minimum limits min-content, so that text wraps at the size its box will have.
-const function contentSpace(available: number, minimum: number, maximum: number, inset: number): AvailableSpace
-	const limited = clamp(available, minimum, maximum)
+--- Converts available space to the form a measure function takes. `limited` is that space within the node's minimum and
+--- maximum, and `content` is what `inset` leaves of it. As in Chrome, but not Taffy, a maximum limits unlimited space and
+--- a minimum limits min-content, so that text wraps at the size its box will have.
+const function contentSpace(available: number, limited: number, inset: number, content: number): AvailableSpace
 	if limited == math.huge then
 		return "max-content"
 	elseif available == -math.huge and limited <= inset then
 		return "min-content"
 	end
-	return contentSize(limited, inset)
+	return content
 end
 
 --- Rejects a result that layout cannot use, pointing at the measure function because no caller is at fault.
@@ -143,11 +128,16 @@ const function leaf(
 	local contentWidth, contentHeight = 0, 0
 	if const measure = node._measure then
 		const layoutsBefore, editsAtStart = Counters.layouts, Counters.editsAtStart
+		const space = vector.create(width or availableWidth, height or availableHeight)
+		const limited = vector.max(minimum, vector.min(space, maximum))
+		const insideWidth = Content.sizeInside(limited.x, contentInset.x)
+		const insideHeight = Content.sizeInside(limited.y, contentInset.y)
 		const measuredWidth, measuredHeight = measure(
-			width and contentSize(width, contentInset.x),
-			height and contentSize(height, contentInset.y),
-			contentSpace(width or availableWidth, minimum.x, maximum.x, contentInset.x),
-			contentSpace(height or availableHeight, minimum.y, maximum.y, contentInset.y)
+			-- A known size is within its limits already.
+			width and insideWidth,
+			height and insideHeight,
+			contentSpace(space.x, limited.x, contentInset.x, insideWidth),
+			contentSpace(space.y, limited.y, contentInset.y, insideHeight)
 		)
 		if Counters.layouts ~= layoutsBefore then
 			rejectOverlap(node, measure, layoutsBefore)
@@ -161,8 +151,8 @@ const function leaf(
 		if not (Length.isPixels(measuredWidth) and Length.isPixels(measuredHeight)) then
 			rejectMeasured(measure, measuredWidth, measuredHeight)
 		end
-		contentWidth = roundUp(measuredWidth)
-		contentHeight = roundUp(measuredHeight)
+		contentWidth = Content.roundUp(measuredWidth)
+		contentHeight = Content.roundUp(measuredHeight)
 	end
 
 	const usedWidth = width or clamp(contentWidth + contentInset.x, minimum.x, maximum.x)
