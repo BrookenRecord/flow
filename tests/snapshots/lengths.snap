@@ -1,0 +1,9 @@
+length  nil     0       200     inf
+0       0       0       0       0
+12      12      12      12      12
+-4.5    -4.5    -4.5    -4.5    -4.5
+0%      nil     0       0       nil
+50%     nil     0       100     nil
+-25%    nil     0       -50     nil
+33.3%   nil     0       66.6    nil
+auto    nil     nil     nil     nil
