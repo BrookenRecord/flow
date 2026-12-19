@@ -1,6 +1,3 @@
---!optimize 1
--- Error levels count calls, and optimization level 2 can inline a call away. Nothing here runs during layout.
-
 --- Styles: the properties a host sets on a node, and the validated form that layout reads.
 
 const Length = require("./length")
@@ -103,64 +100,11 @@ export type Style = {
 	read borderLeft: Length,
 }
 
--- stylua: ignore
-const PROPERTIES: { keyof<StyleInput> } = {
-	"display", "boxSizing", "direction", "position", "overflow", "overflowX", "overflowY", "scrollbarWidth",
-	"inset", "top", "right", "bottom", "left",
-	"width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight", "aspectRatio",
-	"margin", "marginTop", "marginRight", "marginBottom", "marginLeft",
-	"padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
-	"border", "borderTop", "borderRight", "borderBottom", "borderLeft",
-}
-
-const IS_PROPERTY: { [unknown]: boolean } = {}
-for _, property in PROPERTIES do
-	IS_PROPERTY[property] = true
-end
-
-const DISPLAY: { Display } = { "flex", "none" }
-const BOX_SIZING: { BoxSizing } = { "border-box", "content-box" }
-const DIRECTION: { Direction } = { "ltr", "rtl" }
-const POSITION: { Position } = { "static", "relative", "absolute", "fixed", "sticky" }
-const OVERFLOW: { Overflow } = { "visible", "clip", "hidden", "scroll" }
-
-type LengthRule = {
-	read auto: boolean,
-	read percent: boolean,
-	read negative: boolean,
+type Rule = {
+	--- Completes the sentence "Expected width to be ...".
 	read expected: string,
+	read accepts: (value: unknown) -> boolean,
 }
-
---- Margins and insets.
-const OFFSET: LengthRule = {
-	auto = true,
-	percent = true,
-	negative = true,
-	expected = 'a finite number, a finite percentage such as "50%", or "auto"',
-}
---- Preferred and minimum sizes.
-const SIZE: LengthRule = {
-	auto = true,
-	percent = true,
-	negative = false,
-	expected = 'a non-negative finite number, a non-negative finite percentage such as "50%", or "auto"',
-}
---- Maximum sizes and padding.
-const EXTENT: LengthRule = {
-	auto = false,
-	percent = true,
-	negative = false,
-	expected = 'a non-negative finite number or a non-negative finite percentage such as "50%"',
-}
---- Borders and scrollbars.
-const PIXELS: LengthRule = {
-	auto = false,
-	percent = false,
-	negative = false,
-	expected = "a non-negative finite number",
-}
-
-const ZERO = Length.parse(0)
 
 const function describe(value: unknown): string
 	if type(value) == "string" then
@@ -169,52 +113,91 @@ const function describe(value: unknown): string
 	return if type(value) == "number" then tostring(value) else type(value)
 end
 
-const function readKeyword<T>(property: string, value: T?, keywords: { T }, default: T, level: number): T
-	if value == nil then
-		return default
-	elseif table.find(keywords, value) then
-		return value
-	end
-	const expected: { string } = {}
+const function oneOf<T>(keywords: { T }): Rule
+	const names: { string } = {}
+	const known: { [unknown]: boolean } = {}
 	for _, keyword in keywords do
-		table.insert(expected, describe(keyword))
+		table.insert(names, describe(keyword))
+		known[keyword] = true
 	end
-	error(`Expected {property} to be {table.concat(expected, " or ")}, got {describe(value)}`, level)
+	return {
+		expected = table.concat(names, " or "),
+		accepts = function(value)
+			return known[value] == true
+		end,
+	}
 end
 
-const function readLength(
-	property: string,
-	value: LengthInput?,
-	rule: LengthRule,
-	default: Length,
-	level: number
-): Length
-	if value == nil then
-		return default
-	end
+const function isNonNegative(value: unknown): boolean
 	const length = Length.tryParse(value)
-	if
-		length
-		and (rule.auto or not Length.isAuto(length))
-		and (rule.percent or type(value) == "number")
-		and (rule.negative or (length.x >= 0 and length.y >= 0))
-	then
-		return length
-	end
-	error(`Expected {property} to be {rule.expected}, got {describe(value)}`, level)
+	return length ~= nil and length.x >= 0 and length.y >= 0
 end
 
-const function readAspectRatio(value: number?, level: number): number?
-	if value == nil then
-		return nil
-	elseif type(value) == "number" then
+--- Margins and insets.
+const OFFSET: Rule = {
+	expected = 'a finite number, a finite percentage such as "50%", or "auto"',
+	accepts = function(value)
+		return Length.tryParse(value) ~= nil
+	end,
+}
+--- Preferred and minimum sizes.
+const SIZE: Rule = {
+	expected = 'a non-negative finite number, a non-negative finite percentage such as "50%", or "auto"',
+	accepts = isNonNegative,
+}
+--- Maximum sizes and padding.
+const EXTENT: Rule = {
+	expected = 'a non-negative finite number or a non-negative finite percentage such as "50%"',
+	accepts = function(value)
+		return value ~= "auto" and isNonNegative(value)
+	end,
+}
+--- Borders and scrollbars.
+const PIXELS: Rule = {
+	expected = "a non-negative finite number",
+	accepts = function(value)
+		return type(value) == "number" and isNonNegative(value)
+	end,
+}
+const RATIO: Rule = {
+	expected = "a finite number above 0",
+	accepts = function(value)
+		if type(value) ~= "number" then
+			return false
+		end
 		-- Checked as a 32-bit number because layout multiplies and divides 32-bit sizes by it.
 		const ratio = vector.create(value, 0).x
-		if ratio > 0 and math.isfinite(ratio) then
-			return value
-		end
+		return ratio > 0 and math.isfinite(ratio)
+	end,
+}
+
+--- The rule for each property a host may set.
+const RULES: { [string]: Rule } = {}
+
+const function addRule(rule: Rule, properties: { keyof<StyleInput> })
+	for _, property in properties do
+		RULES[property] = rule
 	end
-	error(`Expected aspectRatio to be a finite number above 0, got {describe(value)}`, level)
+end
+
+addRule(oneOf<<Display>>({ "flex", "none" }), { "display" })
+addRule(oneOf<<BoxSizing>>({ "border-box", "content-box" }), { "boxSizing" })
+addRule(oneOf<<Direction>>({ "ltr", "rtl" }), { "direction" })
+addRule(oneOf<<Position>>({ "static", "relative", "absolute", "fixed", "sticky" }), { "position" })
+addRule(oneOf<<Overflow>>({ "visible", "clip", "hidden", "scroll" }), { "overflow", "overflowX", "overflowY" })
+addRule(OFFSET, { "inset", "top", "right", "bottom", "left" })
+addRule(OFFSET, { "margin", "marginTop", "marginRight", "marginBottom", "marginLeft" })
+addRule(SIZE, { "width", "height", "minWidth", "minHeight" })
+addRule(EXTENT, { "maxWidth", "maxHeight" })
+addRule(EXTENT, { "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft" })
+addRule(PIXELS, { "border", "borderTop", "borderRight", "borderBottom", "borderLeft" })
+addRule(PIXELS, { "scrollbarWidth" })
+addRule(RATIO, { "aspectRatio" })
+
+const ZERO = Length.parse(0)
+
+const function lengthOr(value: LengthInput?, default: Length): Length
+	return if value == nil then default else Length.parse(value)
 end
 
 --- Validates a host's style and converts it to the form layout reads. The input is neither kept nor changed.
@@ -227,57 +210,64 @@ const function parse(input: StyleInput, level: number?): Style
 		error(`Expected a style to be a table, got {type(input)}`, callerLevel)
 	end
 	-- The checker iterates over maps only, not over tables with named fields.
-	for property in input :: { read [string]: unknown } do
-		if not IS_PROPERTY[property] then
+	const values = input :: { read [string]: unknown }
+	for property in values do
+		if RULES[property] == nil then
 			error(`Unknown style property {describe(property)}`, callerLevel)
 		end
 	end
+	for property, rule in RULES do
+		const value = values[property]
+		if value ~= nil and not rule.accepts(value) then
+			error(`Expected {property} to be {rule.expected}, got {describe(value)}`, callerLevel)
+		end
+	end
 
-	-- The functions below add one more call.
-	const at = callerLevel + 1
-	const overflow = readKeyword<<Overflow>>("overflow", input.overflow, OVERFLOW, "visible", at)
-	const inset = readLength("inset", input.inset, OFFSET, Length.AUTO, at)
-	const margin = readLength("margin", input.margin, OFFSET, ZERO, at)
-	const padding = readLength("padding", input.padding, EXTENT, ZERO, at)
-	const border = readLength("border", input.border, PIXELS, ZERO, at)
+	-- Every value is valid from here on.
+	const overflow = input.overflow or "visible"
+	const inset = lengthOr(input.inset, Length.AUTO)
+	const margin = lengthOr(input.margin, ZERO)
+	const padding = lengthOr(input.padding, ZERO)
+	const border = lengthOr(input.border, ZERO)
 
-	return table.freeze({
-		display = readKeyword<<Display>>("display", input.display, DISPLAY, "flex", at),
-		boxSizing = readKeyword<<BoxSizing>>("boxSizing", input.boxSizing, BOX_SIZING, "border-box", at),
-		direction = readKeyword<<Direction>>("direction", input.direction, DIRECTION, "ltr", at),
-		position = readKeyword<<Position>>("position", input.position, POSITION, "static", at),
-		overflowX = readKeyword<<Overflow>>("overflowX", input.overflowX, OVERFLOW, overflow, at),
-		overflowY = readKeyword<<Overflow>>("overflowY", input.overflowY, OVERFLOW, overflow, at),
-		scrollbarWidth = readLength("scrollbarWidth", input.scrollbarWidth, PIXELS, ZERO, at).y,
+	const style: Style = {
+		display = input.display or "flex",
+		boxSizing = input.boxSizing or "border-box",
+		direction = input.direction or "ltr",
+		position = input.position or "static",
+		overflowX = input.overflowX or overflow,
+		overflowY = input.overflowY or overflow,
+		scrollbarWidth = lengthOr(input.scrollbarWidth, ZERO).y,
 
-		top = readLength("top", input.top, OFFSET, inset, at),
-		right = readLength("right", input.right, OFFSET, inset, at),
-		bottom = readLength("bottom", input.bottom, OFFSET, inset, at),
-		left = readLength("left", input.left, OFFSET, inset, at),
+		top = lengthOr(input.top, inset),
+		right = lengthOr(input.right, inset),
+		bottom = lengthOr(input.bottom, inset),
+		left = lengthOr(input.left, inset),
 
-		width = readLength("width", input.width, SIZE, Length.AUTO, at),
-		height = readLength("height", input.height, SIZE, Length.AUTO, at),
-		minWidth = readLength("minWidth", input.minWidth, SIZE, Length.AUTO, at),
-		minHeight = readLength("minHeight", input.minHeight, SIZE, Length.AUTO, at),
-		maxWidth = readLength("maxWidth", input.maxWidth, EXTENT, Length.AUTO, at),
-		maxHeight = readLength("maxHeight", input.maxHeight, EXTENT, Length.AUTO, at),
-		aspectRatio = readAspectRatio(input.aspectRatio, at),
+		width = lengthOr(input.width, Length.AUTO),
+		height = lengthOr(input.height, Length.AUTO),
+		minWidth = lengthOr(input.minWidth, Length.AUTO),
+		minHeight = lengthOr(input.minHeight, Length.AUTO),
+		maxWidth = lengthOr(input.maxWidth, Length.AUTO),
+		maxHeight = lengthOr(input.maxHeight, Length.AUTO),
+		aspectRatio = input.aspectRatio,
 
-		marginTop = readLength("marginTop", input.marginTop, OFFSET, margin, at),
-		marginRight = readLength("marginRight", input.marginRight, OFFSET, margin, at),
-		marginBottom = readLength("marginBottom", input.marginBottom, OFFSET, margin, at),
-		marginLeft = readLength("marginLeft", input.marginLeft, OFFSET, margin, at),
+		marginTop = lengthOr(input.marginTop, margin),
+		marginRight = lengthOr(input.marginRight, margin),
+		marginBottom = lengthOr(input.marginBottom, margin),
+		marginLeft = lengthOr(input.marginLeft, margin),
 
-		paddingTop = readLength("paddingTop", input.paddingTop, EXTENT, padding, at),
-		paddingRight = readLength("paddingRight", input.paddingRight, EXTENT, padding, at),
-		paddingBottom = readLength("paddingBottom", input.paddingBottom, EXTENT, padding, at),
-		paddingLeft = readLength("paddingLeft", input.paddingLeft, EXTENT, padding, at),
+		paddingTop = lengthOr(input.paddingTop, padding),
+		paddingRight = lengthOr(input.paddingRight, padding),
+		paddingBottom = lengthOr(input.paddingBottom, padding),
+		paddingLeft = lengthOr(input.paddingLeft, padding),
 
-		borderTop = readLength("borderTop", input.borderTop, PIXELS, border, at),
-		borderRight = readLength("borderRight", input.borderRight, PIXELS, border, at),
-		borderBottom = readLength("borderBottom", input.borderBottom, PIXELS, border, at),
-		borderLeft = readLength("borderLeft", input.borderLeft, PIXELS, border, at),
-	})
+		borderTop = lengthOr(input.borderTop, border),
+		borderRight = lengthOr(input.borderRight, border),
+		borderBottom = lengthOr(input.borderBottom, border),
+		borderLeft = lengthOr(input.borderLeft, border),
+	}
+	return table.freeze(style)
 end
 
 --- Whether two parsed styles give the same layout. Compares every field without naming any, so a new property cannot

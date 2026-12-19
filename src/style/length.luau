@@ -18,7 +18,7 @@ const AUTO: Length = vector.create(0, 0, KIND_AUTO)
 const PERCENTAGE = "^([+-]?%d*%.?%d+)%%$"
 
 --- Converts a style value to a length, or returns nil when it is not a valid one.
-const function tryParse(input: LengthInput): Length?
+const function tryParse(input: unknown): Length?
 	local length: Length? = nil
 	if type(input) == "number" then
 		length = vector.create(0, input, KIND_PIXELS)
