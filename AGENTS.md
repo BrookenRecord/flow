@@ -27,6 +27,7 @@ Run `rokit install` once to get the pinned tools. Nothing else needs installing.
 | `lute run check` | Checks formatting (StyLua), lint and types. Runs all three even if one fails |
 | `lute run test` | Runs every unit test, then every snapshot |
 | `lute run format` | Formats the repository in place |
+| `lute run importTaffy <checkout>` | Converts Taffy's recorded test cases. `.lute/importTaffy.luau` names the commit |
 
 Run `check` and `test` before calling work finished. CI runs the same two commands. For a quicker loop, call Lute directly:
 
@@ -46,6 +47,7 @@ lute test snapshots tests -u          # accept new or changed snapshots
 | `src/` | The library. `src/init.luau` is the public API; anything it does not return is private |
 | `tests/` | Unit tests (`*.test.luau`), laid out like the code they test |
 | `tests/support/` | Helpers shared by tests |
+| `tests/conformance/` | Chrome's results in `cases/`, which is generated, the harness that checks them, and `skips.luau` |
 | `tests/snapshots/` | Snapshot scripts (`*.snap.luau`) and their recorded output (`*.snap`) |
 | `.lute/*.luau` | The commands above. `.lute/lib/command.luau` lists the paths they cover |
 | `.lute/lints/` | Custom lint rules, applied to `src/` only |
@@ -172,8 +174,13 @@ prints; Lute compares its output with the `.snap` file beside it.
   commit. Never use `-u` just to make a failure go away.
 - `snap.config.luau` makes a crash fail the snapshot. Every directory with snapshots needs one.
 
-**Conformance:** Chrome's results, as recorded by Taffy, decide whether a layout is correct. Snapshots do not. Cases for
-unsupported features go in an explicit skip list with a reason.
+**Conformance:** Chrome's results, as recorded by Taffy, decide whether a layout is correct. Snapshots do not.
+
+- `lute run test` checks every case and prints how many passed and were skipped. It needs no Taffy checkout.
+- Never edit `tests/conformance/cases/`. Import it again, from the commit that `importTaffy` names.
+- Cases for unsupported features go in `tests/conformance/skips.luau` with a reason that says what they need. Skipped
+  cases still run, and one that passes fails the run.
+- When a case fails, find out why. Never change the result, the tolerance or the skip list to hide it.
 
 ## Architecture
 

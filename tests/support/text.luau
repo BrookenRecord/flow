@@ -15,13 +15,13 @@ const function text(words: string, letterWidth: number?): Flow.MeasureFunction
 		longestWord = math.max(longestWord, width)
 		allWords += width
 	end
-	return function(knownWidth, knownHeight, availableWidth)
-		const space = knownWidth
-			or if availableWidth == "max-content"
-				then allWords
-				elseif availableWidth == "min-content" then longestWord
-				else math.min(allWords, availableWidth)
-		const width = math.max(space, longestWord)
+	return function(knownWidth, _, availableWidth)
+		const space = knownWidth or availableWidth
+		const limit = if space == "max-content"
+			then allWords
+			elseif space == "min-content" then longestWord
+			else math.min(allWords, space)
+		const width = math.max(limit, longestWord)
 		local line, lines = 0, 1
 		for _, word in widths do
 			if line > 0 and line + word > width then
@@ -30,7 +30,7 @@ const function text(words: string, letterWidth: number?): Flow.MeasureFunction
 			end
 			line += word
 		end
-		return width, knownHeight or lines * LINE_HEIGHT
+		return width, lines * LINE_HEIGHT
 	end
 end
 

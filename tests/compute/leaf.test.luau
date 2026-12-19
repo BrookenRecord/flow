@@ -51,137 +51,6 @@ const function recorder(width: number, height: number): (Flow.MeasureFunction, {
 	return measure, calls
 end
 
---- How far a scroll container can scroll on each axis, as Chrome reports it: the content's extent beyond the padding box.
-const function scrollRange(node: Node): { number }
-	const client = vector.max(node._size - node._borderStart - node._borderEnd - node._scrollbarSize, vector.zero)
-	const range = if node._style.direction == "rtl"
-		then vector.create(-node._overflowStart.x, node._overflowEnd.y - client.y)
-		else node._overflowEnd - client
-	return { math.max(range.x, 0), math.max(range.y, 0) }
-end
-
-type Properties = { read [string]: unknown }
-
-const PADDING: Properties = { paddingTop = 2, paddingLeft = 8, paddingBottom = 6, paddingRight = 4 }
-const BORDER: Properties = { borderTop = 1, borderLeft = 7, borderBottom = 5, borderRight = 3 }
-
-type RecordedCase = {
-	styles: { Properties },
-	words: string?,
-	options: Flow.LayoutOptions?,
-	--- x, y, width, height.
-	box: { number },
-	--- The box when `boxSizing` is "content-box", if it differs.
-	contentBox: { number }?,
-	scroll: { number }?,
-}
-
---- The shapes in Taffy's `tests/xml/leaf`, with the results recorded from Chrome.
-const RECORDED: { [string]: RecordedCase } = {
-	["scrollbars affect available space, x"] = {
-		styles = { { overflowX = "scroll", scrollbarWidth = 15, width = 45, height = 45, position = "absolute" } },
-		words = string.rep("H", 21),
-		box = { 0, 0, 45, 45 },
-		scroll = { 165, 0 },
-	},
-	["scrollbars affect available space, y"] = {
-		styles = { { overflowY = "scroll", scrollbarWidth = 15, width = 45, height = 45, position = "absolute" } },
-		words = string.rep("H", 21),
-		box = { 0, 0, 45, 45 },
-		scroll = { 180, 0 },
-	},
-	["scrollbars overridden by max size"] = {
-		styles = { { overflow = "scroll", scrollbarWidth = 15, maxWidth = 2, maxHeight = 4 } },
-		box = { 0, 0, 2, 4 },
-		scroll = { 0, 0 },
-	},
-	["scrollbars overridden by size"] = {
-		styles = { { overflow = "scroll", scrollbarWidth = 15, width = 2, height = 4 } },
-		box = { 0, 0, 2, 4 },
-		scroll = { 0, 0 },
-	},
-	["scrollbars take up space, both"] = {
-		styles = { { overflow = "scroll", scrollbarWidth = 15 } },
-		words = "HH",
-		box = { 0, 0, 35, 25 },
-		scroll = { 0, 0 },
-	},
-	["scrollbars take up space, x"] = {
-		styles = { { overflowX = "scroll", scrollbarWidth = 15 } },
-		words = "HH",
-		box = { 0, 0, 20, 25 },
-		scroll = { 0, 0 },
-	},
-	["scrollbars take up space, y"] = {
-		styles = { { overflowY = "scroll", scrollbarWidth = 15 } },
-		words = "HH",
-		box = { 0, 0, 35, 10 },
-		scroll = { 0, 0 },
-	},
-	["padding and border override max size"] = {
-		styles = { { maxWidth = 12, maxHeight = 12 }, PADDING, BORDER },
-		box = { 0, 0, 22, 14 },
-	},
-	["padding and border override min size"] = {
-		styles = { { minWidth = 0, minHeight = 0 }, PADDING, BORDER },
-		box = { 0, 0, 22, 14 },
-	},
-	["padding and border override size"] = {
-		styles = { { width = 12, height = 12 }, PADDING, BORDER },
-		box = { 0, 0, 22, 14 },
-		contentBox = { 0, 0, 34, 26 },
-	},
-	["shrink to fit excludes margin"] = {
-		styles = { { position = "relative", marginLeft = 20 } },
-		words = "HH HH HH HH HH HH HH HH HH HH",
-		options = { width = 100 },
-		box = { 20, 0, 80, 30 },
-	},
-	["content and border"] = {
-		styles = { { borderTop = 2, borderLeft = 8, borderBottom = 6, borderRight = 4 } },
-		words = "HHHH",
-		box = { 0, 0, 52, 18 },
-	},
-	["content and padding"] = {
-		styles = { PADDING },
-		words = "HHHH",
-		box = { 0, 0, 52, 18 },
-	},
-	["content, padding and border"] = {
-		styles = { PADDING, BORDER },
-		words = "HHHH",
-		box = { 0, 0, 62, 24 },
-	},
-}
-
-test.suite("Leaf conformance", function(suite)
-	for name, case in RECORDED do
-		suite:case(name, function(assert)
-			for _, boxSizing in { "border-box", "content-box" } do
-				for _, direction in { "ltr", "rtl" } do
-					const style: { [string]: unknown } = { boxSizing = boxSizing, direction = direction }
-					for _, properties in case.styles do
-						for property, value in properties do
-							style[property] = value
-						end
-					end
-					-- Built one property at a time, which the type of a style does not allow. `Node.new` validates it.
-					const words = case.words
-					const node = leaf(style :: Flow.StyleInput, if words then text(words) else nil)
-					Flow.computeLayout(node, case.options)
-					const label = `{boxSizing} {direction}`
-					const layout = node.layout
-					const expected = if boxSizing == "content-box" then case.contentBox or case.box else case.box
-					assert.eq({ layout.x, layout.y, layout.width, layout.height }, expected, label)
-					if case.scroll then
-						assert.eq(scrollRange(node), case.scroll, label)
-					end
-				end
-			end
-		end)
-	end
-end)
-
 test.suite("Leaf measuring", function(suite)
 	suite:case("wraps padded text inside its padding", function(assert)
 		-- 50 wide leaves 30 for text, so the third word needs a second line.
@@ -206,6 +75,13 @@ test.suite("Leaf measuring", function(suite)
 		const padded: Flow.StyleInput =
 			{ width = 100, padding = 10, border = 2, overflowY = "scroll", scrollbarWidth = 6 }
 		assert.eq(argumentsFor(padded, { height = 50 }), { "70 nil 70 26" })
+	end)
+
+	suite:case("reserves no room for scrollbars when overflow is hidden", function(assert)
+		const measure, calls = recorder(10, 10)
+		const node = leaf({ overflow = "hidden", scrollbarWidth = 15 }, measure)
+		assert.eq(sizeOf(node, { width = 100, height = 100 }), { 10, 10 })
+		assert.eq(calls, { "nil nil 100 100" })
 	end)
 
 	suite:case("never passes negative sizes", function(assert)
@@ -295,6 +171,11 @@ test.suite("Leaf measuring", function(suite)
 		Flow.computeLayout(node)
 		assert.that(node._overflowStart == vector.create(-73, 0))
 		assert.that(node._overflowEnd == vector.create(50, 8))
+
+		const bordered = leaf({ direction = "rtl", width = 50, borderLeft = 4, borderRight = 2 }, fixed(120, 8))
+		Flow.computeLayout(bordered)
+		assert.that(bordered._overflowStart == vector.create(-76, 0))
+		assert.that(bordered._overflowEnd == vector.create(44, 8))
 	end)
 
 	suite:case("includes the padding after the content in a scroll container's overflow", function(assert)
