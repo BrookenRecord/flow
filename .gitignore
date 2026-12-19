@@ -1,9 +1,0 @@
-deps/
-node_modules/
-
-*.rbxl
-*.rbxl.lock
-
-.DS_Store
-sourcemap.json
-globalTypes.d.lua
