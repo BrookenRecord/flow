@@ -45,6 +45,7 @@ lute test snapshots tests -u          # accept new or changed snapshots
 | --- | --- |
 | `src/` | The library. `src/init.luau` is the public API; anything it does not return is private |
 | `tests/` | Unit tests (`*.test.luau`), laid out like the code they test |
+| `tests/support/` | Helpers shared by tests |
 | `tests/snapshots/` | Snapshot scripts (`*.snap.luau`) and their recorded output (`*.snap`) |
 | `.lute/*.luau` | The commands above. `.lute/lib/command.luau` lists the paths they cover |
 | `.lute/lints/` | Custom lint rules, applied to `src/` only |
@@ -180,6 +181,10 @@ unsupported features go in an explicit skip list with a reason.
 
 - **One contract for every algorithm.** A parent asks a child for a size, or for a full layout, under given constraints.
   An algorithm never knows which kind of child it has. That is what lets them nest.
+- **A full layout writes, measuring never does.** In a full layout a node writes its own size, padding, border, scrollbar
+  and overflow. Its parent writes its position and margin, unless the node is hidden.
+- **Hosts see only finished layouts.** Algorithms write to private fields. Once the whole tree has succeeded, one walk
+  copies them to `node.layout` and marks the nodes clean.
 - **A registry maps `display` to a function.** Algorithms do not require each other.
 - **Shared passes** surround the algorithms: root, leaf, hidden, cached, out-of-flow and rounding.
 - **Node objects are the public API,** and the node table is itself the handle. There are no IDs.

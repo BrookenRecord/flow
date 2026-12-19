@@ -2,6 +2,7 @@
 ---
 --- Fields starting with an underscore are private to Flow.
 
+const Counters = require("./counters")
 const Style = require("../style/style")
 
 type Style = Style.Style
@@ -23,6 +24,15 @@ export type AvailableSpace = number | "min-content" | "max-content"
 ---
 --- Flow may call this several times in one layout, or not at all, and reuses earlier answers. The result must depend
 --- only on the arguments and the content. Call `markDirty` when the content changes.
+---
+--- Fractions are rounded to 1/64 of a pixel, as in Chrome: the sizes passed to the nearest one and the sizes returned up
+--- to the next one. This keeps text from wrapping again at the width it asked for.
+---
+--- Do not change nodes from here or while this function yields, in this tree or another. The layout in progress may
+--- miss the change, so it leaves its own tree dirty for the next one to include it. Laying out the node's own tree,
+--- from here or while this function yields, makes the layout in progress raise an error. The function may lay out a
+--- separate tree. Pass the space for it in the options of `computeLayout` rather than with `setStyle`, which would be
+--- such a change.
 export type MeasureFunction = (
 	knownWidth: number?,
 	knownHeight: number?,
@@ -30,10 +40,52 @@ export type MeasureFunction = (
 	availableHeight: AvailableSpace
 ) -> (number, number)
 
+--- Where the last layout put a node, in pixels. All zero before the first one.
+---
+--- Each node keeps the same table, and every layout updates it. Copy what you want to keep.
+export type Layout = {
+	--- The left edge, measured from the left edge of the parent. For the root, from the edge of the available space.
+	read x: number,
+	--- The top edge, measured from the top edge of the parent.
+	read y: number,
+	--- The full width: content, padding, border and scrollbar.
+	read width: number,
+	--- The full height: content, padding, border and scrollbar.
+	read height: number,
+
+	read paddingTop: number,
+	read paddingRight: number,
+	read paddingBottom: number,
+	read paddingLeft: number,
+
+	read borderTop: number,
+	read borderRight: number,
+	read borderBottom: number,
+	read borderLeft: number,
+}
+
+--- The same table, as Flow itself sees it.
+type MutableLayout = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	paddingTop: number,
+	paddingRight: number,
+	paddingBottom: number,
+	paddingLeft: number,
+	borderTop: number,
+	borderRight: number,
+	borderBottom: number,
+	borderLeft: number,
+}
+
 const Node = {}
 Node.__index = Node
 
 type NodeData = {
+	read layout: Layout,
+
 	_style: Style,
 	_parent: Node?,
 	_children: { Node },
@@ -41,6 +93,27 @@ type NodeData = {
 	--- Whether the node needs a new layout. A dirty node's ancestors are all dirty, which lets `markDirty` stop early.
 	--- Clearing this on a node therefore means clearing it on every descendant too.
 	_dirty: boolean,
+	--- `Counters.layouts` when this node's latest layout as a root began. Nil if there was none.
+	_layoutNumber: number?,
+
+	--- `layout` without its read-only type.
+	_layout: MutableLayout,
+	-- The layout being computed, which reaches `layout` once all of it has succeeded. The node itself writes these, except
+	-- for its position and margin, which its parent writes. A start is the left and top, an end is the right and bottom.
+	_position: vector,
+	_size: vector,
+	_marginStart: vector,
+	_marginEnd: vector,
+	_paddingStart: vector,
+	_paddingEnd: vector,
+	_borderStart: vector,
+	_borderEnd: vector,
+	--- The room taken by scrollbars: the width of the vertical one and the height of the horizontal one.
+	_scrollbarSize: vector,
+	--- The edges of the area that the content covers, measured from the top left corner inside the border and scrollbars.
+	--- The start is never positive and the end is never negative.
+	_overflowStart: vector,
+	_overflowEnd: vector,
 }
 
 export type Node = setmetatable<NodeData, typeof(Node)>
@@ -134,12 +207,40 @@ end
 
 --- Creates a node. Children that already have a parent move to the new node.
 function Node.new(style: StyleInput?, children: { read Node }?): Node
+	const layout: MutableLayout = {
+		x = 0,
+		y = 0,
+		width = 0,
+		height = 0,
+		paddingTop = 0,
+		paddingRight = 0,
+		paddingBottom = 0,
+		paddingLeft = 0,
+		borderTop = 0,
+		borderRight = 0,
+		borderBottom = 0,
+		borderLeft = 0,
+	}
 	const node: Node = setmetatable({
+		layout = layout,
 		_style = if style == nil then DEFAULT_STYLE else Style.parse(style, 2),
 		_parent = nil,
 		_children = {},
 		_measure = nil,
 		_dirty = true,
+		_layoutNumber = nil,
+		_layout = layout,
+		_position = vector.zero,
+		_size = vector.zero,
+		_marginStart = vector.zero,
+		_marginEnd = vector.zero,
+		_paddingStart = vector.zero,
+		_paddingEnd = vector.zero,
+		_borderStart = vector.zero,
+		_borderEnd = vector.zero,
+		_scrollbarSize = vector.zero,
+		_overflowStart = vector.zero,
+		_overflowEnd = vector.zero,
 	}, Node)
 	if children ~= nil then
 		const copy, problem = readChildren(node, children)
@@ -234,6 +335,7 @@ end
 --- Makes the next layout compute this node again, along with its ancestors. Only needed when measured content changes;
 --- the other methods call it themselves.
 function Node.markDirty(self: Node)
+	Counters.edits += 1
 	local node: Node? = self
 	while node and not node._dirty do
 		node._dirty = true
