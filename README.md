@@ -1,14 +1,10 @@
 # Flow
 
-A layout library for Luau, supporting several CSS layout algorithms in any Luau runtime.
-
-> [!IMPORTANT]
-> Flow is being rebuilt from scratch and cannot lay anything out yet. The earlier Flexbox-only version, a port of
-> Yoga, is still available at the [`v1.0.0`](https://github.com/BrookenRecord/Flow/tree/v1.0.0) tag.
+A layout library that brings CSS layout algorithms to any Luau runtime.
 
 ## Goals
 
-- Flexbox first, then block and grid, nested in any combination.
+- Flexbox, block and grid layout, nested in any combination.
 - Results that match Chrome, checked against the browser results recorded by [Taffy](https://github.com/DioxusLabs/taffy).
 - No runtime dependencies, in Roblox or anywhere else Luau runs.
 
@@ -24,6 +20,11 @@ lute run format  # format in place
 ```
 
 [AGENTS.md](AGENTS.md) explains the project, its tooling and its conventions, for people as well as agents.
+
+## Flow v1
+
+Version 1 was a Flexbox-only port of Yoga with a different API. It lives at the
+[`v1.0.0`](https://github.com/BrookenRecord/Flow/tree/v1.0.0) tag.
 
 ## License
 

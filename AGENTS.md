@@ -15,10 +15,8 @@ embedded VM.
 - Rendering, text shaping or CSS parsing. The host measures text and draws boxes.
 - Compatibility with Flow v1 or Yoga. The old port is at the `v1.0.0` tag; do not copy from it.
 
-**Taffy** (<https://github.com/DioxusLabs/taffy>, read at `c74da34`) is the main reference. Follow its architecture and
-its reading of the CSS specs, but not its Rust data structures. Flow is not a line-by-line port.
-
-**Status:** only `src/style/length.luau` exists. The layout engine is next; see [Architecture](#architecture).
+**Taffy** (<https://github.com/DioxusLabs/taffy>) is the main reference. Follow its architecture and its reading of
+the CSS specs, but not its Rust data structures. Flow is not a line-by-line port.
 
 ## Commands
 
@@ -65,13 +63,15 @@ lute test snapshots tests -u          # accept new or changed snapshots
 - Files and functions are `camelCase`, types are `PascalCase`, constants are `UPPER_CASE`. Lint rule files use the
   rule's `snake_case` name.
 - Comments explain what the code cannot: a spec reference, an invariant, a trade-off.
+- Keep status out of docs and comments: what is built, planned or blocked, and which version does what. It goes out of
+  date unnoticed. Write lasting rules and reasons; leave status to issues, pull requests and commit messages.
 - In code that runs for every node on every layout: do not create tables or closures, do not parse strings, and return
   several values rather than a table. Elsewhere, prefer clarity. Support claims about speed with a benchmark.
 
 ## Modern Luau
 
 **Your training data predates much of this syntax. Use the newest form the pinned tools support, and do not "correct"
-it to older Luau.** The pinned Lute contains Luau 0.750, and its type checker uses the new solver.
+it to older Luau.** When unsure whether something is supported, try it: `lute run check` decides.
 
 ### Use
 
@@ -106,27 +106,22 @@ const function describe(display: Display, widths: { read number }): string
 end
 ```
 
-### Wait
+### Exported values
 
-| Feature | Blocked by | Until then |
-| --- | --- | --- |
-| `export const`, `export function` | StyLua 2.7.0 cannot parse them ([PR](https://github.com/JohnnyMorganz/StyLua/pull/1213)), and Lute's `unused_variable` lint reports exported functions. Roblox has them in [Studio beta](https://devforum.roblox.com/t/4988432) only | `return table.freeze({ ... })`. `export type` is fine |
-| `buffer.readvectorf32x2` and relatives | New in Luau 0.750; other runtimes may not have them | Vectors in tables |
-
-`export` is the intended module style. Switch to it once those blockers clear; callers of `require` do not change.
+`export const` and `export function` are the preferred module style, provided `lute run check` accepts them. If it does
+not, end the module with `return table.freeze({ ... })`. Callers of `require` see no difference.
 
 ### Do not use
 
-- Classes and exact table types: experimental.
-- Negation types such as `~T`: there is no syntax for them.
-- The 64-bit integer type: being removed.
-- Cyclic requires: they work only between `export` modules, and we want none.
+- Anything behind an experimental Luau flag, even if its RFC is accepted.
+- Library functions that only some runtimes provide.
+- Cyclic requires.
 
-### Keeping this current
+### Finding new syntax
 
 When bumping Lute or StyLua, read the [Luau releases](https://github.com/luau-lang/luau/releases) and
-[syntax docs](https://luau.org/syntax), try the features listed under Wait, and update these tables in the same change.
-An accepted RFC does not prove that a feature has shipped.
+[syntax docs](https://luau.org/syntax), and add what Flow should use to the table above. An accepted RFC does not prove
+that a feature has shipped.
 
 ## Vectors
 
@@ -156,8 +151,8 @@ end
 | Do not multiply an infinite size by a factor that may be 0 | The result is NaN |
 | Do not compare a part with the number it came from | Parts are 32-bit, so `0.1` does not read back as `0.1`. Whole numbers are exact up to 16,777,216 |
 | Round with `vector.floor(v + HALF)` | There is no `vector.round`. This is also Taffy's rule |
-| Use lowercase `.x`, `.y`, `.z`, and never `.w` | Uppercase is a [type error](https://github.com/luau-lang/luau/issues/3087), and `.w` exists only in special builds |
-| Do not use the type `number \| vector` | The type checker [rejects valid arithmetic](https://github.com/luau-lang/luau/issues/2957) on it |
+| Use lowercase `.x`, `.y`, `.z`, and never `.w` | Uppercase parts fail the type checker, and `.w` exists only in special builds |
+| Do not use the type `number \| vector` | Arithmetic on it fails the type checker |
 
 ## Tests
 
@@ -175,12 +170,10 @@ prints; Lute compares its output with the `.snap` file beside it.
   commit. Never use `-u` just to make a failure go away.
 - `snap.config.luau` makes a crash fail the snapshot. Every directory with snapshots needs one.
 
-**Conformance tests** (not built yet) will run Chrome's results as recorded by Taffy. They, not snapshots, decide
-whether a layout is correct. Cases for unsupported features go in an explicit skip list with a reason.
+**Conformance:** Chrome's results, as recorded by Taffy, decide whether a layout is correct. Snapshots do not. Cases for
+unsupported features go in an explicit skip list with a reason.
 
 ## Architecture
-
-This is the agreed design for the engine. Update it when the code settles a question.
 
 - **One contract for every algorithm.** A parent asks a child for a size, or for a full layout, under given constraints.
   An algorithm never knows which kind of child it has. That is what lets them nest.
@@ -201,8 +194,4 @@ This is the agreed design for the engine. Update it when the code settles a ques
 | Single-axis running totals | Plain 64-bit numbers |
 | Public results | Plain numbers |
 
-Vector use beyond lengths is unproven. Benchmark it against plain numbers, interpreted and native, before building
-flexbox on it.
-
-**Build order:** core and leaf nodes, flexbox, block, grid. Floats, grid lanes and public custom algorithms come later,
-if there is demand.
+Back a choice between vectors and plain numbers in hot code with a benchmark, both interpreted and native.

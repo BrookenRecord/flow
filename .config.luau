@@ -5,7 +5,6 @@ return {
 	lute = {
 		lint = {
 			-- Any reported violation fails `lute run check`, whatever its severity.
-			-- These two rules are off by default in Lute.
 			ruleconfigs = {
 				no_any = { off = false },
 				prefer_const = { off = false },
