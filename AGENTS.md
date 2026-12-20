@@ -186,6 +186,9 @@ prints; Lute compares its output with the `.snap` file beside it.
 - Never edit `tests/conformance/cases/`. Import it again, from the commit that `importTaffy` names.
 - Cases for unsupported features go in `tests/conformance/skips.luau` with a reason that says what they need. Skipped
   cases still run, and one that passes fails the run.
+- Taffy records each tree four times, with both box sizings and both directions. To skip all four, name their group: the
+  name without the ending, such as `__border_box_ltr`.
+- The harness has to compare everything a case expects. It fails cases with grid track sizes, which it cannot compare.
 - When a case fails, find out why. Never change the result, the tolerance or the skip list to hide it.
 
 ## Benchmarks

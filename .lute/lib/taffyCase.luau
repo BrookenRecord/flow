@@ -24,6 +24,11 @@ const STYLE_ATTRIBUTES = [[
 
 const NUMBER = "^-?%d+%.?%d*$"
 
+--- The style attributes that take the sizes of several grid tracks.
+const TRACK_ATTRIBUTES = { "grid-template-rows", "grid-template-columns" }
+--- The style attributes that say where a grid item starts or ends.
+const GRID_LINE_ATTRIBUTES = { "grid-row-start", "grid-row-end", "grid-column-start", "grid-column-end" }
+
 --- Zero-width spaces, which are where the lines of Taffy's texts may break.
 const BREAK = "\u{200B}"
 
@@ -123,13 +128,39 @@ const function expectNumber(element: Element, name: string): string
 	return value
 end
 
---- Writes pixels and plain numbers as numbers, with the same digits, and percentages and keywords as strings.
+--- Whether a value is a list of sizes in pixels, such as `40px 12.5px`. Line names, functions and flexible tracks are not
+--- understood.
+const function isTrackList(value: string): boolean
+	for _, track in string.split(value, " ") do
+		if not string.find(track, "^%d+%.?%d*px$") then
+			return false
+		end
+	end
+	return true
+end
+
+const function expectTracks(element: Element, name: string): string
+	const value = element.attributes[name]
+	if not isTrackList(value) then
+		error(`expected {name} in <{element.name}> to be a list of sizes in pixels, got "{value}"`, 0)
+	end
+	return value
+end
+
+--- Writes pixels and plain numbers as numbers, with the same digits, and everything else as strings: percentages,
+--- keywords, and the lists and spans of grids.
 const function convertValue(element: Element, name: string): string
 	const value = element.attributes[name]
 	const digits = string.gsub(value, "px$", "")
 	if string.find(digits, NUMBER) then
 		return digits
+	elseif table.find(GRID_LINE_ATTRIBUTES, name) and not string.find(value, "^span [1-9]%d*$") then
+		error(`expected {name} in <{element.name}> to be a number or a span, got "{value}"`, 0)
 	elseif string.find(value, "^%a[%a -]*$") or string.find(string.gsub(value, "%%$", ""), NUMBER) then
+		return `"{value}"`
+	elseif table.find(TRACK_ATTRIBUTES, name) and isTrackList(value) then
+		return `"{value}"`
+	elseif table.find(GRID_LINE_ATTRIBUTES, name) then
 		return `"{value}"`
 	end
 	error(`cannot convert {name}="{value}" in <{element.name}>`, 0)
@@ -184,10 +215,17 @@ const function convertExpected(element: Element): string
 		table.insert(names, "scroll_width")
 		table.insert(names, "scroll_height")
 	end
-	expectAttributes(element, names)
+	local tracks: { string } = {}
+	if element.attributes["resolved-rows"] or element.attributes["resolved-columns"] then
+		tracks = { "resolved-rows", "resolved-columns" }
+	end
+	expectAttributes(element, table.move(tracks, 1, #tracks, #names + 1, table.clone(names)))
 	const layout: { string } = {}
 	for _, name in names do
 		table.insert(layout, `{string.gsub(name, "_(%a)", string.upper)} = {expectNumber(element, name)}`)
+	end
+	for _, name in tracks do
+		table.insert(layout, `{string.gsub(name, "-(%a)", string.upper)} = "{expectTracks(element, name)}"`)
 	end
 	const start = if #element.children > 0 then "{\n" else "{ "
 	return `{start}{table.concat(layout, ", ")}{convertChildren(element, convertExpected)} }`

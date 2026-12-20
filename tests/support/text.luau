@@ -1,12 +1,13 @@
 --- A measure function for text in a font whose every letter is 10 by 10 pixels. Follows Taffy's measurer for the recorded
---- Chrome cases: text with more than one line is as wide as the space it wrapped in.
+--- Chrome cases: text with more than one line is as wide as the space it wrapped in. Lines of vertical text run from top
+--- to bottom, so there the height takes that role, and every line makes the text wider.
 
 const Flow = require("../../src")
 
 const LINE_HEIGHT = 10
 
 --- `words` are separated by spaces, which are where lines may break. The spaces themselves take no room.
-const function text(words: string, letterWidth: number?): Flow.MeasureFunction
+const function text(words: string, letterWidth: number?, writingMode: "vertical-lr"?): Flow.MeasureFunction
 	const widths: { number } = {}
 	local longestWord, allWords = 0, 0
 	for word in string.gmatch(words, "%S+") do
@@ -15,22 +16,27 @@ const function text(words: string, letterWidth: number?): Flow.MeasureFunction
 		longestWord = math.max(longestWord, width)
 		allWords += width
 	end
-	return function(knownWidth, _, availableWidth)
-		const space = knownWidth or availableWidth
+	const isVertical = writingMode == "vertical-lr"
+	return function(knownWidth, knownHeight, availableWidth, availableHeight)
+		const space = if isVertical then knownHeight or availableHeight else knownWidth or availableWidth
 		const limit = if space == "max-content"
 			then allWords
 			elseif space == "min-content" then longestWord
 			else math.min(allWords, space)
-		const width = math.max(limit, longestWord)
+		const length = math.max(limit, longestWord)
 		local line, lines = 0, 1
 		for _, word in widths do
-			if line > 0 and line + word > width then
+			if line > 0 and line + word > length then
 				lines += 1
 				line = 0
 			end
 			line += word
 		end
-		return width, lines * LINE_HEIGHT
+		const thickness = lines * LINE_HEIGHT
+		if isVertical then
+			return thickness, length
+		end
+		return length, thickness
 	end
 end
 
