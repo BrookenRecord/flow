@@ -103,8 +103,9 @@ type NodeData = {
 	_parent: Node?,
 	_children: { Node },
 	_measure: MeasureFunction?,
-	--- Whether the node needs a new layout. A dirty node's ancestors are all dirty, which lets `markDirty` stop early.
-	--- Clearing this on a node therefore means clearing it on every descendant too.
+	--- Whether the node needs a new layout. A dirty node's ancestors are all dirty, which lets `markDirty` stop early, and
+	--- a clean node's descendants are all clean, which lets `computeLayout` skip them. Clearing this on a node therefore
+	--- means clearing it on every dirty descendant too.
 	_dirty: boolean,
 	--- `Counters.layouts` when this node's latest layout as a root began. Nil if there was none.
 	_layoutNumber: number?,
@@ -136,6 +137,9 @@ type NodeData = {
 	_layoutParentSize: vector,
 	--- The number of the layout that stored it, or 0 when there is none.
 	_layoutStoredBy: number,
+	--- The fraction with which the descendants were last published (see `root.luau`), or nil if their private fields may
+	--- have changed since. Cleared before a full layout computes the node again. Not used for a node without children.
+	_publishedWith: vector?,
 	--- Keys and sizes of earlier measurements. Nil until there is one, because many nodes are never measured.
 	_measurements: { vector }?,
 	--- The place in `_measurements` for the next one, counted from 0 in whole measurements.
@@ -275,6 +279,7 @@ function Node.new(style: StyleInput?, children: { read Node }?): Node
 		_layoutSpace = vector.zero,
 		_layoutParentSize = vector.zero,
 		_layoutStoredBy = 0,
+		_publishedWith = nil,
 		_measurements = nil,
 		_nextMeasurement = 0,
 		_recentMeasurements = 0,

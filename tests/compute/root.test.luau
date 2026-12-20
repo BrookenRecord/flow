@@ -1,8 +1,12 @@
+const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
+const stack = require("../support/stack")
 const test = require("@std/test")
 const text = require("../support/text")
 
 const Node = Flow.Node
+
+type Node = Flow.Node
 
 -- The signatures reject the mistakes that these tests make on purpose.
 const function untyped<T>(value: unknown): T
@@ -172,6 +176,307 @@ test.suite("Flow.computeLayout", function(suite)
 		Flow.computeLayout(outer)
 		assert.eq({ outer.layout.width, outer.layout.height }, { 32, 14 })
 		assert.that(not outer:isDirty() and not inner:isDirty())
+	end)
+end)
+
+test.suite("Repeated layouts", function(suite)
+	--- A number that no layout gives.
+	const MARK = 12345
+
+	suite:beforeEach(function()
+		Dispatch.algorithms.flex = stack
+	end)
+
+	suite:afterEach(function()
+		Dispatch.algorithms.flex = nil
+	end)
+
+	--- Replaces a number that hosts read, so that it shows whether a layout writes the node.
+	const function mark(...: Node)
+		for _, node in { ... } do
+			node._layout.y = MARK
+		end
+	end
+
+	const function isWritten(node: Node): boolean
+		return node.layout.y ~= MARK
+	end
+
+	--- Compares a tree with a new one that has the same styles, node by node.
+	const function matches(node: Node, expected: Node): boolean
+		const numbers = expected.layout :: { read [string]: unknown }
+		for name, value in node.layout :: { read [string]: unknown } do
+			if numbers[name] ~= value then
+				return false
+			end
+		end
+		for index, child in node._children do
+			if not matches(child, expected._children[index]) then
+				return false
+			end
+		end
+		return node:isDirty() == expected:isDirty() and #node._children == #expected._children
+	end
+
+	suite:case("skip everything below a node whose layout is already published", function(assert)
+		const a, b = Node.new({ height = 5.3 }), Node.new({ height = 5.3 })
+		const left, right = Node.new({}, { a }), Node.new({}, { b })
+		const root = Node.new({ width = 50 }, { left, right })
+		Flow.computeLayout(root)
+
+		mark(root, left, a, right, b)
+		Flow.computeLayout(root)
+		assert.that(isWritten(root))
+		for _, node in { left, a, right, b } do
+			assert.that(not isWritten(node))
+		end
+
+		-- Only the path to a change is written, along with the nodes beside it, which it may have moved.
+		a:setStyle({ height = 7.3 })
+		Flow.computeLayout(root)
+		assert.that(isWritten(left) and isWritten(a) and isWritten(right) and not isWritten(b))
+		assert.eq(right.layout.y, 7)
+
+		for _, rounding in { false, true } do
+			mark(root, left, a, right, b)
+			Flow.computeLayout(root, { rounding = rounding })
+			for _, node in { root, left, a, right, b } do
+				assert.that(isWritten(node))
+			end
+		end
+	end)
+
+	suite:case("round everything again below a node that moved by part of a pixel", function(assert)
+		const function branch(): (Node, Node)
+			const last = Node.new({ height = 3.3 })
+			return Node.new({}, { Node.new({ height = 3.3 }), last }), last
+		end
+		const moving, last = branch()
+		-- Published on its own first, at a whole pixel.
+		Flow.computeLayout(moving)
+		const root = Node.new({}, { moving })
+		-- Fractions that are exact in 32 bits, so that they come back the same.
+		for _, padding in { 0.375, 0, 0.25, 0.75 } do
+			root:setStyle({ paddingTop = padding })
+			Flow.computeLayout(root)
+			const expected = Node.new({ paddingTop = padding }, { (branch()) })
+			Flow.computeLayout(expected)
+			assert.that(matches(root, expected), `{padding}`)
+			-- Whole pixels change nothing below.
+			mark(moving, last)
+			root:setStyle({ paddingTop = padding + 2 })
+			Flow.computeLayout(root)
+			assert.that(isWritten(moving) and not isWritten(last))
+			last._layout.y = expected._children[1]._children[2].layout.y
+		end
+	end)
+
+	suite:case("publish a node that a measure function moved into a finished parent", function(assert)
+		const moved = Node.new({ height = 7.4 })
+		Flow.computeLayout(Node.new({}, { moved }), { rounding = false })
+		assert.that(moved.layout.height ~= 7)
+
+		const parent = Node.new({}, { Node.new({ height = 5 }) })
+		local moves = false
+		const last = Node.new()
+		last:setMeasure(function()
+			if moves then
+				parent:insertChild(moved)
+			end
+			return 10, 10
+		end)
+		const root = Node.new({}, { parent, last })
+		Flow.computeLayout(root)
+		moves = true
+		last:markDirty()
+		Flow.computeLayout(root)
+		-- This layout did not lay out `moved`, but it is in the tree, so it has been rounded with the rest.
+		assert.eq(moved.layout.height, 7)
+		assert.that(root:isDirty() and parent:isDirty())
+
+		Flow.computeLayout(root)
+		assert.eq({ moved.layout.y, parent.layout.height }, { 5, 12 })
+		assert.that(not root:isDirty() and not parent:isDirty() and not moved:isDirty())
+	end)
+
+	suite:case("publish again what a disturbed layout published in another way", function(assert)
+		const box = Node.new({ height = 7.4 })
+		local changes = false
+		const last = Node.new()
+		last:setMeasure(function()
+			if changes then
+				Node.new():markDirty()
+			end
+			return 10, 10
+		end)
+		const root = Node.new({}, { Node.new({}, { box }), last })
+		Flow.computeLayout(root)
+		changes = true
+		last:markDirty()
+		Flow.computeLayout(root, { rounding = false })
+		assert.that(root:isDirty() and box.layout.height ~= 7)
+		changes = false
+		Flow.computeLayout(root)
+		assert.eq(box.layout.height, 7)
+		assert.that(not root:isDirty())
+	end)
+
+	suite:case("publish what a failed one had already laid out", function(assert)
+		local fails = false
+		const last = Node.new({ height = 5 })
+		last:setMeasure(function()
+			if fails then
+				error("no font", 0)
+			end
+			return 0, 0
+		end)
+		const half = Node.new({ width = "50%" })
+		const root = Node.new({ width = "100%" }, { Node.new({ width = "100%" }, { half }), last })
+		Flow.computeLayout(root, { width = 200 })
+		fails = true
+		const succeeded = pcall(function()
+			Flow.computeLayout(root, { width = 80 })
+		end)
+		assert.that(not succeeded)
+		assert.eq(half.layout.width, 100)
+		fails = false
+		Flow.computeLayout(root, { width = 80 })
+		assert.eq(half.layout.width, 40)
+		assert.that(not root:isDirty())
+	end)
+
+	const CHAIN = 5000
+
+	--- A chain of nodes that is far deeper than the rest of a tree: its first node and its last.
+	const function chain(): (Node, Node)
+		const last = Node.new({ marginTop = 0.3, height = 5 })
+		local node = last
+		for _ = 1, CHAIN do
+			node = Node.new({}, { node })
+		end
+		return node, last
+	end
+
+	--- Runs `callback` with room left on the stack for only half as many calls as publishing `chain` takes. Sizes from the
+	--- cache need far fewer.
+	const function callDeep(callback: () -> ())
+		local room = 0
+		const function fill(): number
+			room += 1
+			return fill() + 1
+		end
+		pcall(fill)
+		const function call(depth: number): number
+			if depth == 0 then
+				callback()
+				return 0
+			end
+			return call(depth - 1) + 1
+		end
+		call(room - CHAIN // 2)
+	end
+
+	--- Whether `run` overflows the stack while it publishes a chain: after its first node, and before its last.
+	const function stopsHalfway(first: Node, last: Node, run: () -> ()): boolean
+		const before = last.layout.y
+		mark(first, last)
+		const succeeded, message = pcall(run)
+		const isHalfway = isWritten(first) and not isWritten(last)
+		last._layout.y = before
+		return isHalfway and not succeeded and string.find(tostring(message), "stack overflow", 1, true) ~= nil
+	end
+
+	const function layOutDeep(root: Node, options: Flow.LayoutOptions): () -> ()
+		return function()
+			callDeep(function()
+				Flow.computeLayout(root, options)
+			end)
+		end
+	end
+
+	suite:case("publish in full after a walk that stopped halfway", function(assert)
+		const root, last = chain()
+		Flow.computeLayout(root)
+		assert.eq(last.layout.y, 0)
+		assert.that(stopsHalfway(root, last, layOutDeep(root, { rounding = false })))
+		assert.that(root:isDirty())
+		Flow.computeLayout(root, { rounding = false })
+		assert.that(math.abs(last.layout.y - 0.3) < 0.001, "with the new options")
+
+		-- A node near the top is written before the walk stops, so it has to go back.
+		const reached = root._children[1]._children[1]
+		assert.that(stopsHalfway(root, last, layOutDeep(root, {})))
+		assert.eq(reached.layout.height, 5)
+		Flow.computeLayout(root, { rounding = false })
+		assert.that(math.abs(reached.layout.height - 5.3) < 0.001, "with the options from before")
+	end)
+
+	suite:case("notice changes after a walk that stopped halfway", function(assert)
+		const deep, last = chain()
+		const changed = Node.new({ height = 10 })
+		const root = Node.new({}, { deep, changed })
+		Flow.computeLayout(root)
+		changed:setStyle({ height = 20 })
+		-- The walk stops in `deep`, before it gets to `changed`.
+		assert.that(stopsHalfway(deep, last, layOutDeep(root, { rounding = false })))
+		assert.that(changed:isDirty() and root:isDirty())
+		changed:setStyle({ height = 30 })
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(changed.layout.height, 30)
+		assert.that(not changed:isDirty())
+	end)
+
+	suite:case("leave a tree dirty that an older layout stopped halfway in", function(assert)
+		const deep, last = chain()
+		-- Its size is known, so only a full layout measures it, after that of `deep`.
+		const waiting = Node.new({ width = 10, height = 10 })
+		local waits = false
+		waiting:setMeasure(function()
+			if waits then
+				coroutine.yield()
+			end
+			return 10, 10
+		end)
+		const box = Node.new({}, { deep, waiting })
+		Flow.computeLayout(box)
+		waits = true
+		waiting:markDirty()
+		const older = coroutine.create(layOutDeep(box, { rounding = false }))
+		assert.that(coroutine.resume(older))
+		assert.eq(coroutine.status(older), "suspended")
+
+		box:removeChild(waiting)
+		const outer = Node.new({}, { box })
+		Flow.computeLayout(outer)
+		assert.eq(box.layout.height, 5)
+		assert.that(not outer:isDirty())
+
+		assert.that(stopsHalfway(deep, last, function()
+			const succeeded, message = coroutine.resume(older)
+			if not succeeded then
+				error(message, 0)
+			end
+		end))
+		assert.that(box.layout.height ~= 5, "the older layout wrote this")
+		assert.that(outer:isDirty())
+		Flow.computeLayout(outer)
+		assert.eq(box.layout.height, 5)
+		assert.that(not outer:isDirty())
+	end)
+
+	suite:case("zero and clean nodes that join a hidden one", function(assert)
+		const hidden = Node.new({ display = "none" }, { Node.new() })
+		const root = Node.new({}, { hidden })
+		Flow.computeLayout(root)
+		const joining = Node.new({ width = 5, height = 5 })
+		Flow.computeLayout(joining)
+		hidden:insertChild(joining)
+		Flow.computeLayout(root)
+		assert.eq({ joining.layout.width, joining.layout.height }, { 0, 0 })
+		assert.that(not joining:isDirty() and not root:isDirty())
+		joining:markDirty()
+		Flow.computeLayout(root)
+		assert.that(not joining:isDirty())
 	end)
 end)
 

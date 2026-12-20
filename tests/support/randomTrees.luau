@@ -1,5 +1,6 @@
 --- Random testing of relayout. Changes random trees in random ways, lays them out again and again, and compares each
---- layout that Flow marks clean with that of a new copy of the tree, which never uses a cache.
+--- layout that Flow marks clean with that of a new copy of the tree, which never uses a cache and is published in full.
+--- After the other layouts that succeed, it checks that every node was published as the walk over the whole tree would.
 ---
 --- Measure functions misbehave at random: they raise, change nodes, lay out trees and yield, so that several layouts are
 --- in progress at once.
@@ -10,6 +11,7 @@ const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
 const compute = require("./compute")
 const probe = require("./probe")
+const round = require("../../src/compute/round")
 const stack = require("./stack")
 const text = require("./text")
 
@@ -44,6 +46,9 @@ const SPACES: { Flow.AvailableSpace } = { 0, 33.3, 80, 80.00000001, 200, "min-co
 const ROOMS = { 0, -0, 33.3, 33.30000001, 80, math.huge, -math.huge }
 const REQUESTS: { Request } = { "measureWidth", "measureHeight", "measureBoth" }
 const CONTENTS = { text("HH HHH H"), text("HHHHHH"), text("H H H H H", 7.3) }
+
+--- Private vectors that are not part of a layout.
+const BOOKKEEPING: { [string]: boolean } = { _layoutSpace = true, _layoutParentSize = true, _publishedWith = true }
 
 const function chance(probability: number): boolean
 	return math.random() < probability
@@ -146,9 +151,12 @@ const function run(seed: number, steps: number): Counts
 	end
 
 	const function compare(actual: Node, expected: Node, path: string)
+		if actual:isDirty() then
+			error(`seed {seed}: {path} is dirty in a clean tree`, 0)
+		end
 		const fields = expected :: { read [string]: unknown }
 		for name, value in actual :: { read [string]: unknown } do
-			if type(value) == "vector" and name ~= "_layoutSpace" and name ~= "_layoutParentSize" then
+			if type(value) == "vector" and not BOOKKEEPING[name] then
 				if fields[name] ~= value then
 					error(`seed {seed}: {path}{name} is {value}, expected {fields[name]}`, 0)
 				end
@@ -162,6 +170,31 @@ const function run(seed: number, steps: number): Counts
 		end
 		for index, child in actual._children do
 			compare(child, expected._children[index], `{path}{index}.`)
+		end
+	end
+
+	--- Checks that `layout` has what the private fields say, for a whole tree. Dirty trees need this, because their
+	--- private fields are not those of a new copy.
+	const function checkPublished(node: Node, rounding: boolean, parentFraction: vector, path: string)
+		const published = table.clone(node._layout)
+		local fraction = vector.zero
+		if rounding then
+			fraction = round(node, parentFraction)
+		else
+			const layout = node._layout
+			layout.x, layout.y = node._position.x, node._position.y
+			layout.width, layout.height = node._size.x, node._size.y
+			layout.paddingLeft, layout.paddingTop = node._paddingStart.x, node._paddingStart.y
+			layout.borderRight, layout.borderBottom = node._borderEnd.x, node._borderEnd.y
+		end
+		for name, value in node._layout :: { read [string]: unknown } do
+			const got = (published :: { read [string]: unknown })[name]
+			if got ~= value then
+				error(`seed {seed}: {path}{name} was published as {got}, expected {value}`, 0)
+			end
+		end
+		for index, child in node._children do
+			checkPublished(child, rounding, fraction, `{path}{index}.`)
 		end
 	end
 
@@ -182,6 +215,8 @@ const function run(seed: number, steps: number): Counts
 				error(`seed {seed}: a layout that nothing disturbed left its root dirty`, 0)
 			end
 			counts.dirty += 1
+			-- The root may have joined another tree meanwhile, but its own layout started at its own corner.
+			checkPublished(root, options.rounding, vector.zero, "")
 		else
 			counts.clean += 1
 			unnoticed(function()
@@ -362,6 +397,10 @@ const function run(seed: number, steps: number): Counts
 			local options = latest[root]
 			if options == nil or chance(0.4) then
 				options = { width = pick(SPACES), height = pick(SPACES), rounding = chance(0.5) }
+				latest[root] = options
+			elseif chance(0.2) then
+				-- The same layout, published in another way.
+				options = { width = options.width, height = options.height, rounding = not options.rounding }
 				latest[root] = options
 			end
 			if nested or #threads >= MAX_THREADS or chance(0.5) then

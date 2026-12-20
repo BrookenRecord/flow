@@ -11,6 +11,8 @@ const _, filter = ...
 
 const FIRST_LAYOUTS = 15
 const RELAYOUTS = 45
+--- One clean relayout is too short for the clock, so each sample is the average of this many.
+const CLEAN_RELAYOUTS = 200
 
 --- More different widths than a node remembers, so that going through them in turn never finds an earlier result.
 const WIDTHS = 20
@@ -104,10 +106,22 @@ for _, shape in Trees.shapes do
 		end
 
 		case("clean relayout", function(name)
-			return relayouts(function() end, function(tree, oldHeight)
-				expect(work.containers == 0 and work.measured == 0 and not tree.root:isDirty(), name)
-				expect(tree.root.layout.height == oldHeight, name)
+			const root = shape.build(content).root
+			const function layOut()
+				Flow.computeLayout(root, { width = START_WIDTH })
+			end
+			layOut()
+			const height = root.layout.height
+			const time = measure(RELAYOUTS, function() end, function()
+				for _ = 1, CLEAN_RELAYOUTS do
+					layOut()
+				end
+			end, function()
+				-- The counts are of the whole batch.
+				expect(work.containers == 0 and work.measured == 0 and not root:isDirty(), name)
+				expect(root.layout.height == height, name)
 			end)
+			return time / CLEAN_RELAYOUTS
 		end)
 
 		case("one leaf changed", function(name)
