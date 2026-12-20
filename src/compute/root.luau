@@ -7,7 +7,7 @@ const Dispatch = require("./dispatch")
 const Length = require("../style/length")
 const Node = require("../tree/node")
 const describe = require("../describe")
-const flexbox = require("./flexbox")
+const flexbox = require("./flexbox").compute
 const round = require("./round")
 
 type AvailableSpace = Node.AvailableSpace

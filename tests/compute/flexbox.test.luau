@@ -1,4 +1,5 @@
 const Contract = require("../../src/compute/contract")
+const Flexbox = require("../../src/compute/flexbox")
 const Flow = require("../../src")
 const compute = require("../support/compute")
 const test = require("@std/test")
@@ -258,6 +259,52 @@ test.suite("Flexbox items in pools", function(suite)
 		-- 50 pixels left over go to the first item. The second is centred on a line of 10.
 		assert.eq(boxOf(small._children[2]), { 72, 4, 6, 2 })
 	end)
+
+	type Items = index<typeof(Flexbox.pool), number>
+
+	--- Whether the pool holds `items`.
+	const function pools(items: Items?): boolean
+		for _, pooled in Flexbox.pool do
+			if pooled == items then
+				return true
+			end
+		end
+		return false
+	end
+
+	--- The set in the pool that has held the most items.
+	const function largest(): Items?
+		local result: Items?, most = nil, -1
+		for _, items in Flexbox.pool do
+			if items.capacity > most then
+				result, most = items, items.capacity
+			end
+		end
+		return result
+	end
+
+	suite:case("drop the large sets of a tree after other trees are laid out a few times", function(assert)
+		Flow.computeLayout(row(text("HH"), 200))
+		const large = largest()
+		assert.that(large ~= nil and large.capacity == 200)
+		for _ = 1, 10 do
+			Flow.computeLayout(row(text("HH"), 2))
+		end
+		assert.that(not pools(large))
+	end)
+
+	suite:case("keep the sets of a large tree that is laid out again", function(assert)
+		const tree = row(text("HH"), 200)
+		Flow.computeLayout(tree)
+		const large = largest()
+		assert.that(large ~= nil and large.capacity == 200)
+		for _ = 1, 20 do
+			tree._children[1]:markDirty()
+			Flow.computeLayout(tree)
+			Flow.computeLayout(row(text("HH"), 2))
+			assert.eq(largest(), large)
+		end
+	end)
 end)
 
 --- A tree from nested tables: `style`, `words` for a measure function, and `children`.
@@ -473,6 +520,21 @@ test.suite("Flexbox aspect ratios", function(suite)
 	suite:case("let content grow a height from a ratio only when the height is auto", function(assert)
 		const item: Spec = { style = { width = 10, height = "50%", aspectRatio = 2 }, words = "HHHHHH HHHHHH" }
 		assert.eq(layOut({ style = { width = 110 }, children = { item } }), { { 0, 0, 110, 5 }, { 0, 0, 10, 5 } })
+	end)
+
+	suite:case("let content widen an item of a column whose width is a percentage that acts as auto", function(assert)
+		const item: Spec = {
+			style = { height = 10, aspectRatio = 2, width = "50%", alignSelf = "flex-start" },
+			words = "HHHH",
+		}
+		const column: Spec = { style = { flexDirection = "column" }, children = { item } }
+		assert.eq(
+			layOut({
+				style = { width = 150 },
+				children = { { style = { alignItems = "flex-start" }, children = { column } } },
+			}),
+			{ { 0, 0, 150, 10 }, { 0, 0, 40, 10 }, { 0, 0, 40, 10 }, { 0, 0, 20, 10 } }
+		)
 	end)
 
 	suite:case("measure the width of a column from the heights of its items before they grow", function(assert)

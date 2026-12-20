@@ -3,7 +3,7 @@
 const Contract = require("../src/compute/contract")
 const Dispatch = require("../src/compute/dispatch")
 const Flow = require("../src")
-const flexbox = require("../src/compute/flexbox")
+const flexbox = require("../src/compute/flexbox").compute
 const text = require("../tests/support/text")
 
 type Node = Flow.Node

@@ -9,6 +9,7 @@
 
 const Alignment = require("../style/alignment")
 const Contract = require("./contract")
+const Counters = require("../tree/counters")
 const Dispatch = require("./dispatch")
 const Length = require("../style/length")
 const Node = require("../tree/node")
@@ -37,6 +38,10 @@ const CROSS_BOTH = CROSS_START + CROSS_END
 type Items = {
 	--- The most items the arrays have held, which is how much memory they take.
 	capacity: number,
+	--- The `age` of the pool when a container last took the set.
+	lastTaken: number,
+	--- The `age` of the pool when a container last used at least half of the arrays.
+	lastFilled: number,
 	read nodes: { Node },
 	--- Margins by side, with 0 for `auto` until the free space is known. The sums for each axis leave `auto` out.
 	read marginStart: { vector },
@@ -85,6 +90,8 @@ type Items = {
 const function createItems(): Items
 	return {
 		capacity = 0,
+		lastTaken = 0,
+		lastFilled = 0,
 		nodes = {},
 		marginStart = {},
 		marginEnd = {},
@@ -118,23 +125,47 @@ const function createItems(): Items
 	}
 end
 
---- Sets that no container is using. A container takes one while it runs, because its children, and other trees when a
---- measure function yields, are laid out meanwhile. One that raises an error never gives its set back.
+--- Sets that no container is using, the most recently given back last. A container takes one while it runs, because its
+--- children, and other trees when a measure function yields, are laid out meanwhile. One that raises an error never gives
+--- its set back.
 const pool: { Items } = {}
 
--- The pool keeps no more sets, and no more items in all of them, than this. That is enough for trees a hundred containers
--- deep or with a thousand children in one, so that their relayouts allocate nothing. Larger trees take new sets and leave
--- them to the garbage collector, rather than keep their memory for as long as the module lives.
-const MAX_POOLED_SETS = 128
-const MAX_POOLED_ITEMS = 4096
-local pooledItems = 0
+-- Sets are kept for trees that are laid out again, so that their relayouts allocate nothing, and dropped once such a tree
+-- seems gone, so that it does not keep its memory for as long as the module lives. A set that no container took during
+-- this many layouts of roots belongs to no tree that is still laid out.
+const STALE_LAYOUTS = 8
+-- A set this small costs little to keep, whatever container used it last.
+const SMALL_SET = 64
+
+-- The number of layouts of roots in which a container took a set. Layouts that find every container in the cache take
+-- none, and do not age the sets of a tree that is only waiting for its next change.
+local age = 0
+local lastLayout = 0
 
 const function take(): Items
-	if const items = table.remove(pool) then
-		pooledItems -= items.capacity
-		return items
+	if Counters.layouts ~= lastLayout then
+		lastLayout = Counters.layouts
+		age += 1
 	end
-	return createItems()
+	const now = age
+	-- The bottom of the pool holds the sets that were given back longest ago.
+	local stale = 0
+	while const items = pool[stale + 1] do
+		if now - items.lastTaken <= STALE_LAYOUTS then
+			break
+		end
+		stale += 1
+	end
+	if stale > 0 then
+		const count = #pool
+		table.move(pool, stale + 1, count, 1)
+		for index = count - stale + 1, count do
+			pool[index] = nil
+		end
+	end
+	const items = table.remove(pool) or createItems()
+	items.lastTaken = now
+	return items
 end
 
 --- Gives a set back, without the nodes: it would keep them in memory for as long as no larger container uses it. The
@@ -145,11 +176,15 @@ const function release(items: Items, count: number)
 	for index = count, 1, -1 do
 		nodes[index] = nil
 	end
+	const now = age
 	const capacity = math.max(items.capacity, count)
 	items.capacity = capacity
-	if #pool < MAX_POOLED_SETS and pooledItems + capacity <= MAX_POOLED_ITEMS then
+	if count * 2 >= capacity then
+		items.lastFilled = now
+	end
+	-- A large set that small containers have been using wastes most of its memory.
+	if capacity <= SMALL_SET or now - items.lastFilled <= STALE_LAYOUTS then
 		table.insert(pool, items)
-		pooledItems += capacity
 	end
 end
 
@@ -674,10 +709,11 @@ const function determineHypotheticalCrossSizes(
 		local size = 0
 		-- An aspect ratio gives the cross size, unless the content needs more.
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
-		-- Chrome applies this only to a cross size that is `auto`, not to a percentage that acts as one.
+		-- In the block axis of a row, Chrome applies this only to a height that is `auto`, not to a percentage that acts
+		-- as one.
 		const isContentMinimum = items.minCross[index] == -math.huge
 			and not isScrollContainer(style)
-			and (if isRow then style.height else style.width) == AUTO
+			and (not isRow or style.height == AUTO)
 		if preferred then
 			size = preferred
 		elseif ratio then
@@ -1404,4 +1440,8 @@ const function flexbox(
 	return size
 end
 
-return flexbox
+return table.freeze({
+	compute = flexbox,
+	--- Read by tests, which check what the pool keeps.
+	pool = pool :: { read Items },
+})
