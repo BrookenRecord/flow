@@ -111,9 +111,8 @@ const function publish(node: Node, rounding: boolean, clean: boolean, parentFrac
 	-- Added up in the same order as in the leaf pass, so that both round the same number.
 	const borderSum = node._borderStart + node._borderEnd
 	const inset = node._paddingStart + node._paddingEnd + borderSum + node._scrollbarSize
-	const layout, size = node._layout, node._size
-	layout.unroundedContentWidth = Content.sizeInside(size.x, inset.x)
-	layout.unroundedContentHeight = Content.sizeInside(size.y, inset.y)
+	const layout = node._layout
+	layout.unroundedContentWidth, layout.unroundedContentHeight = Content.sizeInside(node._size, inset)
 
 	if clean then
 		node._dirty = false
