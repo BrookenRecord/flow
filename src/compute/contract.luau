@@ -18,7 +18,11 @@ export type Request = "layout" | "measureWidth" | "measureHeight" | "measureBoth
 --- - `knownWidth`, `knownHeight`: sizes the parent has decided, which take priority over the node's style.
 --- - `parentWidth`, `parentHeight`: what percentages resolve against, or nil when unknown.
 --- - `availableWidth`, `availableHeight`: the room the parent offers, without the node's margins. `math.huge` means
----   max-content and `-math.huge` means min-content.
+---   max-content and `-math.huge` means min-content. On an axis whose size is known, the algorithm gets that size here.
+---
+--- Results are stored and reused, so they may depend only on the parameters, on what the node and its descendants were
+--- given by the host, and on sizes that `Dispatch.compute` returned for its children. An algorithm must ask each child for
+--- a full layout during its own. Parameters arrive as 32-bit numbers, the precision that results are stored with.
 export type Algorithm = (
 	node: Node.Node,
 	request: Request,

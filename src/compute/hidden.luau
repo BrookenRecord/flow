@@ -1,9 +1,12 @@
 --- Layout for `display = "none"`: the node and everything below it take no space.
 
+const Cache = require("../tree/cache")
 const Node = require("../tree/node")
 
 --- Zeroes the stored layout of a node and its descendants, whatever their own `display`.
 const function hidden(node: Node.Node)
+	-- Also because these nodes are marked clean without anyone asking for their size, after changes they may have had.
+	Cache.clear(node)
 	node._position = vector.zero
 	node._size = vector.zero
 	node._marginStart = vector.zero

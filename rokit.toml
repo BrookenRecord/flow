@@ -1,3 +1,4 @@
 [tools]
 lute = "luau-lang/lute@1.0.1-nightly.20261219"
 stylua = "JohnnyMorganz/StyLua@2.7.0"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.71.0"

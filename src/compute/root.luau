@@ -1,5 +1,6 @@
 --- Layout of a whole tree: what a host calls.
 
+const Cache = require("../tree/cache")
 const Content = require("./content")
 const Counters = require("../tree/counters")
 const Dispatch = require("./dispatch")
@@ -143,11 +144,13 @@ const function computeLayout(root: Node, options: LayoutOptions?)
 	end
 
 	const editsBefore = Counters.edits
-	-- If this layout fails, the sizes it has stored so far are from different layouts, even when the tree was clean.
-	root._dirty = true
-	Counters.editsAtStart = editsBefore
 	Counters.layouts += 1
+	Counters.running = Counters.layouts
+	Counters.editsAtStart = editsBefore
 	root._layoutNumber = Counters.layouts
+	-- In case this layout fails. The cache is claimed before that, while it still shows whether the root has changed.
+	Cache.claim(root)
+	root._dirty = true
 
 	const parentWidth = if math.isfinite(width) then width else nil
 	const parentHeight = if math.isfinite(height) then height else nil

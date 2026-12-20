@@ -1,5 +1,6 @@
 const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
+const compute = require("../support/compute")
 const stack = require("../support/stack")
 const test = require("@std/test")
 const text = require("../support/text")
@@ -21,12 +22,12 @@ const function boxOf(node: Node): { number }
 	return { layout.x, layout.y, layout.width, layout.height }
 end
 
---- Everything a layout stores on a node, except for what hosts read.
+--- Everything a layout stores on a node, except for what hosts read and the key it can be found under.
 const function stored(node: Node): { [string]: vector }
 	const fields: { [string]: vector } = {}
 	-- The checker iterates over maps only, not over tables with named fields.
 	for name, value in node :: { read [string]: unknown } do
-		if type(value) == "vector" then
+		if type(value) == "vector" and name ~= "_layoutSpace" and name ~= "_layoutParentSize" then
 			fields[name] = value
 		end
 	end
@@ -87,7 +88,7 @@ test.suite("Nested layout", function(suite)
 		const nodes = { root, hidden, child }
 		const before = { stored(root), stored(hidden), stored(child) }
 		for _, request in { "measureWidth" :: "measureWidth", "measureHeight", "measureBoth" } do
-			Dispatch.compute(root, request, false, nil, nil, nil, nil, 30, math.huge)
+			compute(root, request, false, nil, nil, nil, nil, 30, math.huge)
 			for index, node in nodes do
 				assert.eq(stored(node), before[index], request)
 				assert.that(node:isDirty())
