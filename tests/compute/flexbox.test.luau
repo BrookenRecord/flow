@@ -1112,4 +1112,113 @@ test.suite("Flexbox lines", function(suite)
 			{ { 0, 0, 3, 100 }, { 30, 0, 20, 20 }, { 0, 20, 80, 10 } }
 		)
 	end)
+
+	suite:case("measure the width of every item of a column again at its used height", function(assert)
+		-- The measure function keeps a ratio of 2, as an image would. It is 20 wide by itself.
+		const function image(knownWidth: number?, knownHeight: number?): (number, number)
+			if knownWidth then
+				return knownWidth, knownWidth / 2
+			elseif knownHeight then
+				return knownHeight * 2, knownHeight
+			end
+			return 20, 10
+		end
+		const function inColumn(style: Flow.StyleInput): { number }
+			const item = Node.new(style)
+			item:setMeasure(image)
+			const root = Node.new(
+				{ flexDirection = "column", alignItems = "flex-start", width = 200, height = 100 },
+				{ item }
+			)
+			Flow.computeLayout(root, { rounding = false })
+			return boxOf(item)
+		end
+		assert.eq(inColumn({ flexGrow = 1, minHeight = 0 }), { 0, 0, 200, 100 })
+		assert.eq(inColumn({ height = 50 }), { 0, 0, 100, 50 })
+	end)
+
+	suite:case("break the lines of a column at a height that is not definite when it is laid out", function(assert)
+		-- The container makes the column 50 high, which is not definite, and the column breaks its lines there. It was
+		-- measured for its width without that height.
+		assert.eq(
+			layOut({
+				style = { width = 200, flexDirection = "column", maxHeight = 50, alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexDirection = "column", flexWrap = "wrap", minHeight = 0 },
+						children = boxes(2, { width = 10, height = 40 }),
+					},
+				},
+			}),
+			{ { 0, 0, 200, 50 }, { 0, 0, 10, 50 }, { 0, 0, 10, 40 }, { 10, 0, 10, 40 } }
+		)
+	end)
+
+	suite:case("break the lines of an item at a percentage height when its container is measured", function(assert)
+		-- The middle column is measured for its width, which is that of its item, with two lines.
+		assert.eq(
+			layOut({
+				style = { width = 200, alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexDirection = "column", height = 100 },
+						children = {
+							{
+								style = { flexDirection = "column", flexWrap = "wrap", height = "50%" },
+								children = boxes(3, { width = 10, height = 20 }),
+							},
+						},
+					},
+				},
+			}),
+			{
+				{ 0, 0, 200, 100 },
+				{ 0, 0, 20, 100 },
+				{ 0, 0, 20, 50 },
+				{ 0, 0, 10, 20 },
+				{ 0, 20, 10, 20 },
+				{ 10, 0, 10, 20 },
+			}
+		)
+	end)
+
+	suite:case("break the lines of a measured column at its height, raised to its minimum", function(assert)
+		-- The middle column is measured for its width, which is that of its item. The item is measured without a height,
+		-- so it breaks its lines at the height in its style.
+		assert.eq(
+			layOut({
+				style = { width = 200, alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexDirection = "column" },
+						children = {
+							{
+								style = { flexDirection = "column", flexWrap = "wrap", height = 30, minHeight = 50 },
+								children = boxes(3, { width = 10, height = 20 }),
+							},
+						},
+					},
+				},
+			}),
+			{
+				{ 0, 0, 200, 50 },
+				{ 0, 0, 20, 50 },
+				{ 0, 0, 20, 50 },
+				{ 0, 0, 10, 20 },
+				{ 0, 20, 10, 20 },
+				{ 10, 0, 10, 20 },
+			}
+		)
+	end)
+
+	suite:case("stretch the lines of a root to its minimum height", function(assert)
+		-- The root is laid out without a known height.
+		assert.eq(
+			layOut({
+				style = { flexWrap = "wrap", width = 50, minHeight = 100 },
+				children = boxes(3, { width = 20, height = 10 }),
+			}),
+			{ { 0, 0, 50, 100 }, { 0, 0, 20, 10 }, { 20, 0, 20, 10 }, { 0, 50, 20, 10 } }
+		)
+	end)
 end)

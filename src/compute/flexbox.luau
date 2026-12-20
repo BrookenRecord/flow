@@ -392,8 +392,9 @@ end
 --- Percentages in the item resolve against the inner size of the container, with `percentHeight` its inner height if
 --- that is definite. https://www.w3.org/TR/css-flexbox-1/#definite-sizes
 ---
---- Chrome measures the height of an item in a column without any height to resolve its percentages against. That matters
---- to an item that wraps, whose lines break at its height or maximum height when it is measured.
+--- Chrome measures the height of an item in a column without any height to resolve its percentages against, and so does
+--- Flow. That departs from 9.8, which resolves them against the height of the container where that is definite. It
+--- matters to an item that wraps, whose lines break at its height or maximum height when it is measured.
 ---
 --- `constraint` is `-math.huge` for the min-content size and `math.huge` for the max-content size. A column needs no
 --- constraint, because the two are the same for a height. https://www.w3.org/TR/css-sizing-3/#min-content-block-size
@@ -769,11 +770,10 @@ end
 --- 9.4. Cross Size Determination, step 7: the hypothetical cross size of each item.
 --- https://www.w3.org/TR/css-flexbox-1/#algo-cross-item
 ---
---- `determineColumnWidths` has done this for columns already, but without the heights of the items, which the
---- specification asks for. Chrome measures the width of an item again with its height where its aspect ratio decides its
---- width, and where it has children: the lines of an item that wraps break at its height. A leaf without an aspect ratio
---- keeps its width, which saves a call to its measure function: the width of horizontal text does not depend on its
---- height. `lineCross` is as for `determineBaseSizes`.
+--- `determineColumnWidths` has given the items of a column widths already, but without their heights, which the
+--- specification asks for. Here every item of a column is measured again with its used height, which its width can
+--- depend on: through an aspect ratio, a measure function, or lines that wrap at that height. `lineCross` is as for
+--- `determineBaseSizes`.
 const function determineHypotheticalCrossSizes(
 	items: Items,
 	count: number,
@@ -795,9 +795,6 @@ const function determineHypotheticalCrossSizes(
 		const style = node._style
 		const ratio = style.aspectRatio
 		const preferred = items.preferredCross[index]
-		if not (preferred or isRow or ratio or #node._children > 0) then
-			continue
-		end
 		const main = items.targetMain[index]
 		local size = 0
 		-- An aspect ratio gives the cross size, unless the content needs more.
