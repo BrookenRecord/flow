@@ -1,10 +1,8 @@
 --- How each kind of length resolves against each kind of basis.
 
-const Flow = require("../../src")
+const Length = require("../../src/style/length")
 
-const Length = Flow.Length
-
-const INPUTS: { Flow.LengthInput } = { 0, 12, -4.5, "0%", "50%", "-25%", "33.3%", "auto" }
+const INPUTS: { Length.LengthInput } = { 0, 12, -4.5, "0%", "50%", "-25%", "33.3%", "auto" }
 const BASES = { 0, 200, math.huge }
 
 const function row(cells: { read string }): string
