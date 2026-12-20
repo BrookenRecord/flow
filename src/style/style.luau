@@ -1,6 +1,7 @@
 --- Styles: the properties a host sets on a node, and the validated form that layout reads.
 
 const Length = require("./length")
+const describe = require("../describe")
 
 type Length = Length.Length
 type LengthInput = Length.LengthInput
@@ -106,13 +107,6 @@ type Rule = {
 	read accepts: (value: unknown) -> boolean,
 }
 
-const function describe(value: unknown): string
-	if type(value) == "string" then
-		return `"{value}"`
-	end
-	return if type(value) == "number" then tostring(value) else type(value)
-end
-
 const function oneOf<T>(keywords: { T }): Rule
 	const names: { string } = {}
 	const known: { [unknown]: boolean } = {}
@@ -155,9 +149,7 @@ const EXTENT: Rule = {
 --- Borders and scrollbars.
 const PIXELS: Rule = {
 	expected = "a non-negative finite number",
-	accepts = function(value)
-		return type(value) == "number" and isNonNegative(value)
-	end,
+	accepts = Length.isPixels,
 }
 const RATIO: Rule = {
 	expected = "a finite number above 0",

@@ -61,10 +61,24 @@ const function resolve(length: Length, basis: number?): number?
 	return length.x * basis / 100 + length.y
 end
 
+--- Resolves the lengths of two sides, either left and top or right and bottom. As CSS requires for margins and padding,
+--- percentages on either axis resolve against a width. Borders, always pixels, ignore it. A side that has no definite
+--- size counts as 0.
+const function resolvePair(horizontal: Length, vertical: Length, basis: number?): vector
+	return vector.create(resolve(horizontal, basis) or 0, resolve(vertical, basis) or 0)
+end
+
+--- Whether a value is a number of pixels that can be a size: not negative, and finite as 32 bits.
+const function isPixels(value: unknown): boolean
+	return type(value) == "number" and value >= 0 and math.isfinite(vector.create(value, 0).x)
+end
+
 return table.freeze({
 	AUTO = AUTO,
 	parse = parse,
 	tryParse = tryParse,
 	isAuto = isAuto,
 	resolve = resolve,
+	resolvePair = resolvePair,
+	isPixels = isPixels,
 })
