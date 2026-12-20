@@ -28,4 +28,5 @@ Version 1 was a Flexbox-only port of Yoga with a different API. It lives at the
 
 ## License
 
-Flow is [MIT licensed](LICENSE). Its design draws on Taffy, also MIT licensed ([LICENSE-Taffy](LICENSE-Taffy)).
+Flow is [MIT licensed](LICENSE). Its design and its recorded test cases come from Taffy, also MIT
+licensed ([LICENSE-Taffy](LICENSE-Taffy)).

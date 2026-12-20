@@ -14,7 +14,7 @@ command.SOURCES = table.freeze({ ".config.luau", ".lute", "src", "tests" })
 command.LUTE = path.format(process.execPath())
 
 --- Finds the repository root from any directory inside it.
-const function findRoot(): string
+function command.findRoot(): string
 	local current = path.format(process.cwd())
 	while not fs.exists(path.resolve(current, "rokit.toml")) do
 		const parent = path.dirname(current)
@@ -30,7 +30,7 @@ end
 const function run(label: string, args: { string }): boolean
 	-- Standard error is unbuffered, so labels stay in order with the output of the programs they introduce.
 	io.ewrite(`> {label}\n`)
-	const options: process.ProcessRunOptions = { cwd = findRoot(), stdio = "inherit" }
+	const options: process.ProcessRunOptions = { cwd = command.findRoot(), stdio = "inherit" }
 	const started, result = pcall(process.run, args, options)
 	if not started then
 		io.ewrite(`Could not start {args[1]}: {tostring(result)}\n`)
