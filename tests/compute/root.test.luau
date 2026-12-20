@@ -1,8 +1,8 @@
-const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
 const stack = require("../support/stack")
 const test = require("@std/test")
 const text = require("../support/text")
+const useAlgorithm = require("../support/useAlgorithm")
 
 const Node = Flow.Node
 
@@ -183,13 +183,7 @@ test.suite("Repeated layouts", function(suite)
 	--- A number that no layout gives.
 	const MARK = 12345
 
-	suite:beforeEach(function()
-		Dispatch.algorithms.flex = stack
-	end)
-
-	suite:afterEach(function()
-		Dispatch.algorithms.flex = nil
-	end)
+	useAlgorithm(suite, stack)
 
 	--- Replaces a number that hosts read, so that it shows whether a layout writes the node.
 	const function mark(...: Node)

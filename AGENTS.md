@@ -171,6 +171,10 @@ Test behaviour through the public API where possible. A bug fix starts with a te
 **Unit tests** use Lute's `@std/test`. See `tests/style/length.test.luau`. Note the argument order of
 `assert.throwsWith(expectedEnding, func, ...)`.
 
+Test files can share modules: one worker of `lute test` runs several files, and which ones differs between machines. A
+test therefore undoes what it changes in shared state, also when it fails. Register algorithms for a suite with
+`tests/support/useAlgorithm.luau`.
+
 **Snapshots** suit output that is easier to read than to assert, such as a whole layout tree. A `*.snap.luau` script
 prints; Lute compares its output with the `.snap` file beside it.
 

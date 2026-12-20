@@ -1,14 +1,12 @@
-const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
 const stack = require("../support/stack")
 const test = require("@std/test")
+const useAlgorithm = require("../support/useAlgorithm")
 
 const Node = Flow.Node
 
 type Node = Flow.Node
 type Values = { [string]: number }
-
-Dispatch.algorithms.flex = stack
 
 const function boxOf(node: Node): { number }
 	const layout = node.layout
@@ -66,6 +64,8 @@ const function randomTree(depth: number, unit: number): Node
 end
 
 test.suite("Rounding", function(suite)
+	useAlgorithm(suite, stack)
+
 	suite:case("keeps touching boxes together", function(assert)
 		const boxes = { Node.new({ height = 33.3 }), Node.new({ height = 33.3 }), Node.new({ height = 33.3 }) }
 		const root = Node.new({ width = 10.4 }, boxes)

@@ -1,13 +1,11 @@
-const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
 const stack = require("../support/stack")
 const test = require("@std/test")
+const useAlgorithm = require("../support/useAlgorithm")
 
 const Node = Flow.Node
 
 type Node = Flow.Node
-
-Dispatch.algorithms.flex = stack
 
 const function contentOf(node: Node): { number }
 	return { node.layout.unroundedContentWidth, node.layout.unroundedContentHeight }
@@ -43,6 +41,8 @@ const function randomText(exact: boolean): (number) -> (number, number)
 end
 
 test.suite("Unrounded content size", function(suite)
+	useAlgorithm(suite, stack)
+
 	suite:case("is what text asked for, whatever the rounding", function(assert)
 		const node = Node.new({ padding = 5.6 })
 		node:setMeasure(function()

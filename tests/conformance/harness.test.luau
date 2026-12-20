@@ -1,11 +1,8 @@
-const Dispatch = require("../../src/compute/dispatch")
 const harness = require("./harness")
 const stack = require("../support/stack")
 const test = require("@std/test")
 const text = require("../support/text")
-
--- Gives nodes with children a layout, so that comparing them can be tested.
-Dispatch.algorithms.flex = stack
+const useAlgorithm = require("../support/useAlgorithm")
 
 const function createCase(input: harness.Input, expected: harness.Expected, rounding: boolean?): harness.Case
 	return {
@@ -35,6 +32,9 @@ const FIRST: harness.Expected = { x = 1, y = 0, width = 10, height = 10 }
 const GRANDCHILD: harness.Expected = { x = 0, y = 0, width = 4, height = 4 }
 
 test.suite("Conformance harness", function(suite)
+	-- Gives nodes with children a layout, so that comparing them can be tested.
+	useAlgorithm(suite, stack)
+
 	suite:case("accepts a matching box and names every value that differs", function(assert)
 		assert.eq(check(createCase(BOX, { x = 5, y = 6, width = 30, height = 20 })), nil)
 		assert.eq(

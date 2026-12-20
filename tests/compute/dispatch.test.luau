@@ -4,12 +4,11 @@ const compute = require("../support/compute")
 const stack = require("../support/stack")
 const test = require("@std/test")
 const text = require("../support/text")
+const useAlgorithm = require("../support/useAlgorithm")
 
 const Node = Flow.Node
 
 type Node = Flow.Node
-
-Dispatch.algorithms.flex = stack
 
 const function label(style: Flow.StyleInput, words: string): Node
 	const node = Node.new(style)
@@ -35,6 +34,8 @@ const function stored(node: Node): { [string]: vector }
 end
 
 test.suite("Nested layout", function(suite)
+	useAlgorithm(suite, stack)
+
 	suite:case("sizes and places children through the contract", function(assert)
 		const title = label({ margin = 2 }, "HHH")
 		const body = label({ padding = 5 }, "HH HH HH")
@@ -183,6 +184,8 @@ test.suite("Nested layout", function(suite)
 end)
 
 test.suite("Overlapping layouts", function(suite)
+	useAlgorithm(suite, stack)
+
 	const function calling(callback: () -> ()): Node
 		const node = Node.new()
 		node:setMeasure(function()

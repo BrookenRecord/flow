@@ -1,18 +1,17 @@
 const Contract = require("../../src/compute/contract")
 const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
+const RandomTrees = require("../support/randomTrees")
 const compute = require("../support/compute")
-const runRandomTrees = require("../support/randomTrees")
 const stack = require("../support/stack")
 const test = require("@std/test")
 const text = require("../support/text")
+const useAlgorithm = require("../support/useAlgorithm")
 
 const Node = Flow.Node
 
 type Node = Flow.Node
 type Request = Contract.Request
-
-Dispatch.algorithms.flex = stack
 
 --- How often each label was measured since the last call of `taken`.
 local calls: { [string]: number } = {}
@@ -47,6 +46,8 @@ const function failing(callback: () -> ()): string
 end
 
 test.suite("Cached layouts", function(suite)
+	useAlgorithm(suite, stack)
+
 	suite:beforeEach(function()
 		calls = {}
 	end)
@@ -137,10 +138,9 @@ test.suite("Cache keys", function(suite)
 	local given: Question?
 	local runs = 0
 
-	suite:beforeEach(function()
-		given = nil
-		runs = 0
-		Dispatch.algorithms.flex = function(
+	useAlgorithm(
+		suite,
+		function(
 			node: Node,
 			request: Request,
 			ignore: boolean,
@@ -166,10 +166,11 @@ test.suite("Cache keys", function(suite)
 			node._size = vector.create(runs, runs)
 			return node._size
 		end
-	end)
+	)
 
-	suite:afterEach(function()
-		Dispatch.algorithms.flex = stack
+	suite:beforeEach(function()
+		given = nil
+		runs = 0
 	end)
 
 	const function ask(node: Node, question: Question): number
@@ -408,6 +409,8 @@ test.suite("Cache keys", function(suite)
 end)
 
 test.suite("Caches after changes", function(suite)
+	useAlgorithm(suite, stack)
+
 	suite:beforeEach(function()
 		calls = {}
 	end)
@@ -576,6 +579,8 @@ test.suite("Caches after changes", function(suite)
 end)
 
 test.suite("Caches in overlapping layouts", function(suite)
+	useAlgorithm(suite, stack)
+
 	suite:beforeEach(function()
 		calls = {}
 	end)
@@ -771,10 +776,12 @@ test.suite("Caches in overlapping layouts", function(suite)
 end)
 
 test.suite("Random trees", function(suite)
+	useAlgorithm(suite, RandomTrees.algorithm)
+
 	suite:case("get the same layout from the cache as without one", function(assert)
 		local clean, dirty, raised, measured = 0, 0, 0, 0
 		for seed = 1, 400 do
-			const counts = runRandomTrees(seed, 200)
+			const counts = RandomTrees.run(seed, 200)
 			clean += counts.clean
 			dirty += counts.dirty
 			raised += counts.raised

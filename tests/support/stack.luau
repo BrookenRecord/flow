@@ -1,6 +1,5 @@
 --- A minimal algorithm that stacks children from top to bottom, for testing nested layout through the contract. It
---- supports margins, padding, borders and fixed sizes, and nothing else. Register it with
---- `Dispatch.algorithms.flex = stack`. Lute loads modules afresh for each test file, so other files do not see it.
+--- supports margins, padding, borders and fixed sizes, and nothing else. Register it with `useAlgorithm`.
 
 const Contract = require("../../src/compute/contract")
 const Dispatch = require("../../src/compute/dispatch")

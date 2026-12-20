@@ -7,7 +7,6 @@
 
 const Contract = require("../../src/compute/contract")
 const Counters = require("../../src/tree/counters")
-const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
 const compute = require("./compute")
 const probe = require("./probe")
@@ -21,7 +20,7 @@ type Node = Flow.Node
 type Request = Contract.Request
 type Rounding = { read width: Flow.AvailableSpace, read height: Flow.AvailableSpace, read rounding: boolean }
 
---- Uses both algorithms for children in the same tree.
+--- Uses both algorithms for children in the same tree. Has to be registered while `run` runs.
 const function mixed(
 	node: Node,
 	request: Request,
@@ -124,7 +123,6 @@ export type Counts = { clean: number, dirty: number, raised: number, measured: n
 
 --- Runs `steps` random steps. Raises with a description of the first wrong result. The same seed gives the same steps.
 const function run(seed: number, steps: number): Counts
-	Dispatch.algorithms.flex = mixed
 	math.randomseed(seed)
 	const counts: Counts = { clean = 0, dirty = 0, raised = 0, measured = 0 }
 	const nodes: { Node } = {}
@@ -437,4 +435,7 @@ const function run(seed: number, steps: number): Counts
 	return counts
 end
 
-return run
+return table.freeze({
+	algorithm = mixed,
+	run = run,
+})
