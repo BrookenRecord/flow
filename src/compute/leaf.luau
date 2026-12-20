@@ -72,8 +72,9 @@ const function leaf(
 	const style = node._style
 	const paddingStart = Length.resolvePair(style.paddingLeft, style.paddingTop, parentWidth)
 	const paddingEnd = Length.resolvePair(style.paddingRight, style.paddingBottom, parentWidth)
-	const borderStart = Length.resolvePair(style.borderLeft, style.borderTop, parentWidth)
-	const borderEnd = Length.resolvePair(style.borderRight, style.borderBottom, parentWidth)
+	-- Styles accept only pixels for borders, so there is no percentage to resolve.
+	const borderStart = vector.create(style.borderLeft.y, style.borderTop.y)
+	const borderEnd = vector.create(style.borderRight.y, style.borderBottom.y)
 	const borderSum = borderStart + borderEnd
 	const paddingBorder = paddingStart + paddingEnd + borderSum
 
@@ -131,8 +132,7 @@ const function leaf(
 		const layout, editsAtStart = Counters.running, Counters.editsAtStart
 		const space = vector.create(width or availableWidth, height or availableHeight)
 		const limited = vector.max(minimum, vector.min(space, maximum))
-		const insideWidth = Content.sizeInside(limited.x, contentInset.x)
-		const insideHeight = Content.sizeInside(limited.y, contentInset.y)
+		const insideWidth, insideHeight = Content.sizeInside(limited, contentInset)
 		const measuredWidth, measuredHeight = measure(
 			-- A known size is within its limits already.
 			width and insideWidth,

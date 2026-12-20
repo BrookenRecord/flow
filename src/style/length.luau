@@ -62,8 +62,7 @@ const function resolve(length: Length, basis: number?): number?
 end
 
 --- Resolves the lengths of two sides, either left and top or right and bottom. As CSS requires for margins and padding,
---- percentages on either axis resolve against a width. Borders, always pixels, ignore it. A side that has no definite
---- size counts as 0.
+--- percentages on either axis resolve against a width. A side that has no definite size counts as 0.
 const function resolvePair(horizontal: Length, vertical: Length, basis: number?): vector
 	return vector.create(resolve(horizontal, basis) or 0, resolve(vertical, basis) or 0)
 end

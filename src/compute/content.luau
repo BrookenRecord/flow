@@ -12,13 +12,16 @@ const function roundUp(size: number): number
 	return math.ceil(size * UNITS_PER_PIXEL) / UNITS_PER_PIXEL
 end
 
---- Converts one side of the border box to that of the content box, rounded to the nearest 1/64 and never negative. `inset`
---- is what surrounds the content. The result is never -0, which `math.round` could give.
+--- Converts the size of the border box to the width and height of the content box, each rounded to the nearest 1/64 and
+--- never negative. `inset` is what surrounds the content: the start and end of each axis added up. The results are never
+--- -0, which `math.round` could give.
 ---
---- Pass parts of vectors, so that everyone who asks about a box starts from the same 32-bit numbers and gets the same
---- result. The sum itself is in 64 bits, which adds no error and cannot overflow.
-const function sizeInside(size: number, inset: number): number
-	return math.floor(math.max(size - inset, 0) * UNITS_PER_PIXEL + 0.5) / UNITS_PER_PIXEL
+--- Takes vectors, so that everyone who asks about a box starts from the same 32-bit numbers and gets the same result. The
+--- sums themselves are in 64 bits, which adds no error and cannot overflow.
+const function sizeInside(size: vector, inset: vector): (number, number)
+	const width = math.floor(math.max(size.x - inset.x, 0) * UNITS_PER_PIXEL + 0.5) / UNITS_PER_PIXEL
+	const height = math.floor(math.max(size.y - inset.y, 0) * UNITS_PER_PIXEL + 0.5) / UNITS_PER_PIXEL
+	return width, height
 end
 
 return table.freeze({

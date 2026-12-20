@@ -146,7 +146,7 @@ const EXTENT: Rule = {
 		return value ~= "auto" and isNonNegative(value)
 	end,
 }
---- Borders and scrollbars.
+--- Borders and scrollbars. Layout reads their pixels directly, so they must not accept percentages.
 const PIXELS: Rule = {
 	expected = "a non-negative finite number",
 	accepts = Length.isPixels,
@@ -208,8 +208,10 @@ const function parse(input: StyleInput, level: number?): Style
 			error(`Unknown style property {describe(property)}`, callerLevel)
 		end
 	end
-	for property, rule in RULES do
-		const value = values[property]
+	-- Only the properties that were given need checking, unless a metatable can supply more through `__index`.
+	const checked: { read [string]: unknown } = if getmetatable(input) == nil then values else RULES
+	for property in checked do
+		const rule, value = RULES[property], values[property]
 		if value ~= nil and not rule.accepts(value) then
 			error(`Expected {property} to be {rule.expected}, got {describe(value)}`, callerLevel)
 		end

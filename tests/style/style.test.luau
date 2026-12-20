@@ -178,6 +178,18 @@ test.suite("Style.parse", function(suite)
 		assert.eq(Style.parse({ aspectRatio = 16 / 9 }).aspectRatio, 16 / 9)
 	end)
 
+	suite:case("reads properties that come through a metatable", function(assert)
+		eachProperty(function(property, value, parsed)
+			const base = { [property] = value }
+			assert.eq(parse(setmetatable({}, { __index = base })), defaultsWith(property, parsed))
+		end)
+
+		const style = parse(setmetatable({ width = 10 }, { __index = { width = 20, height = 30 } }))
+		const expected = defaultsWith("width", px(10))
+		expected.height = px(30)
+		assert.eq(style, expected)
+	end)
+
 	suite:case("neither changes nor keeps the host's table", function(assert)
 		const input = table.freeze({ padding = 4, paddingLeft = 8 })
 		assert.that(table.isfrozen(parse(input)))
@@ -195,6 +207,33 @@ test.suite("Style.parse errors", function(suite)
 		assert.throwsWith('Unknown style property "colour"', parse, { colour = "red" })
 		assert.throwsWith('Unknown style property "Width"', parse, { Width = 1 })
 		assert.throwsWith("Unknown style property 1", parse, { 12 })
+	end)
+
+	suite:case("reject unknown properties whatever else the style has", function(assert)
+		const unknownProperty = 'Unknown style property "colour"'
+		assert.throwsWith(unknownProperty, parse, { colour = "red", width = 10, height = 20 })
+		assert.throwsWith(unknownProperty, parse, { colour = "red", width = -1, height = -1 })
+		assert.throwsWith(unknownProperty, parse, setmetatable({ colour = "red" }, { __index = { width = 10 } }))
+	end)
+
+	suite:case("reject invalid values that come through a metatable", function(assert)
+		eachProperty(function(property)
+			const function rejects(style: unknown)
+				const _, problem = pcall(parse, style)
+				const message = tostring(problem)
+				assert.that(string.find(message, `Expected {property} to be `, 1, true) ~= nil, `{property}: {message}`)
+				assert.that(string.find(message, ", got boolean", 1, true) ~= nil, `{property}: {message}`)
+			end
+			const base = { [property] = false }
+			rejects(setmetatable({}, { __index = base }))
+			-- `getmetatable` returns the value of `__metatable`, even when that is false.
+			rejects(setmetatable({}, { __index = base, __metatable = false }))
+			rejects(setmetatable({}, {
+				__index = function(_, key: string): unknown
+					return base[key]
+				end,
+			}))
+		end)
 	end)
 
 	suite:case("reject styles that are not tables", function(assert)
