@@ -40,7 +40,11 @@ export type MeasureFunction = (
 	availableHeight: AvailableSpace
 ) -> (number, number)
 
---- Where the last layout put a node, in pixels. All zero before the first one.
+--- Where the last layout put a node, in pixels. All zero before the first one. Every number is whole, except for
+--- the `unrounded` ones, unless that layout had rounding turned off.
+---
+--- Padding and border are each rounded from the outer edge of the box. Added together, they can differ by a pixel from
+--- where the content starts.
 ---
 --- Each node keeps the same table, and every layout updates it. Copy what you want to keep.
 export type Layout = {
@@ -62,6 +66,13 @@ export type Layout = {
 	read borderRight: number,
 	read borderBottom: number,
 	read borderLeft: number,
+
+	--- The width inside padding, border and scrollbars, which is the box that measure functions work in. Never rounded to
+	--- whole pixels, only to 1/64 of one. Wrap text at this width: the rounded box can be narrower than its text, which
+	--- would then get an extra line.
+	read unroundedContentWidth: number,
+	--- The height of the same box.
+	read unroundedContentHeight: number,
 }
 
 --- The same table, as Flow itself sees it.
@@ -78,6 +89,8 @@ type MutableLayout = {
 	borderRight: number,
 	borderBottom: number,
 	borderLeft: number,
+	unroundedContentWidth: number,
+	unroundedContentHeight: number,
 }
 
 const Node = {}
@@ -220,6 +233,8 @@ function Node.new(style: StyleInput?, children: { read Node }?): Node
 		borderRight = 0,
 		borderBottom = 0,
 		borderLeft = 0,
+		unroundedContentWidth = 0,
+		unroundedContentHeight = 0,
 	}
 	const node: Node = setmetatable({
 		layout = layout,

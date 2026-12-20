@@ -137,14 +137,12 @@ edges, packed keys. **Use plain numbers when** the work is on one axis, or when 
 `.x` read and each `vector.create` is an extra step.
 
 ```luau
-const HALF = vector.create(0.5, 0.5, 0.5)
-
 const function clampSize(size: vector, minimum: vector, maximum: vector): vector
 	return vector.max(minimum, vector.min(size, maximum))
 end
 
-const function roundPosition(position: vector): vector
-	return vector.floor(position + HALF)
+const function outerSize(size: vector, marginStart: vector, marginEnd: vector): vector
+	return size + marginStart + marginEnd
 end
 ```
 
@@ -154,7 +152,7 @@ end
 | Clamp with `vector.max(lo, vector.min(v, hi))`, not `vector.clamp` | `vector.clamp` raises an error when min exceeds max. In CSS, min wins |
 | Do not multiply an infinite size by a factor that may be 0 | The result is NaN |
 | Do not compare a part with the number it came from | Parts are 32-bit, so `0.1` does not read back as `0.1`. Whole numbers are exact up to 16,777,216 |
-| Round with `vector.floor(v + HALF)` | There is no `vector.round`. This is also Taffy's rule |
+| Round layout edges only in `src/compute/round.luau` | There is no `vector.round`, and `vector.floor(v + HALF)` can leave gaps: 32-bit errors put touching edges on either side of a half |
 | Use lowercase `.x`, `.y`, `.z`, and never `.w` | Uppercase parts fail the type checker, and `.w` exists only in special builds |
 | Do not use the type `number \| vector` | Arithmetic on it fails the type checker |
 
@@ -190,7 +188,8 @@ unsupported features go in an explicit skip list with a reason.
 - **Node objects are the public API,** and the node table is itself the handle. There are no IDs.
 - **Styles are parsed and validated once, when set.** Layout compares keywords but never parses a string.
 - **Each node caches** one final layout and a few measurements.
-- **Rounding is a separate pass** that keeps the unrounded values, so that repeated layouts do not drift.
+- **Rounding changes only what hosts see.** It happens as the walk copies to `node.layout` and leaves the private fields
+  alone, so repeated layouts do not drift. Algorithms and measure functions work with unrounded sizes.
 
 | Data | Representation |
 | --- | --- |
