@@ -216,7 +216,8 @@ Put results in the pull request, not in docs or comments.
 - **A full layout writes, measuring never does.** In a full layout a node writes its own size, padding, border, scrollbar
   and overflow. Its parent writes its position and margin, unless the node is hidden.
 - **Hosts see only finished layouts.** Algorithms write to private fields. Once the whole tree has succeeded, one walk
-  copies them to `node.layout` and marks the nodes clean.
+  copies them to `node.layout` and marks the nodes clean. It skips the descendants of a node when they are clean and their
+  `node.layout` is already what the walk would write.
 - **A registry maps `display` to a function.** Algorithms do not require each other.
 - **Shared passes** surround the algorithms: root, leaf, hidden, cached, out-of-flow and rounding.
 - **Node objects are the public API,** and the node table is itself the handle. There are no IDs.
@@ -226,6 +227,9 @@ Put results in the pull request, not in docs or comments.
   goes into the key in `src/tree/cache.luau`, and a new output has to be stored with the result.
 - **Changing a node only marks it dirty.** A layout clears the old results of a dirty node when it first reaches it, so
   a pass that marks nodes clean without asking for their size has to clear their caches itself.
+- **Writing below a child needs care.** Only a node's own algorithm may write its children's position and margin. Code that
+  writes to a deeper descendant must also clear the cache of every node in between. Otherwise those nodes reuse layouts
+  that no longer hold, and the walk that publishes the layout may skip the descendant.
 - **Rounding changes only what hosts see.** It happens as the walk copies to `node.layout` and leaves the private fields
   alone, so repeated layouts do not drift. Algorithms and measure functions work with unrounded sizes.
 

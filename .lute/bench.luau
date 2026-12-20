@@ -48,7 +48,7 @@ end
 const function summarize(times: { number }): string
 	table.sort(times)
 	const median = times[(#times + 1) // 2]
-	return string.format("%6.0f (%.0f-%.0f)", median, times[1], times[#times])
+	return string.format("%6.1f (%.1f-%.1f)", median, times[1], times[#times])
 end
 
 const function bench(root: string, copy: string, filter: string?)

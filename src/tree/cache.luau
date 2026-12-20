@@ -94,13 +94,15 @@ end
 const function clear(node: Node)
 	claim(node)
 	empty(node)
+	node._publishedWith = nil
 end
 
 --- Returns the size that an earlier call with the same key gave, if the cache still has it. For a full layout, the private
 --- fields of the node and its descendants are then in place too.
 ---
 --- If it returns nil for a full layout, the caller has to run one, because the stored one is dropped: should the new one
---- fail halfway, the fields are from both.
+--- fail halfway, the fields are from both. This also clears `_publishedWith`, because `publish` in `root.luau` relies on
+--- that to write the descendants again.
 const function find(node: Node, request: Request, space: vector, parentSize: vector): vector?
 	claim(node)
 	if request == "layout" then
@@ -112,6 +114,7 @@ const function find(node: Node, request: Request, space: vector, parentSize: vec
 			return node._size
 		end
 		node._layoutStoredBy = 0
+		node._publishedWith = nil
 		return nil
 	end
 

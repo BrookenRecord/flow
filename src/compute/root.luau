@@ -98,10 +98,13 @@ const function copy(node: Node)
 	layout.borderRight, layout.borderBottom = borderEnd.x, borderEnd.y
 end
 
---- Hands a finished layout to the host, and marks the nodes clean if `clean` is set. See `round` for `parentFraction`,
---- which only matters with `rounding`.
+--- Stands in for the fraction passed to children when rounding is off. Real fractions have no `z`.
+const NOT_ROUNDED = vector.create(0, 0, 1)
+
+--- Hands a finished layout to the host. `clean` says that no node changed since the layout began, and marks the nodes
+--- clean. See `round` for `parentFraction`, which only matters with `rounding`.
 const function publish(node: Node, rounding: boolean, clean: boolean, parentFraction: vector)
-	local fraction = vector.zero
+	local fraction = NOT_ROUNDED
 	if rounding then
 		fraction = round(node, parentFraction)
 	else
@@ -114,11 +117,25 @@ const function publish(node: Node, rounding: boolean, clean: boolean, parentFrac
 	const layout = node._layout
 	layout.unroundedContentWidth, layout.unroundedContentHeight = Content.sizeInside(node._size, inset)
 
+	const children = node._children
+	-- What hosts see below this node depends only on the private fields there and on `fraction`. If the same fraction was
+	-- used since those fields were last computed (see `_publishedWith`), everything below is as this walk would leave it:
+	-- - The fields are the same. A changed node dirties the ones above it, and whatever else may overwrite fields rules out
+	--   the stored layouts. Either way this layout computed this node again, which cleared `_publishedWith`.
+	-- - The nodes are clean. A dirty one would have dirtied this node, with the same effect.
+	-- A change during this layout can come after this node was computed or taken from the cache, hence `clean`.
+	-- The node itself is always written, because its parent may have moved it.
+	if #children > 0 and not (clean and node._publishedWith == fraction) then
+		-- The walk can stop halfway, when the stack overflows. Until it is done, this node claims nothing about its
+		-- descendants: neither what they were published with, nor, below, that they are clean.
+		node._publishedWith = nil
+		for _, child in children do
+			publish(child, rounding, clean, fraction)
+		end
+		node._publishedWith = fraction
+	end
 	if clean then
 		node._dirty = false
-	end
-	for _, child in node._children do
-		publish(child, rounding, clean, fraction)
 	end
 end
 
@@ -172,11 +189,11 @@ const function computeLayout(root: Node, options: LayoutOptions?)
 		place(root, parentWidth, parentHeight, marginStart, marginEnd)
 	end
 	const unchanged = Counters.edits == editsBefore
-	publish(root, rounding, unchanged, vector.zero)
 	if not unchanged then
-		-- A layout that ran in the meantime may have marked the tree clean.
+		-- A layout that ran in the meantime may have marked the tree clean. Done first, because the walk can stop halfway.
 		root:markDirty()
 	end
+	publish(root, rounding, unchanged, vector.zero)
 end
 
 return table.freeze({
