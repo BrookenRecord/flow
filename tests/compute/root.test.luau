@@ -1,8 +1,7 @@
+const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
-const stack = require("../support/stack")
 const test = require("@std/test")
 const text = require("../support/text")
-const useAlgorithm = require("../support/useAlgorithm")
 
 const Node = Flow.Node
 
@@ -134,7 +133,7 @@ test.suite("Flow.computeLayout", function(suite)
 
 	suite:case("cleans the tree, hidden subtrees included", function(assert)
 		const inner = Node.new()
-		const root = Node.new({ display = "none" }, { inner })
+		const root = Node.new({ flexDirection = "column", display = "none" }, { inner })
 		Flow.computeLayout(root)
 		assert.that(not root:isDirty() and not inner:isDirty())
 	end)
@@ -183,8 +182,6 @@ test.suite("Repeated layouts", function(suite)
 	--- A number that no layout gives.
 	const MARK = 12345
 
-	useAlgorithm(suite, stack)
-
 	--- Replaces a number that hosts read, so that it shows whether a layout writes the node.
 	const function mark(...: Node)
 		for _, node in { ... } do
@@ -214,8 +211,8 @@ test.suite("Repeated layouts", function(suite)
 
 	suite:case("skip everything below a node whose layout is already published", function(assert)
 		const a, b = Node.new({ height = 5.3 }), Node.new({ height = 5.3 })
-		const left, right = Node.new({}, { a }), Node.new({}, { b })
-		const root = Node.new({ width = 50 }, { left, right })
+		const left, right = Node.new({ flexDirection = "column" }, { a }), Node.new({ flexDirection = "column" }, { b })
+		const root = Node.new({ flexDirection = "column", width = 50 }, { left, right })
 		Flow.computeLayout(root)
 
 		mark(root, left, a, right, b)
@@ -243,17 +240,17 @@ test.suite("Repeated layouts", function(suite)
 	suite:case("round everything again below a node that moved by part of a pixel", function(assert)
 		const function branch(): (Node, Node)
 			const last = Node.new({ height = 3.3 })
-			return Node.new({}, { Node.new({ height = 3.3 }), last }), last
+			return Node.new({ flexDirection = "column" }, { Node.new({ height = 3.3 }), last }), last
 		end
 		const moving, last = branch()
 		-- Published on its own first, at a whole pixel.
 		Flow.computeLayout(moving)
-		const root = Node.new({}, { moving })
+		const root = Node.new({ flexDirection = "column" }, { moving })
 		-- Fractions that are exact in 32 bits, so that they come back the same.
 		for _, padding in { 0.375, 0, 0.25, 0.75 } do
 			root:setStyle({ paddingTop = padding })
 			Flow.computeLayout(root)
-			const expected = Node.new({ paddingTop = padding }, { (branch()) })
+			const expected = Node.new({ flexDirection = "column", paddingTop = padding }, { (branch()) })
 			Flow.computeLayout(expected)
 			assert.that(matches(root, expected), `{padding}`)
 			-- Whole pixels change nothing below.
@@ -267,10 +264,10 @@ test.suite("Repeated layouts", function(suite)
 
 	suite:case("publish a node that a measure function moved into a finished parent", function(assert)
 		const moved = Node.new({ height = 7.4 })
-		Flow.computeLayout(Node.new({}, { moved }), { rounding = false })
+		Flow.computeLayout(Node.new({ flexDirection = "column" }, { moved }), { rounding = false })
 		assert.that(moved.layout.height ~= 7)
 
-		const parent = Node.new({}, { Node.new({ height = 5 }) })
+		const parent = Node.new({ flexDirection = "column" }, { Node.new({ height = 5 }) })
 		local moves = false
 		const last = Node.new()
 		last:setMeasure(function()
@@ -279,7 +276,7 @@ test.suite("Repeated layouts", function(suite)
 			end
 			return 10, 10
 		end)
-		const root = Node.new({}, { parent, last })
+		const root = Node.new({ flexDirection = "column" }, { parent, last })
 		Flow.computeLayout(root)
 		moves = true
 		last:markDirty()
@@ -303,7 +300,7 @@ test.suite("Repeated layouts", function(suite)
 			end
 			return 10, 10
 		end)
-		const root = Node.new({}, { Node.new({}, { box }), last })
+		const root = Node.new({ flexDirection = "column" }, { Node.new({}, { box }), last })
 		Flow.computeLayout(root)
 		changes = true
 		last:markDirty()
@@ -325,7 +322,10 @@ test.suite("Repeated layouts", function(suite)
 			return 0, 0
 		end)
 		const half = Node.new({ width = "50%" })
-		const root = Node.new({ width = "100%" }, { Node.new({ width = "100%" }, { half }), last })
+		const root = Node.new(
+			{ flexDirection = "column", width = "100%" },
+			{ Node.new({ width = "100%" }, { half }), last }
+		)
 		Flow.computeLayout(root, { width = 200 })
 		fails = true
 		const succeeded = pcall(function()
@@ -339,14 +339,16 @@ test.suite("Repeated layouts", function(suite)
 		assert.that(not root:isDirty())
 	end)
 
-	const CHAIN = 5000
+	-- Laying out a level of the chain takes a few nested calls, and publishing it takes one, so the layout fits on the
+	-- stack where publishing with only half of it left does not.
+	const CHAIN = 3000
 
 	--- A chain of nodes that is far deeper than the rest of a tree: its first node and its last.
 	const function chain(): (Node, Node)
 		const last = Node.new({ marginTop = 0.3, height = 5 })
 		local node = last
 		for _ = 1, CHAIN do
-			node = Node.new({}, { node })
+			node = Node.new({ flexDirection = "column" }, { node })
 		end
 		return node, last
 	end
@@ -408,7 +410,7 @@ test.suite("Repeated layouts", function(suite)
 	suite:case("notice changes after a walk that stopped halfway", function(assert)
 		const deep, last = chain()
 		const changed = Node.new({ height = 10 })
-		const root = Node.new({}, { deep, changed })
+		const root = Node.new({ flexDirection = "column" }, { deep, changed })
 		Flow.computeLayout(root)
 		changed:setStyle({ height = 20 })
 		-- The walk stops in `deep`, before it gets to `changed`.
@@ -422,8 +424,8 @@ test.suite("Repeated layouts", function(suite)
 
 	suite:case("leave a tree dirty that an older layout stopped halfway in", function(assert)
 		const deep, last = chain()
-		-- Its size is known, so only a full layout measures it, after that of `deep`.
-		const waiting = Node.new({ width = 10, height = 10 })
+		-- Its size is known and its minimum height is not automatic, so only a full layout measures it, after that of `deep`.
+		const waiting = Node.new({ width = 10, height = 10, minHeight = 0 })
 		local waits = false
 		waiting:setMeasure(function()
 			if waits then
@@ -431,7 +433,7 @@ test.suite("Repeated layouts", function(suite)
 			end
 			return 10, 10
 		end)
-		const box = Node.new({}, { deep, waiting })
+		const box = Node.new({ flexDirection = "column" }, { deep, waiting })
 		Flow.computeLayout(box)
 		waits = true
 		waiting:markDirty()
@@ -440,7 +442,7 @@ test.suite("Repeated layouts", function(suite)
 		assert.eq(coroutine.status(older), "suspended")
 
 		box:removeChild(waiting)
-		const outer = Node.new({}, { box })
+		const outer = Node.new({ flexDirection = "column" }, { box })
 		Flow.computeLayout(outer)
 		assert.eq(box.layout.height, 5)
 		assert.that(not outer:isDirty())
@@ -459,8 +461,8 @@ test.suite("Repeated layouts", function(suite)
 	end)
 
 	suite:case("zero and clean nodes that join a hidden one", function(assert)
-		const hidden = Node.new({ display = "none" }, { Node.new() })
-		const root = Node.new({}, { hidden })
+		const hidden = Node.new({ flexDirection = "column", display = "none" }, { Node.new() })
+		const root = Node.new({ flexDirection = "column" }, { hidden })
 		Flow.computeLayout(root)
 		const joining = Node.new({ width = 5, height = 5 })
 		Flow.computeLayout(joining)
@@ -482,7 +484,7 @@ test.suite("Flow.computeLayout errors", function(suite)
 			end
 		end
 		const child = Node.new()
-		Node.new({}, { child })
+		Node.new({ flexDirection = "column" }, { child })
 		const spaces = 'a non-negative finite number, "min-content" or "max-content"'
 		const mistakes: { [string]: () -> () } = {
 			["Expected the root to be a node, got table"] = function()
@@ -518,9 +520,12 @@ test.suite("Flow.computeLayout errors", function(suite)
 
 	suite:case("say when no algorithm can lay out the children", function(assert)
 		const root = Node.new({}, { Node.new() })
+		const flex = Dispatch.algorithms.flex
+		Dispatch.algorithms.flex = nil
 		const succeeded, message = pcall(function()
 			Flow.computeLayout(root)
 		end)
+		Dispatch.algorithms.flex = flex
 		assert.that(not succeeded)
 		assert.eq(tostring(message), 'Cannot lay out a node with children: no algorithm for display "flex"')
 		assert.that(root:isDirty())

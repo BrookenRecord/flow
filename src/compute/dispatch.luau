@@ -24,6 +24,7 @@ const function compute(
 	ignoreSizeStyles: boolean,
 	knownWidth: number?,
 	knownHeight: number?,
+	isKnownHeightDefinite: boolean,
 	parentWidth: number?,
 	parentHeight: number?,
 	availableWidth: number,
@@ -37,11 +38,15 @@ const function compute(
 		return vector.zero
 	end
 
+	-- Only percentages in children depend on this. Dropping it elsewhere lets the cache answer more often.
+	const hasChildren = #node._children > 0
+	const isDefinite = isKnownHeightDefinite or knownHeight == nil or not hasChildren
 	const space, parentSize = Cache.toKey(
 		request,
 		ignoreSizeStyles,
 		knownWidth,
 		knownHeight,
+		isDefinite,
 		parentWidth,
 		parentHeight,
 		availableWidth,
@@ -51,7 +56,7 @@ const function compute(
 		return size
 	end
 
-	const algorithm = if #node._children == 0 then leaf else algorithms[display]
+	const algorithm = if hasChildren then algorithms[display] else leaf
 	if algorithm == nil then
 		-- Level 0, because the line to blame is any number of calls away.
 		error(`Cannot lay out a node with children: no algorithm for display "{display}"`, 0)
@@ -63,6 +68,7 @@ const function compute(
 		ignoreSizeStyles,
 		knownWidth and space.x,
 		knownHeight and space.y,
+		isDefinite,
 		parentWidth and parentSize.x,
 		parentHeight and parentSize.y,
 		space.x,

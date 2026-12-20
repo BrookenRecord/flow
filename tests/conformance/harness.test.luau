@@ -1,8 +1,6 @@
 const harness = require("./harness")
-const stack = require("../support/stack")
 const test = require("@std/test")
 const text = require("../support/text")
-const useAlgorithm = require("../support/useAlgorithm")
 
 const function createCase(input: harness.Input, expected: harness.Expected, rounding: boolean?): harness.Case
 	return {
@@ -22,7 +20,7 @@ end
 
 const BOX: harness.Input = { style = { width = 30, height = 20, marginLeft = 5, marginTop = 6 } }
 const PARENT: harness.Input = {
-	style = { paddingLeft = 1 },
+	style = { paddingLeft = 1, flexDirection = "column" },
 	children = {
 		{ style = { width = 10, height = 10 } },
 		{ style = { width = 10, height = 10 }, children = { { style = { width = 4, height = 4 } } } },
@@ -32,9 +30,6 @@ const FIRST: harness.Expected = { x = 1, y = 0, width = 10, height = 10 }
 const GRANDCHILD: harness.Expected = { x = 0, y = 0, width = 4, height = 4 }
 
 test.suite("Conformance harness", function(suite)
-	-- Gives nodes with children a layout, so that comparing them can be tested.
-	useAlgorithm(suite, stack)
-
 	suite:case("accepts a matching box and names every value that differs", function(assert)
 		assert.eq(check(createCase(BOX, { x = 5, y = 6, width = 30, height = 20 })), nil)
 		assert.eq(

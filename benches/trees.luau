@@ -3,13 +3,14 @@
 const Contract = require("../src/compute/contract")
 const Dispatch = require("../src/compute/dispatch")
 const Flow = require("../src")
-const stack = require("../tests/support/stack")
+const flexbox = require("../src/compute/flexbox")
 const text = require("../tests/support/text")
 
 type Node = Flow.Node
 
 --- Both follow the width of the window, in two ways. Boxes and their containers are percentages of it, so
 --- their parents know their widths. Text and its containers fit their content, so their parents measure them first.
+--- Containers are flexbox columns.
 export type Content = "boxes" | "text"
 export type Tree = {
 	read root: Node,
@@ -32,26 +33,38 @@ const function reset()
 	work.measured = 0
 end
 
-const function countingStack(
+const function countingFlexbox(
 	node: Node,
 	request: Contract.Request,
 	ignoreSizeStyles: boolean,
 	knownWidth: number?,
 	knownHeight: number?,
+	isKnownHeightDefinite: boolean,
 	parentWidth: number?,
 	parentHeight: number?,
 	width: number,
 	height: number
 ): vector
 	work.containers += 1
-	return stack(node, request, ignoreSizeStyles, knownWidth, knownHeight, parentWidth, parentHeight, width, height)
+	return flexbox(
+		node,
+		request,
+		ignoreSizeStyles,
+		knownWidth,
+		knownHeight,
+		isKnownHeightDefinite,
+		parentWidth,
+		parentHeight,
+		width,
+		height
+	)
 end
 
-Dispatch.algorithms.flex = countingStack
+Dispatch.algorithms.flex = countingFlexbox
 
 const CONTAINER_STYLES: { [Content]: Flow.StyleInput } = {
-	boxes = { paddingTop = 1, paddingLeft = 0.5, width = "100%" },
-	text = { paddingTop = 1, paddingLeft = 0.5 },
+	boxes = { flexDirection = "column", paddingTop = 1, paddingLeft = 0.5, width = "100%" },
+	text = { flexDirection = "column", paddingTop = 1, paddingLeft = 0.5 },
 }
 const LEAF_STYLES: { [Content]: Flow.StyleInput } = {
 	boxes = { padding = 2, width = "50%", height = 20 },

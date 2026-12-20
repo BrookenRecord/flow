@@ -1,0 +1,1334 @@
+--- Flexbox layout, for nodes with children and `display = "flex"`.
+--- https://www.w3.org/TR/css-flexbox-1/
+---
+--- `flexbox` at the end is the outline: it calls one function for each stage, in the order of section 9. Section numbers
+--- without a name are from that specification.
+---
+--- Sizes of boxes are of the border box, unless they are called inner. "Main" and "cross" are the axes of the container.
+--- A start is always the left or the top, also when items are placed from the other side.
+
+const Alignment = require("../style/alignment")
+const Contract = require("./contract")
+const Dispatch = require("./dispatch")
+const Length = require("../style/length")
+const Node = require("../tree/node")
+const Style = require("../style/style")
+
+type Keyword = Alignment.Keyword
+type Node = Node.Node
+type Style = Style.Style
+
+const AUTO = Length.AUTO
+const KEYWORDS = Alignment.KEYWORDS
+const IS_SAFE = Alignment.IS_SAFE
+
+-- Flags for the margins of an item that are `auto`.
+const MAIN_START = 1
+const MAIN_END = 2
+const CROSS_START = 4
+const CROSS_END = 8
+const CROSS_BOTH = CROSS_START + CROSS_END
+
+--- Values of the items of one container, each in an array of its own. Arrays are reused, so a place holds a value from an
+--- earlier container until a stage writes it. Stages therefore write every place from 1 to the number of items, and none
+--- reads beyond that.
+---
+--- A missing minimum is `-math.huge` and a missing maximum `math.huge`.
+type Items = {
+	read nodes: { Node },
+	--- Margins by side, with 0 for `auto` until the free space is known. The sums for each axis leave `auto` out.
+	read marginStart: { vector },
+	read marginEnd: { vector },
+	read marginMain: { number },
+	read marginCross: { number },
+	read autoMargins: { number },
+	--- Padding and border, both sides together.
+	read insetMain: { number },
+	read insetCross: { number },
+
+	--- The sizes in the style, or false for one that is `auto` or that nothing is known to resolve against.
+	read preferredMain: { number | false },
+	read preferredCross: { number | false },
+	read minMain: { number },
+	read maxMain: { number },
+	read minCross: { number },
+	read maxCross: { number },
+	--- The same limits, but with one that is missing calculated from the other axis and the aspect ratio.
+	read transferredMinMain: { number },
+	read transferredMaxMain: { number },
+	read transferredMinCross: { number },
+	read transferredMaxCross: { number },
+
+	--- Whether the cross size is that of the line.
+	read stretches: { boolean },
+	read grow: { number },
+	read shrink: { number },
+
+	read baseSize: { number },
+	--- Whether the base size comes from sizes that were definite, rather than from content.
+	read isBaseDefinite: { boolean },
+	--- The used minimum main size, which is never less than the padding and border.
+	read usedMinMain: { number },
+	read hypotheticalMain: { number },
+	read isFrozen: { boolean },
+	--- How much the limits changed an item's size in one round of 9.7.
+	read violation: { number },
+	read targetMain: { number },
+	--- The hypothetical cross size, and from step 11 on the used one.
+	read targetCross: { number },
+	--- The distance from the start of the line to that of the item's margin box.
+	read offsetCross: { number },
+}
+
+const function createItems(): Items
+	return {
+		nodes = {},
+		marginStart = {},
+		marginEnd = {},
+		marginMain = {},
+		marginCross = {},
+		autoMargins = {},
+		insetMain = {},
+		insetCross = {},
+		preferredMain = {},
+		preferredCross = {},
+		minMain = {},
+		maxMain = {},
+		minCross = {},
+		maxCross = {},
+		transferredMinMain = {},
+		transferredMaxMain = {},
+		transferredMinCross = {},
+		transferredMaxCross = {},
+		stretches = {},
+		grow = {},
+		shrink = {},
+		baseSize = {},
+		isBaseDefinite = {},
+		usedMinMain = {},
+		hypotheticalMain = {},
+		isFrozen = {},
+		violation = {},
+		targetMain = {},
+		targetCross = {},
+		offsetCross = {},
+	}
+end
+
+--- Sets that no container is using. A container takes one while it runs, because its children, and other trees when a
+--- measure function yields, are laid out meanwhile. One that raises an error never gives its set back.
+const pool: { Items } = {}
+
+--- Gives a set back, without the nodes: it would keep them in memory for as long as no larger container uses it. The
+--- other arrays keep their numbers, which take memory for the largest container laid out, but keep nothing alive.
+const function release(items: Items, count: number)
+	-- Stages read only places that hold nodes, so the type of the field has no nil. Emptying it is the one exception.
+	const nodes = items.nodes :: { Node? }
+	for index = count, 1, -1 do
+		nodes[index] = nil
+	end
+	table.insert(pool, items)
+end
+
+const function minimumOf(length: Length.Length): number?
+	return if length == AUTO then nil else 0
+end
+
+const function clamp(size: number, minimum: number, maximum: number): number
+	return math.max(minimum, math.min(size, maximum))
+end
+
+--- Takes something out of the available space. The space for content sizes is not a number, so it stays.
+const function withoutInset(available: number, inset: number): number
+	return if math.abs(available) == math.huge then available else math.max(available - inset, 0)
+end
+
+const function sumOfGaps(gap: number, count: number): number
+	return if count > 1 then gap * (count - 1) else 0
+end
+
+const function isScrollContainer(style: Style): boolean
+	const x, y = style.overflowX, style.overflowY
+	return x == "hidden" or x == "scroll" or y == "hidden" or y == "scroll"
+end
+
+--- The alignment of an item, with `auto` and `normal` replaced by what they stand for.
+--- https://www.w3.org/TR/css-align-3/#align-flex
+const function alignmentOf(style: Style, container: Style): (Keyword, boolean)
+	const own = style.item.alignSelf
+	const alignment = if own == "auto" then container.container.alignItems else own
+	const keyword = KEYWORDS[alignment]
+	return if keyword == "normal" then "stretch" else keyword, IS_SAFE[alignment]
+end
+
+--- 9.1. Initial Setup, step 1: turns the children into items. Those that are hidden or out of flow do not take part.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-anon-box
+---
+--- Returns the number of items. `innerWidth` and `percentHeight` are what percentages resolve against.
+const function generateItems(
+	items: Items,
+	container: Node,
+	isRow: boolean,
+	innerWidth: number?,
+	percentHeight: number?
+): number
+	const containerStyle = container._style
+	local index = 0
+	for _, node in container._children do
+		const style = node._style
+		if style.display == "none" or style.position == "absolute" or style.position == "fixed" then
+			continue
+		end
+		index += 1
+		items.nodes[index] = node
+
+		const marginStart = Length.resolvePair(style.marginLeft, style.marginTop, innerWidth)
+		const marginEnd = Length.resolvePair(style.marginRight, style.marginBottom, innerWidth)
+		const margin = marginStart + marginEnd
+		items.marginStart[index] = marginStart
+		items.marginEnd[index] = marginEnd
+		local autoMargins = 0
+		if style.marginLeft == AUTO then
+			autoMargins += if isRow then MAIN_START else CROSS_START
+		end
+		if style.marginRight == AUTO then
+			autoMargins += if isRow then MAIN_END else CROSS_END
+		end
+		if style.marginTop == AUTO then
+			autoMargins += if isRow then CROSS_START else MAIN_START
+		end
+		if style.marginBottom == AUTO then
+			autoMargins += if isRow then CROSS_END else MAIN_END
+		end
+		items.autoMargins[index] = autoMargins
+
+		const inset = Length.resolvePair(style.paddingLeft, style.paddingTop, innerWidth)
+			+ Length.resolvePair(style.paddingRight, style.paddingBottom, innerWidth)
+			+ style.borderStart
+			+ style.borderEnd
+		const sizingInset = if style.boxSizing == "content-box" then inset else vector.zero
+
+		const width, height = Length.resolve(style.width, innerWidth), Length.resolve(style.height, percentHeight)
+		-- A percentage of an unknown size makes a minimum of 0, not `auto`.
+		const minWidth = Length.resolve(style.minWidth, innerWidth) or minimumOf(style.minWidth)
+		const minHeight = Length.resolve(style.minHeight, percentHeight) or minimumOf(style.minHeight)
+		const maxWidth = Length.resolve(style.maxWidth, innerWidth)
+		const maxHeight = Length.resolve(style.maxHeight, percentHeight)
+		const lowX, lowY = (minWidth or -math.huge) + sizingInset.x, (minHeight or -math.huge) + sizingInset.y
+		const highX, highY = (maxWidth or math.huge) + sizingInset.x, (maxHeight or math.huge) + sizingInset.y
+		local transferredLowX, transferredLowY, transferredHighX, transferredHighY = lowX, lowY, highX, highY
+		-- Limits pass through the aspect ratio to an axis without a size of its own, if the other has none either. A size
+		-- from the aspect ratio has the limits of the size it comes from already.
+		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
+		if const ratio = if width or height then nil else style.aspectRatio then
+			if minWidth and not minHeight then
+				transferredLowY = minWidth / ratio + sizingInset.y
+			elseif minHeight and not minWidth then
+				transferredLowX = minHeight * ratio + sizingInset.x
+			end
+			if maxWidth and not maxHeight then
+				transferredHighY = maxWidth / ratio + sizingInset.y
+			elseif maxHeight and not maxWidth then
+				transferredHighX = maxHeight * ratio + sizingInset.x
+			end
+		end
+		const preferredWidth: number | false = if width then width + sizingInset.x else false
+		const preferredHeight: number | false = if height then height + sizingInset.y else false
+
+		local crossStyle = style.width
+		if isRow then
+			crossStyle = style.height
+			items.marginMain[index], items.marginCross[index] = margin.x, margin.y
+			items.insetMain[index], items.insetCross[index] = inset.x, inset.y
+			items.preferredMain[index], items.preferredCross[index] = preferredWidth, preferredHeight
+			items.minMain[index], items.minCross[index] = lowX, lowY
+			items.maxMain[index], items.maxCross[index] = highX, highY
+			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowX, transferredLowY
+			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighX, transferredHighY
+		else
+			items.marginMain[index], items.marginCross[index] = margin.y, margin.x
+			items.insetMain[index], items.insetCross[index] = inset.y, inset.x
+			items.preferredMain[index], items.preferredCross[index] = preferredHeight, preferredWidth
+			items.minMain[index], items.minCross[index] = lowY, lowX
+			items.maxMain[index], items.maxCross[index] = highY, highX
+			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowY, transferredLowX
+			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighY, transferredHighX
+		end
+		items.stretches[index] = crossStyle == AUTO
+			and not bit32.btest(autoMargins, CROSS_BOTH)
+			and alignmentOf(style, containerStyle) == "stretch"
+		items.grow[index], items.shrink[index] = style.item.flexGrow, style.item.flexShrink
+	end
+	return index
+end
+
+--- Returns the cross size that an item has before its line is known, or nil, whether that size is definite, and the room for
+--- the item in the cross axis. A stretched item has the size of the container if that is known.
+--- https://www.w3.org/TR/css-flexbox-1/#definite-sizes
+const function crossSizeOf(
+	items: Items,
+	index: number,
+	innerCross: number?,
+	isCrossDefinite: boolean,
+	availableCross: number
+): (number?, boolean, number)
+	const minimum, maximum = items.transferredMinCross[index], items.transferredMaxCross[index]
+	const room = clamp(withoutInset(availableCross, items.marginCross[index]), minimum, maximum)
+	const preferred = items.preferredCross[index]
+	if preferred then
+		return clamp(preferred, minimum, maximum), true, room
+	elseif innerCross and items.stretches[index] then
+		return room, isCrossDefinite, room
+	end
+	return nil, true, room
+end
+
+--- Converts a size of an item on one axis to the other with the aspect ratio, which applies to the content box or the border
+--- box. https://www.w3.org/TR/css-sizing-4/#aspect-ratio
+const function transfer(
+	items: Items,
+	index: number,
+	toWidth: boolean,
+	toMain: boolean,
+	ratio: number,
+	size: number
+): number
+	local insetFrom, insetTo = 0, 0
+	if items.nodes[index]._style.boxSizing == "content-box" then
+		insetFrom, insetTo = items.insetCross[index], items.insetMain[index]
+		if not toMain then
+			insetFrom, insetTo = insetTo, insetFrom
+		end
+	end
+	const from = math.max(size - insetFrom, 0)
+	return (if toWidth then from * ratio else from / ratio) + insetTo
+end
+
+--- Measures the main size of an item's content. The item ignores its size styles, because the container applies them. Only
+--- those have percentages that resolve against a height, so the item gets none.
+---
+--- `constraint` is `-math.huge` for the min-content size and `math.huge` for the max-content size. A column needs no
+--- constraint, because the two are the same for a height. https://www.w3.org/TR/css-sizing-3/#min-content-block-size
+const function measureMain(
+	node: Node,
+	isRow: boolean,
+	knownCross: number?,
+	isCrossDefinite: boolean,
+	innerWidth: number?,
+	constraint: number,
+	availableCross: number
+): number
+	if isRow then
+		return Dispatch.compute(
+			node,
+			"measureWidth",
+			true,
+			nil,
+			knownCross,
+			isCrossDefinite,
+			innerWidth,
+			nil,
+			constraint,
+			availableCross
+		).x
+	end
+	return Dispatch.compute(
+		node,
+		"measureHeight",
+		true,
+		knownCross,
+		nil,
+		true,
+		innerWidth,
+		nil,
+		availableCross,
+		math.huge
+	).y
+end
+
+--- 9.4. Cross Size Determination, step 7, for columns: the hypothetical width of each item. The height of an item can
+--- depend on its width, but not the other way round, so in columns this comes first.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-cross-item
+---
+--- Returns whether the width of any item depends on its height, through its aspect ratio. `determineHypotheticalCrossSizes`
+--- replaces the width of those once their heights are known.
+const function determineColumnWidths(
+	items: Items,
+	count: number,
+	innerWidth: number?,
+	isHeightDefinite: boolean,
+	availableWidth: number
+): boolean
+	local dependsOnHeight = false
+	for index = 1, count do
+		const node = items.nodes[index]
+		const known, _, room = crossSizeOf(items, index, innerWidth, isHeightDefinite, availableWidth)
+		if not known and node._style.aspectRatio then
+			dependsOnHeight = true
+		end
+		const width = known
+			or clamp(
+				Dispatch.compute(node, "measureWidth", true, nil, nil, true, innerWidth, nil, room, math.huge).x,
+				items.transferredMinCross[index],
+				items.transferredMaxCross[index]
+			)
+		items.targetCross[index] = math.max(width, items.insetCross[index])
+	end
+	return dependsOnHeight
+end
+
+--- 9.2. Line Length Determination, step 3: the flex base size and hypothetical main size of each item.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-main-item
+---
+--- `percentMain` is the inner main size of the container if it is definite. `innerCross` is its inner cross size if known.
+--- `constraint` is the one for `measureMain` when the content decides the base size.
+---
+--- In columns, `determineColumnWidths` has run before.
+const function determineBaseSizes(
+	items: Items,
+	count: number,
+	isRow: boolean,
+	innerWidth: number?,
+	percentMain: number?,
+	innerCross: number?,
+	isCrossDefinite: boolean,
+	constraint: number,
+	availableCross: number
+)
+	for index = 1, count do
+		const node = items.nodes[index]
+		const style = node._style
+		const insetMain = items.insetMain[index]
+		const transferredMaxMain = items.transferredMaxMain[index]
+		const preferredMain = items.preferredMain[index]
+		local cross, hasDefiniteCross, room = crossSizeOf(items, index, innerCross, isCrossDefinite, availableCross)
+		if not isRow then
+			cross = items.targetCross[index]
+		end
+		const ratio = if cross and hasDefiniteCross then style.aspectRatio else nil
+
+		const flexBasis = style.item.flexBasis
+		local base = 0
+		local isFromContent = false
+		if const basis = Length.resolve(flexBasis, percentMain) then
+			-- A. A definite flex basis is the base size.
+			base = if style.boxSizing == "content-box" then basis + insetMain else basis
+		elseif preferredMain and (isRow or flexBasis == AUTO) then
+			-- `auto` stands for the main size in the style. https://www.w3.org/TR/css-flexbox-1/#flex-basis-property
+			-- In Chrome, so does a percentage of an unknown width. The specification makes that `content`.
+			base = preferredMain
+		elseif ratio and cross then
+			-- B. The aspect ratio gives the base size if the cross size is definite.
+			base = transfer(items, index, isRow, true, ratio, cross)
+		else
+			-- C and E. The content decides. D is about vertical text, which the measure function deals with.
+			isFromContent = true
+			base = measureMain(node, isRow, cross, hasDefiniteCross, innerWidth, constraint, room)
+		end
+
+		-- 4.5. Automatic Minimum Size of Flex Items: content that cannot be scrolled keeps its min-content size, unless
+		-- the style asks for less.
+		-- https://www.w3.org/TR/css-flexbox-1/#min-size-auto
+		local minimum = items.minMain[index]
+		if minimum == -math.huge and not isScrollContainer(style) then
+			local content = if isFromContent and (not isRow or constraint == -math.huge)
+				then base
+				else measureMain(node, isRow, cross, hasDefiniteCross, innerWidth, -math.huge, room)
+			-- With a definite cross size, the aspect ratio gives a size that the content can only add to.
+			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+			if ratio and cross then
+				content = math.max(content, transfer(items, index, isRow, true, ratio, cross))
+			end
+			minimum = math.min(content, preferredMain or math.huge, transferredMaxMain)
+		end
+		minimum = math.max(minimum, insetMain)
+
+		-- The specification lets padding and border make the inner base size negative. Chrome does not.
+		base = math.max(base, insetMain)
+		items.baseSize[index] = base
+		items.isBaseDefinite[index] = not isFromContent
+		items.usedMinMain[index] = minimum
+		-- Limits that come from the other axis apply here, but not while items flex.
+		-- https://github.com/w3c/csswg-drafts/issues/10997
+		items.hypotheticalMain[index] =
+			clamp(base, math.max(minimum, items.transferredMinMain[index]), transferredMaxMain)
+	end
+end
+
+--- 9.9.1. Flex Container Intrinsic Main Sizes: the width that the items of a row ask for, with margins and gaps.
+--- https://www.w3.org/TR/css-flexbox-1/#intrinsic-main-sizes
+---
+--- The specification has the item that needs the most space for each unit of its flex factor set the pace for the whole
+--- line. That is not compatible with the web. Chrome gives each item its own contribution, as far as it can flex.
+--- https://github.com/w3c/csswg-drafts/issues/8884
+---
+--- `constraint` is `-math.huge` for the min-content size and `math.huge` for the max-content size.
+const function intrinsicRowSize(
+	items: Items,
+	first: number,
+	last: number,
+	gap: number,
+	innerWidth: number?,
+	innerHeight: number?,
+	isInnerHeightDefinite: boolean,
+	constraint: number,
+	availableHeight: number
+): number
+	local total = sumOfGaps(gap, last - first + 1)
+	for index = first, last do
+		-- 9.9.3. Flex Item Intrinsic Size Contributions: an item that cannot shrink is no smaller than its base size, and
+		-- one that cannot grow is no larger.
+		-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-item-contributions
+		const base = items.baseSize[index]
+		local lowest, highest = items.usedMinMain[index], items.maxMain[index]
+		if items.shrink[index] == 0 then
+			lowest = math.max(lowest, base)
+		end
+		if items.grow[index] == 0 then
+			highest = math.min(highest, base)
+		end
+
+		local size = lowest
+		if highest > lowest then
+			const preferred = items.preferredMain[index]
+			if preferred then
+				size = preferred
+			else
+				const node = items.nodes[index]
+				const height, isDefinite, room =
+					crossSizeOf(items, index, innerHeight, isInnerHeightDefinite, availableHeight)
+				size = measureMain(node, true, height, isDefinite, innerWidth, constraint, room)
+				const ratio = node._style.aspectRatio
+				if ratio and height then
+					size = math.max(size, transfer(items, index, true, true, ratio, height))
+				end
+			end
+			size = clamp(size, lowest, highest)
+		end
+		total += size + items.marginMain[index]
+	end
+	return total
+end
+
+--- 9.7. Resolving Flexible Lengths: grows or shrinks the items of a line to fill the main size of the container.
+--- https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths
+const function resolveFlexibleLengths(items: Items, first: number, last: number, gap: number, innerMain: number)
+	const marginMain, baseSize, hypotheticalMain = items.marginMain, items.baseSize, items.hypotheticalMain
+	const isFrozen, targetMain, violation = items.isFrozen, items.targetMain, items.violation
+	const gaps = sumOfGaps(gap, last - first + 1)
+
+	-- 1. Determine the used flex factor.
+	local hypotheticalSpace = gaps
+	for index = first, last do
+		hypotheticalSpace += hypotheticalMain[index] + marginMain[index]
+	end
+	const isGrowing = hypotheticalSpace < innerMain
+	const factors = if isGrowing then items.grow else items.shrink
+
+	-- 2. Size inflexible items. 3. Calculate initial free space.
+	local unfrozen = 0
+	local initialFreeSpace = innerMain - gaps
+	for index = first, last do
+		const base, hypothetical = baseSize[index], hypotheticalMain[index]
+		targetMain[index] = hypothetical
+		const isInflexible = factors[index] == 0
+			or (if isGrowing then base > hypothetical else base < hypothetical)
+			or hypotheticalSpace == innerMain
+		isFrozen[index] = isInflexible
+		if isInflexible then
+			initialFreeSpace -= hypothetical + marginMain[index]
+		else
+			unfrozen += 1
+			initialFreeSpace -= base + marginMain[index]
+		end
+	end
+
+	-- 4. Loop, until (a) all items are frozen.
+	while unfrozen > 0 do
+		-- b. Calculate the remaining free space, and the sum that each item gets a share of.
+		local freeSpace = innerMain - gaps
+		local factorSum, scaledSum = 0, 0
+		for index = first, last do
+			if isFrozen[index] then
+				freeSpace -= targetMain[index] + marginMain[index]
+			else
+				const base = baseSize[index]
+				freeSpace -= base + marginMain[index]
+				factorSum += factors[index]
+				scaledSum += factors[index] * (base - items.insetMain[index])
+			end
+		end
+		if factorSum < 1 then
+			const part = initialFreeSpace * factorSum
+			if math.abs(part) < math.abs(freeSpace) then
+				freeSpace = part
+			end
+		end
+
+		-- c. Distribute free space proportional to the flex factors. d. Fix min/max violations.
+		local totalViolation = 0
+		for index = first, last do
+			if isFrozen[index] then
+				continue
+			end
+			const base = baseSize[index]
+			local size = base
+			if isGrowing then
+				size += freeSpace * (factors[index] / factorSum)
+			elseif scaledSum > 0 then
+				size += freeSpace * (factors[index] * (base - items.insetMain[index]) / scaledSum)
+			end
+			const clamped = clamp(size, items.usedMinMain[index], items.maxMain[index])
+			targetMain[index] = clamped
+			violation[index] = clamped - size
+			totalViolation += clamped - size
+		end
+
+		-- e. Freeze over-flexed items.
+		for index = first, last do
+			if
+				not isFrozen[index]
+				and not (totalViolation > 0 and violation[index] <= 0)
+				and not (totalViolation < 0 and violation[index] >= 0)
+			then
+				isFrozen[index] = true
+				unfrozen -= 1
+			end
+		end
+	end
+end
+
+--- Whether the height that an item gets counts as definite, so that percentages in its children may resolve against it.
+--- 9.8. Definite and Indefinite Sizes: https://www.w3.org/TR/css-flexbox-1/#definite-sizes
+const function isHeightDefinite(items: Items, index: number, isRow: boolean, isMainDefinite: boolean): boolean
+	if isRow then
+		-- The line has its cross size by the time the item is laid out, so a stretched item does too.
+		return items.stretches[index] or items.preferredCross[index] ~= false
+	end
+	return isMainDefinite or items.isBaseDefinite[index]
+end
+
+--- 9.4. Cross Size Determination, step 7: the hypothetical cross size of each item.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-cross-item
+---
+--- `determineBaseSizes` has done this for columns already, except for an item whose aspect ratio decides its width.
+const function determineHypotheticalCrossSizes(
+	items: Items,
+	count: number,
+	isRow: boolean,
+	innerWidth: number?,
+	innerCross: number?,
+	availableCross: number
+)
+	for index = 1, count do
+		-- A stretched item gets the cross size of the line. When that is known already, no one needs the item's own.
+		if innerCross and items.stretches[index] then
+			items.targetCross[index] = 0
+			continue
+		end
+		const node = items.nodes[index]
+		const style = node._style
+		const ratio = style.aspectRatio
+		const preferred = items.preferredCross[index]
+		if not (preferred or isRow or ratio) then
+			continue
+		end
+		const main = items.targetMain[index]
+		local size = 0
+		-- An aspect ratio gives the cross size, unless the content needs more.
+		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+		const isContentMinimum = items.minCross[index] == -math.huge and not isScrollContainer(style)
+		if preferred then
+			size = preferred
+		elseif ratio then
+			size = transfer(items, index, not isRow, false, ratio, main)
+		end
+		if not preferred and (isContentMinimum or not ratio) then
+			const room = clamp(
+				withoutInset(availableCross, items.marginCross[index]),
+				items.transferredMinCross[index],
+				items.transferredMaxCross[index]
+			)
+			const content = if isRow
+				then Dispatch.compute(node, "measureHeight", true, main, nil, true, innerWidth, nil, main, room).y
+				else Dispatch.compute(
+					node,
+					"measureWidth",
+					true,
+					nil,
+					main,
+					true,
+					innerWidth,
+					nil,
+					-math.huge,
+					main
+				).x
+			size = math.max(size, content)
+		end
+		items.targetCross[index] = math.max(
+			clamp(size, items.transferredMinCross[index], items.transferredMaxCross[index]),
+			items.insetCross[index]
+		)
+	end
+end
+
+--- 9.4. Cross Size Determination, step 8: the cross size of a line that fits its items.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-cross-line
+const function largestCrossSize(items: Items, first: number, last: number): number
+	local largest = 0
+	for index = first, last do
+		largest = math.max(largest, items.targetCross[index] + items.marginCross[index])
+	end
+	return largest
+end
+
+--- 9.4. Cross Size Determination, step 11: the used cross size of each item. Stretched items fill their line.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-stretch
+const function determineUsedCrossSizes(items: Items, first: number, last: number, lineCross: number)
+	for index = first, last do
+		if items.stretches[index] then
+			items.targetCross[index] = math.max(
+				clamp(lineCross - items.marginCross[index], items.minCross[index], items.maxCross[index]),
+				items.insetCross[index]
+			)
+		end
+	end
+end
+
+--- 9.5. Main-Axis Alignment, step 12: distributes the free space of a line.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-main-align
+---
+--- Returns the space before the first item, in the order in which they are placed, and the space between two items.
+const function alignMainAxis(
+	items: Items,
+	first: number,
+	last: number,
+	container: Style,
+	isRow: boolean,
+	isReverse: boolean,
+	gap: number,
+	innerMain: number
+): (number, number)
+	const count = last - first + 1
+	local freeSpace = innerMain - sumOfGaps(gap, count)
+	local autoMargins = 0
+	for index = first, last do
+		freeSpace -= items.targetMain[index] + items.marginMain[index]
+		const auto = items.autoMargins[index]
+		if bit32.btest(auto, MAIN_START) then
+			autoMargins += 1
+		end
+		if bit32.btest(auto, MAIN_END) then
+			autoMargins += 1
+		end
+	end
+
+	-- Auto margins share the free space, and leave none to `justify-content`.
+	if freeSpace > 0 and autoMargins > 0 then
+		const share = freeSpace / autoMargins
+		const margin = if isRow then vector.create(share, 0) else vector.create(0, share)
+		for index = first, last do
+			const auto = items.autoMargins[index]
+			if bit32.btest(auto, MAIN_START) then
+				items.marginStart[index] += margin
+				items.marginMain[index] += share
+			end
+			if bit32.btest(auto, MAIN_END) then
+				items.marginEnd[index] += margin
+				items.marginMain[index] += share
+			end
+		end
+		return 0, gap
+	end
+
+	-- In the main axis, `normal` and `stretch` behave as `flex-start`.
+	-- https://www.w3.org/TR/css-align-3/#distribution-flex
+	local keyword, isSafe = KEYWORDS[container.container.justifyContent], IS_SAFE[container.container.justifyContent]
+	if freeSpace > 0 and count > 1 then
+		if keyword == "space-between" then
+			return 0, gap + freeSpace / (count - 1)
+		elseif keyword == "space-around" then
+			return freeSpace / count / 2, gap + freeSpace / count
+		elseif keyword == "space-evenly" then
+			return freeSpace / (count + 1), gap + freeSpace / (count + 1)
+		end
+	elseif keyword == "space-around" or keyword == "space-evenly" then
+		-- Without space to distribute between items, these act as `safe center`.
+		-- https://www.w3.org/TR/css-align-3/#distribution-values
+		-- `space-between` acts as `safe flex-start` in the specification, but Chrome lets it overflow at the end.
+		keyword, isSafe = "center", true
+	elseif keyword == "space-between" then
+		keyword, isSafe = "flex-start", false
+	end
+	if isSafe and freeSpace < 0 then
+		keyword = "start"
+	end
+	if keyword == "center" then
+		return freeSpace / 2, gap
+	elseif keyword == "end" or (keyword == "flex-end" and not isReverse) then
+		return freeSpace, gap
+	elseif keyword ~= "start" and keyword ~= "flex-end" and isReverse then
+		return freeSpace, gap
+	end
+	return 0, gap
+end
+
+--- 9.6. Cross-Axis Alignment, steps 13 and 14: gives auto margins their size, and aligns the other items in their line.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-cross-margins
+--- https://www.w3.org/TR/css-flexbox-1/#algo-cross-align
+const function alignCrossAxis(
+	items: Items,
+	first: number,
+	last: number,
+	container: Style,
+	isRow: boolean,
+	lineCross: number
+)
+	-- The cross axis of a column runs from right to left in a right-to-left container.
+	const isFlipped = not isRow and container.direction == "rtl"
+	for index = first, last do
+		const freeSpace = lineCross - items.targetCross[index] - items.marginCross[index]
+		const auto = items.autoMargins[index]
+		items.offsetCross[index] = 0
+		if bit32.btest(auto, CROSS_BOTH) then
+			const room = math.max(freeSpace, 0)
+			items.offsetCross[index] = if isFlipped then freeSpace - room else 0
+			const share = if bit32.band(auto, CROSS_BOTH) == CROSS_BOTH then room / 2 else room
+			const margin = if isRow then vector.create(0, share) else vector.create(share, 0)
+			if bit32.btest(auto, CROSS_START) then
+				items.marginStart[index] += margin
+			end
+			if bit32.btest(auto, CROSS_END) then
+				items.marginEnd[index] += margin
+			end
+			continue
+		end
+
+		const style = items.nodes[index]._style
+		local keyword, isSafe = alignmentOf(style, container)
+		if isSafe and freeSpace < 0 then
+			keyword = "start"
+		end
+		local isEnd = keyword == "end" or keyword == "flex-end" or keyword == "self-end"
+		if keyword == "self-start" or keyword == "self-end" then
+			-- These follow the direction of the item, which only matters where the cross axis is horizontal.
+			-- https://www.w3.org/TR/css-align-3/#positional-values
+			isEnd = isEnd ~= (not isRow and style.direction ~= container.direction)
+		end
+		if keyword == "center" then
+			items.offsetCross[index] = freeSpace / 2
+		elseif isEnd ~= isFlipped then
+			items.offsetCross[index] = freeSpace
+		end
+	end
+end
+
+--- How far `position = "relative"` moves a box from where it would be. When both sides of an axis are set, the one where
+--- lines start wins. https://www.w3.org/TR/css-position-3/#relpos-insets
+const function relativeOffset(style: Style, isRtl: boolean, innerWidth: number, percentHeight: number?): vector
+	const left, right = Length.resolve(style.left, innerWidth), Length.resolve(style.right, innerWidth)
+	const x = if left and not (isRtl and right) then left else -(right or 0)
+	const y = Length.resolve(style.top, percentHeight) or -(Length.resolve(style.bottom, percentHeight) or 0)
+	return vector.create(x, y)
+end
+
+--- The end of step 11 and of the algorithm: lays out the items of a line at their final sizes, and places them.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-stretch
+---
+--- `mainEdge` is the edge of the content box that the first item is placed from, and `lineCross` the start of the line in
+--- the cross axis. Both are measured from the corner of the container, as positions are.
+const function layOutItems(
+	items: Items,
+	first: number,
+	last: number,
+	container: Style,
+	isRow: boolean,
+	isReverse: boolean,
+	isMainDefinite: boolean,
+	parentWidth: number?,
+	innerWidth: number,
+	percentHeight: number?,
+	mainEdge: number,
+	before: number,
+	between: number,
+	lineCross: number
+)
+	const isRtl = container.direction == "rtl"
+	-- A row in a right-to-left container starts at the right.
+	const isFromRight = isRow and isRtl
+	local main = if isFromRight then mainEdge - before else mainEdge + before
+	for step = 0, last - first do
+		const index = if isReverse then last - step else first + step
+		const node = items.nodes[index]
+		const targetMain, targetCross = items.targetMain[index], items.targetCross[index]
+		const width = if isRow then targetMain else targetCross
+		const height = if isRow then targetCross else targetMain
+		Dispatch.compute(
+			node,
+			"layout",
+			true,
+			width,
+			height,
+			isHeightDefinite(items, index, isRow, isMainDefinite),
+			parentWidth,
+			nil,
+			width,
+			height
+		)
+
+		const outerMain = targetMain + items.marginMain[index]
+		if isFromRight then
+			main -= outerMain
+		end
+		const marginStart = items.marginStart[index]
+		const cross = lineCross + items.offsetCross[index]
+		local position = marginStart + (if isRow then vector.create(main, cross) else vector.create(cross, main))
+		main += if isFromRight then -between else outerMain + between
+		const style = node._style
+		if style.position == "relative" then
+			position += relativeOffset(style, isRtl, innerWidth, percentHeight)
+		end
+		node._position = position
+		node._marginStart = marginStart
+		node._marginEnd = items.marginEnd[index]
+	end
+end
+
+--- The area that the items and their own overflow cover, for `_overflowStart` and `_overflowEnd`.
+--- https://www.w3.org/TR/css-overflow-3/#scrollable
+---
+--- `origin` is the corner inside the border and scrollbars, and `clientSize` the size of the area from there.
+const function scrollableOverflow(
+	items: Items,
+	count: number,
+	container: Style,
+	isRow: boolean,
+	isReverse: boolean,
+	origin: vector,
+	clientSize: vector,
+	paddingStart: vector,
+	paddingEnd: vector
+): (vector, vector)
+	const isScroller = isScrollContainer(container)
+	const isRtl = container.direction == "rtl"
+	-- A container is scrolled from the corner where its first item is placed.
+	const isFromRight = (isRow and isReverse) ~= isRtl
+	const isFromBottom = not isRow and isReverse
+	local overflowStart: vector, overflowEnd: vector = vector.zero, vector.zero
+	if isScroller then
+		const padding = paddingStart + paddingEnd
+		overflowStart = vector.create(if isRtl then math.min(clientSize.x - padding.x, 0) else 0, 0)
+		overflowEnd = padding
+	end
+	if isRtl then
+		overflowEnd = vector.create(clientSize.x, overflowEnd.y)
+	end
+	for index = 1, count do
+		const node = items.nodes[index]
+		const style = node._style
+		const position, size = node._position - origin, node._size
+		local itemStart, itemEnd = vector.zero, size
+		if not isScrollContainer(style) then
+			-- What sticks out of the item counts too, except on an axis that the item clips.
+			const visible = vector.create(
+				if style.overflowX == "visible" then 1 else 0,
+				if style.overflowY == "visible" then 1 else 0
+			)
+			itemStart = vector.min((node._overflowStart + node._borderStart) * visible, vector.zero)
+			itemEnd = vector.max((node._overflowEnd + node._borderStart) * visible, size)
+		end
+		if itemEnd.x <= 0 or itemEnd.y <= 0 then
+			continue
+		end
+		itemStart += position
+		itemEnd += position
+		if isScroller then
+			-- No one can scroll to a box that is entirely before the corner.
+			if
+				(if isFromRight then itemStart.x >= clientSize.x else itemEnd.x <= 0)
+				or (if isFromBottom then itemStart.y >= clientSize.y else itemEnd.y <= 0)
+			then
+				continue
+			end
+			-- The margin of an item and the padding after it can be scrolled to as well.
+			const outerStart = position - vector.max(paddingStart + items.marginStart[index], vector.zero)
+			const outerEnd = position + size + vector.max(paddingEnd + items.marginEnd[index], vector.zero)
+			itemStart = vector.min(
+				itemStart,
+				vector.create(
+					if isFromRight then outerStart.x else itemStart.x,
+					if isFromBottom then outerStart.y else itemStart.y
+				)
+			)
+			itemEnd = vector.max(
+				itemEnd,
+				vector.create(
+					if isFromRight then itemEnd.x else outerEnd.x,
+					if isFromBottom then itemEnd.y else outerEnd.y
+				)
+			)
+		end
+		overflowStart = vector.min(overflowStart, itemStart)
+		overflowEnd = vector.max(overflowEnd, itemEnd)
+	end
+	if isScroller then
+		-- Nor can one scroll past the corner.
+		overflowStart =
+			vector.create(if isFromRight then overflowStart.x else 0, if isFromBottom then overflowStart.y else 0)
+		overflowEnd = vector.create(
+			if isFromRight then math.min(overflowEnd.x, clientSize.x) else overflowEnd.x,
+			if isFromBottom then math.min(overflowEnd.y, clientSize.y) else overflowEnd.y
+		)
+	end
+	return overflowStart, overflowEnd
+end
+
+--- Lays out the children that take no part in the algorithm, so that their caches and those of their descendants are
+--- cleared or used like all others.
+---
+--- An out-of-flow child gets the size that its style and content ask for within `size`, and its margin box is put at
+--- `corner`.
+const function layOutOthers(container: Node, size: vector, corner: vector)
+	const isRtl = container._style.direction == "rtl"
+	for _, node in container._children do
+		const style = node._style
+		if style.display == "none" then
+			Dispatch.compute(node, "layout", true, nil, nil, true, nil, nil, math.huge, math.huge)
+		elseif style.position == "absolute" or style.position == "fixed" then
+			const marginStart = Length.resolvePair(style.marginLeft, style.marginTop, size.x)
+			const marginEnd = Length.resolvePair(style.marginRight, style.marginBottom, size.x)
+			const margin = marginStart + marginEnd
+			Dispatch.compute(
+				node,
+				"layout",
+				false,
+				nil,
+				nil,
+				true,
+				size.x,
+				size.y,
+				math.max(size.x - margin.x, 0),
+				math.max(size.y - margin.y, 0)
+			)
+			local position = corner + marginStart
+			if isRtl then
+				position += vector.create(size.x - margin.x - node._size.x, 0)
+			end
+			node._position = position
+			node._marginStart = marginStart
+			node._marginEnd = marginEnd
+		end
+	end
+end
+
+--- See `Contract.Algorithm`.
+const function flexbox(
+	node: Node,
+	request: Contract.Request,
+	ignoreSizeStyles: boolean,
+	knownWidth: number?,
+	knownHeight: number?,
+	isKnownHeightDefinite: boolean,
+	parentWidth: number?,
+	parentHeight: number?,
+	availableWidth: number,
+	availableHeight: number
+): vector
+	const style = node._style
+	const direction = style.container.flexDirection
+	const isRow = direction == "row" or direction == "row-reverse"
+	const isReverse = direction == "row-reverse" or direction == "column-reverse"
+	const isRtl = style.direction == "rtl"
+
+	const paddingStart = Length.resolvePair(style.paddingLeft, style.paddingTop, parentWidth)
+	const paddingEnd = Length.resolvePair(style.paddingRight, style.paddingBottom, parentWidth)
+	const borderStart, borderEnd = style.borderStart, style.borderEnd
+	const paddingBorder = paddingStart + paddingEnd + (borderStart + borderEnd)
+
+	-- The sizes that are known before looking at the items. A box is never smaller than its padding and border.
+	local width, height = knownWidth, knownHeight
+	local hasDefiniteHeight = knownHeight ~= nil and isKnownHeightDefinite
+	-- Whether the content can make the node taller than `height`.
+	local growsWithContent = false
+	local minimum, maximum = paddingBorder, vector.create(math.huge, math.huge)
+	if not ignoreSizeStyles then
+		const sizingInset = if style.boxSizing == "content-box" then paddingBorder else vector.zero
+		local styleWidth = Length.resolve(style.width, parentWidth)
+		local styleHeight = Length.resolve(style.height, parentHeight)
+		local minWidth, minHeight =
+			Length.resolve(style.minWidth, parentWidth), Length.resolve(style.minHeight, parentHeight)
+		local maxWidth, maxHeight =
+			Length.resolve(style.maxWidth, parentWidth), Length.resolve(style.maxHeight, parentHeight)
+		-- An axis without a size of its own gets one from the other through the aspect ratio, from a size within its
+		-- limits. Where neither axis has a size, the limits pass through the ratio instead.
+		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
+		--
+		-- Unless the style sets a minimum height, or the content can be scrolled, the content can make the box taller than
+		-- the aspect ratio does. The items see the height from the aspect ratio.
+		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+		if const ratio = style.aspectRatio then
+			if styleWidth and not styleHeight then
+				styleHeight = clamp(styleWidth, minWidth or 0, math.max(maxWidth or math.huge, minWidth or 0)) / ratio
+				growsWithContent = not minHeight and not isScrollContainer(style)
+			elseif styleHeight and not styleWidth then
+				styleWidth = clamp(styleHeight, minHeight or 0, math.max(maxHeight or math.huge, minHeight or 0))
+					* ratio
+			elseif not (styleWidth or styleHeight) then
+				if minWidth and not minHeight then
+					minHeight = minWidth / ratio
+				elseif minHeight and not minWidth then
+					minWidth = minHeight * ratio
+				end
+				if maxWidth and not maxHeight then
+					maxHeight = maxWidth / ratio
+				elseif maxHeight and not maxWidth then
+					maxWidth = maxHeight * ratio
+				end
+			end
+		end
+		minimum = vector.max(minimum, vector.create(minWidth or 0, minHeight or 0) + sizingInset)
+		-- The minimum wins where the two contradict each other.
+		maximum = vector.max(vector.create(maxWidth or math.huge, maxHeight or math.huge) + sizingInset, minimum)
+		if not knownHeight then
+			hasDefiniteHeight = styleHeight ~= nil
+		else
+			growsWithContent = false
+		end
+		-- A maximum that is not above the minimum leaves only one size.
+		if not width then
+			width = if styleWidth
+				then styleWidth + sizingInset.x
+				elseif minWidth and maxWidth and maxWidth <= minWidth then minimum.x
+				else nil
+		end
+		if not height then
+			height = if styleHeight
+				then styleHeight + sizingInset.y
+				elseif minHeight and maxHeight and maxHeight <= minHeight then minimum.y
+				else nil
+		end
+	end
+	if width then
+		width = clamp(width, minimum.x, maximum.x)
+	end
+	if height then
+		height = clamp(height, minimum.y, maximum.y)
+	end
+	if
+		(width and height and request ~= "layout" and not growsWithContent)
+		or (width and request == "measureWidth")
+		or (height and request == "measureHeight" and not growsWithContent)
+	then
+		return vector.create(width or 0, height or 0)
+	end
+
+	-- A vertical scrollbar takes up width, and a horizontal one takes up height. It is where lines end.
+	const scrollbarSize = vector.create(
+		if style.overflowY == "scroll" then style.scrollbarWidth else 0,
+		if style.overflowX == "scroll" then style.scrollbarWidth else 0
+	)
+	local insetStart = borderStart
+	if isRtl then
+		insetStart += vector.create(scrollbarSize.x, 0)
+	end
+	const paddingBoxStart = insetStart
+	insetStart += paddingStart
+	const inset = paddingBorder + scrollbarSize
+	const insetEnd = inset - insetStart
+
+	-- Step 2: the available space for the items.
+	-- https://www.w3.org/TR/css-flexbox-1/#algo-available
+	const innerWidth = width and math.max(width - inset.x, 0)
+	const innerHeight = height and math.max(height - inset.y, 0)
+	const spaceX = innerWidth or withoutInset(availableWidth, inset.x)
+	const spaceY = innerHeight or withoutInset(availableHeight, inset.y)
+	-- A height that the parent got from this node's content is known, but percentages must not resolve against it.
+	const percentHeight = if hasDefiniteHeight then innerHeight else nil
+
+	const container = style.container
+	const gapStyle = if isRow then container.columnGap else container.rowGap
+	const insetMain, insetCross = if isRow then inset.x else inset.y, if isRow then inset.y else inset.x
+	const minMain, minCross = if isRow then minimum.x else minimum.y, if isRow then minimum.y else minimum.x
+	const maxMain, maxCross = if isRow then maximum.x else maximum.y, if isRow then maximum.y else maximum.x
+	-- What to size content for: its min-content size only when the width of the container is measured for that.
+	const intrinsicSpace = if isRow and spaceX == -math.huge then -math.huge else math.huge
+	const availableCross = math.min(if isRow then spaceY else spaceX, math.max(maxCross - insetCross, 0))
+	const innerCross = if isRow then innerHeight else innerWidth
+	const percentMain = if isRow then innerWidth else percentHeight
+	const isCrossDefinite = (if isRow then percentHeight else innerWidth) ~= nil
+	const knownMain, knownInnerMain = if isRow then width else height, if isRow then innerWidth else innerHeight
+
+	const items = table.remove(pool) or createItems()
+
+	-- 9.1. Initial Setup
+	const count = generateItems(items, node, isRow, innerWidth, percentHeight)
+
+	-- 9.4. Cross Size Determination, step 7, comes first in columns. A column that is measured for its width needs no
+	-- heights, unless an aspect ratio turns them into widths.
+	if not isRow and determineColumnWidths(items, count, innerWidth, isCrossDefinite, availableCross) == false then
+		if request == "measureWidth" then
+			const widest = largestCrossSize(items, 1, count)
+			release(items, count)
+			return vector.create(clamp(widest + insetCross, minCross, maxCross), 0)
+		end
+	end
+
+	-- 9.2. Line Length Determination, step 3: flex base sizes and hypothetical main sizes.
+	determineBaseSizes(
+		items,
+		count,
+		isRow,
+		innerWidth,
+		percentMain,
+		innerCross,
+		isCrossDefinite,
+		intrinsicSpace,
+		availableCross
+	)
+
+	-- 9.3. Main Size Determination, step 4: the main size of the container, from the items if the style leaves it open.
+	-- https://www.w3.org/TR/css-flexbox-1/#algo-main-container
+	local outerMain, innerMain = 0, 0
+	if knownMain and knownInnerMain and not (growsWithContent and not isRow) then
+		outerMain, innerMain = knownMain, knownInnerMain
+	else
+		-- Percentages of an unknown width are 0 here, but count for the gaps once the width is known.
+		const knownGap = Length.resolve(gapStyle, if isRow then nil else percentMain) or 0
+		if isRow then
+			outerMain = insetMain
+				+ intrinsicRowSize(
+					items,
+					1,
+					count,
+					knownGap,
+					innerWidth,
+					innerCross,
+					isCrossDefinite,
+					intrinsicSpace,
+					availableCross
+				)
+		else
+			outerMain = insetMain + sumOfGaps(knownGap, count)
+			for index = 1, count do
+				outerMain += items.hypotheticalMain[index] + items.marginMain[index]
+			end
+		end
+		-- An automatic width is the fit-content width: the max-content width, but no more than the room, unless the
+		-- min-content width is more. An automatic height is the max-content height, however much room there is.
+		-- https://www.w3.org/TR/css-sizing-3/#fit-content-size
+		if isRow and outerMain > availableWidth and availableWidth ~= -math.huge then
+			const minContent = Dispatch.compute(
+				node,
+				"measureWidth",
+				ignoreSizeStyles,
+				nil,
+				knownHeight,
+				isKnownHeightDefinite,
+				parentWidth,
+				parentHeight,
+				-math.huge,
+				availableHeight
+			).x
+			outerMain = math.min(outerMain, math.max(minContent, availableWidth))
+		end
+		outerMain = clamp(math.max(outerMain, knownMain or 0), minMain, maxMain)
+		innerMain = math.max(outerMain - insetMain, 0)
+	end
+	if request == (if isRow then "measureWidth" else "measureHeight") then
+		release(items, count)
+		return if isRow then vector.create(outerMain, 0) else vector.create(0, outerMain)
+	end
+	const gap = Length.resolve(gapStyle, if isRow then innerMain else percentMain) or 0
+	const knownInnerWidth = if isRow then innerMain else innerWidth
+
+	-- Step 5: collects the items into lines. Every item goes into one line, items 1 to `count`.
+	-- https://www.w3.org/TR/css-flexbox-1/#algo-line-break
+
+	-- Step 6: resolves the flexible lengths of each line.
+	-- https://www.w3.org/TR/css-flexbox-1/#algo-flex
+	resolveFlexibleLengths(items, 1, count, gap, innerMain)
+
+	-- 9.4. Cross Size Determination, step 7: hypothetical cross sizes.
+	determineHypotheticalCrossSizes(items, count, isRow, knownInnerWidth, innerCross, availableCross)
+
+	-- Step 8: the cross size of each line. One line has the inner cross size of the container if that is known.
+	-- Items aligned to their baselines count with their whole outer cross size, like the others.
+	local lineCross = innerCross or 0
+	if not innerCross or (growsWithContent and isRow) then
+		lineCross = clamp(
+			math.max(largestCrossSize(items, 1, count), innerCross or 0),
+			math.max(minCross - insetCross, 0),
+			math.max(maxCross - insetCross, 0)
+		)
+	end
+	-- Step 9 stretches lines with `align-content: stretch`, and step 10 collapses items with `visibility: collapse`.
+	-- One line already fills the container that has a cross size, and Flow has no `visibility`.
+	-- https://www.w3.org/TR/css-flexbox-1/#algo-line-stretch
+	-- https://www.w3.org/TR/css-flexbox-1/#algo-visibility
+
+	-- 9.6, step 15, comes early because measurements end here: the cross size of the container fits its lines, unless the
+	-- style sets it. https://www.w3.org/TR/css-flexbox-1/#algo-cross-container
+	const knownCross = if isRow then height else width
+	const outerCross = if knownCross
+			and lineCross == innerCross
+			and not (growsWithContent and isRow)
+		then knownCross
+		else clamp(lineCross + insetCross, minCross, maxCross)
+	const size = if isRow then vector.create(outerMain, outerCross) else vector.create(outerCross, outerMain)
+	if request ~= "layout" then
+		release(items, count)
+		return size
+	end
+	-- Step 11: used cross sizes.
+	determineUsedCrossSizes(items, 1, count, lineCross)
+
+	-- 9.5. Main-Axis Alignment, step 12: distributes the free space of each line.
+	const before, between = alignMainAxis(items, 1, count, style, isRow, isReverse, gap, innerMain)
+
+	-- 9.6. Cross-Axis Alignment, steps 13 and 14: auto margins and `align-self` in each line.
+	alignCrossAxis(items, 1, count, style, isRow, lineCross)
+
+	-- Step 16 aligns the lines with `align-content`. One line starts at the start of the content box, and fills it if
+	-- the container has a cross size. https://www.w3.org/TR/css-flexbox-1/#algo-line-align
+
+	-- The final layout of every item, then its position, with relative offsets.
+	-- https://www.w3.org/TR/css-position-3/#relpos-insets
+
+	const innerSize = vector.max(size - inset, vector.zero)
+	layOutItems(
+		items,
+		1,
+		count,
+		style,
+		isRow,
+		isReverse,
+		percentMain ~= nil,
+		knownInnerWidth,
+		innerSize.x,
+		percentHeight,
+		if not isRow then insetStart.y elseif isRtl then size.x - insetEnd.x else insetStart.x,
+		before,
+		between,
+		if isRow then insetStart.y elseif isRtl then size.x - insetEnd.x - lineCross else insetStart.x
+	)
+
+	-- What the contract asks of the container itself, with the area that scrolling can reach.
+	node._size = size
+	node._paddingStart = paddingStart
+	node._paddingEnd = paddingEnd
+	node._borderStart = borderStart
+	node._borderEnd = borderEnd
+	node._scrollbarSize = scrollbarSize
+	const clientSize = vector.max(size - borderStart - borderEnd - scrollbarSize, vector.zero)
+	node._overflowStart, node._overflowEnd =
+		scrollableOverflow(items, count, style, isRow, isReverse, paddingBoxStart, clientSize, paddingStart, paddingEnd)
+	release(items, count)
+
+	-- 4.1. Absolutely-Positioned Flex Children, and children with `display: none`. https://www.w3.org/TR/css-flexbox-1/#abspos-items
+	if count < #node._children then
+		layOutOthers(node, innerSize, insetStart)
+	end
+	return size
+end
+
+return flexbox

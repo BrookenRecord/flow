@@ -13,6 +13,7 @@ const function probe(
 	ignoreSizeStyles: boolean,
 	knownWidth: number?,
 	knownHeight: number?,
+	_isKnownHeightDefinite: boolean,
 	parentWidth: number?,
 	parentHeight: number?,
 	availableWidth: number,
@@ -35,10 +36,22 @@ const function probe(
 	for index, child in node._children do
 		const variant = index % 4
 		const narrow =
-			Dispatch.compute(child, "measureWidth", variant == 0, nil, nil, inWidth, inHeight, -math.huge, roomY)
-		const wide = Dispatch.compute(child, "measureWidth", false, nil, nil, inWidth, nil, roomX, roomY)
-		const tall = Dispatch.compute(child, "measureHeight", false, narrow.x, nil, inWidth, inHeight, roomX, math.huge)
-		const both = Dispatch.compute(child, "measureBoth", variant == 1, nil, tall.y, nil, inHeight, roomX, -math.huge)
+			Dispatch.compute(child, "measureWidth", variant == 0, nil, nil, true, inWidth, inHeight, -math.huge, roomY)
+		const wide = Dispatch.compute(child, "measureWidth", false, nil, nil, true, inWidth, nil, roomX, roomY)
+		const tall =
+			Dispatch.compute(child, "measureHeight", false, narrow.x, nil, true, inWidth, inHeight, roomX, math.huge)
+		const both = Dispatch.compute(
+			child,
+			"measureBoth",
+			variant == 1,
+			nil,
+			tall.y,
+			variant ~= 2,
+			nil,
+			inHeight,
+			roomX,
+			-math.huge
+		)
 		widest = math.max(widest, narrow.x, wide.x, both.x)
 		if request == "layout" then
 			Dispatch.compute(
@@ -47,6 +60,7 @@ const function probe(
 				variant == 3,
 				if variant > 1 then widest else nil,
 				if variant > 2 then tall.y else nil,
+				index % 3 == 0,
 				inWidth,
 				if variant == 0 then nil else inHeight,
 				roomX,

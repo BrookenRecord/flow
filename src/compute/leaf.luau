@@ -64,6 +64,7 @@ const function leaf(
 	ignoreSizeStyles: boolean,
 	knownWidth: number?,
 	knownHeight: number?,
+	_isKnownHeightDefinite: boolean,
 	parentWidth: number?,
 	parentHeight: number?,
 	availableWidth: number,

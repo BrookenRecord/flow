@@ -20,6 +20,9 @@ export type Request = "layout" | "measureWidth" | "measureHeight" | "measureBoth
 ---
 --- - `ignoreSizeStyles`: whether to act as if the node had no size, minimum, maximum or aspect ratio.
 --- - `knownWidth`, `knownHeight`: sizes the parent has decided, which take priority over the node's style.
+--- - `isKnownHeightDefinite`: false when `knownHeight` comes from the node's own content. The node still gets that height,
+---   but percentages in its children must not resolve against it. A known width is always definite, and without a known
+---   height or without children this is always true. https://www.w3.org/TR/css-sizing-3/#definite
 --- - `parentWidth`, `parentHeight`: what percentages resolve against, or nil when unknown.
 --- - `availableWidth`, `availableHeight`: the room the parent offers, without the node's margins. `math.huge` means
 ---   max-content and `-math.huge` means min-content. On an axis whose size is known, the algorithm gets that size here.
@@ -33,6 +36,7 @@ export type Algorithm = (
 	ignoreSizeStyles: boolean,
 	knownWidth: number?,
 	knownHeight: number?,
+	isKnownHeightDefinite: boolean,
 	parentWidth: number?,
 	parentHeight: number?,
 	availableWidth: number,

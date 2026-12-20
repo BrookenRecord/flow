@@ -220,6 +220,9 @@ Put results in the pull request, not in docs or comments.
 
 - **One contract for every algorithm.** A parent asks a child for a size, or for a full layout, under given constraints.
   An algorithm never knows which kind of child it has. That is what lets them nest.
+- **A known size is the size the node gets.** A known width is always definite. A known height may come from the node's
+  content, and then the parent says that it is not definite: the node takes it, but its children's percentages do not
+  resolve against it (CSS Sizing, definite sizes). The cache keys that flag only where it can matter.
 - **A full layout writes, measuring never does.** In a full layout a node writes its own size, padding, border, scrollbar
   and overflow. Its parent writes its position and margin, unless the node is hidden.
 - **Hosts see only finished layouts.** Algorithms write to private fields. Once the whole tree has succeeded, one walk
@@ -227,6 +230,10 @@ Put results in the pull request, not in docs or comments.
   `node.layout` is already what the walk would write.
 - **A registry maps `display` to a function.** Algorithms do not require each other.
 - **An algorithm is one module,** and its helpers are local functions in it. Luau inlines only functions of the same module.
+- **Per-child values live in pooled arrays.** A container takes a set of arrays from its module's pool and returns it
+  when done, after clearing the references to nodes. Each running layout needs its own set, because children are laid out
+  in between and measure functions may yield. A layout that raises keeps its set, which is then collected. Entries past
+  the current count are stale, so code never reads them.
 - **Comments outline an algorithm by its specification.** Each stage starts with the section, the step and a link. Code in
   `src/` refers to specifications, and where Chrome departs from them says so. It never refers to Taffy or Yoga.
 - **Shared passes** surround the algorithms: root, leaf, hidden, cached, out-of-flow and rounding.

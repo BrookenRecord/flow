@@ -1,7 +1,5 @@
 const Flow = require("../../src")
-const stack = require("../support/stack")
 const test = require("@std/test")
-const useAlgorithm = require("../support/useAlgorithm")
 
 const Node = Flow.Node
 
@@ -41,8 +39,6 @@ const function randomText(exact: boolean): (number) -> (number, number)
 end
 
 test.suite("Unrounded content size", function(suite)
-	useAlgorithm(suite, stack)
-
 	suite:case("is what text asked for, whatever the rounding", function(assert)
 		const node = Node.new({ padding = 5.6 })
 		node:setMeasure(function()
@@ -103,8 +99,8 @@ test.suite("Unrounded content size", function(suite)
 
 	suite:case("returns to 0 in hidden subtrees", function(assert)
 		const child = Node.new({ width = 30.5, height = 12 })
-		const parent = Node.new({}, { child })
-		const root = Node.new({}, { parent })
+		const parent = Node.new({ flexDirection = "column" }, { child })
+		const root = Node.new({ flexDirection = "column" }, { parent })
 		Flow.computeLayout(root)
 		assert.eq(contentOf(child), { 30.5, 12 })
 		parent:setStyle({ display = "none" })
@@ -198,7 +194,7 @@ test.suite("Unrounded content size", function(suite)
 			end)
 			local root = label
 			for _ = 1, math.random(0, 5) do
-				root = Node.new({ padding = fraction(10), margin = fraction(5) }, { root })
+				root = Node.new({ flexDirection = "column", padding = fraction(10), margin = fraction(5) }, { root })
 			end
 			const width: Flow.AvailableSpace = if math.random() < 0.3 then "max-content" else 50 + fraction(400)
 			Flow.computeLayout(root, { width = width })

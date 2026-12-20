@@ -9,9 +9,9 @@ const Contract = require("../../src/compute/contract")
 const Counters = require("../../src/tree/counters")
 const Flow = require("../../src")
 const compute = require("./compute")
+const flexbox = require("../../src/compute/flexbox")
 const probe = require("./probe")
 const round = require("../../src/compute/round")
-const stack = require("./stack")
 const text = require("./text")
 
 const Node = Flow.Node
@@ -20,20 +20,32 @@ type Node = Flow.Node
 type Request = Contract.Request
 type Rounding = { read width: Flow.AvailableSpace, read height: Flow.AvailableSpace, read rounding: boolean }
 
---- Uses both algorithms for children in the same tree. Has to be registered while `run` runs.
+--- Uses flexbox, and `probe` for nodes that go from right to left, in the same tree. Has to be registered while `run` runs.
 const function mixed(
 	node: Node,
 	request: Request,
 	ignoreSizeStyles: boolean,
 	knownWidth: number?,
 	knownHeight: number?,
+	isKnownHeightDefinite: boolean,
 	parentWidth: number?,
 	parentHeight: number?,
 	width: number,
 	height: number
 ): vector
-	const algorithm = if node._style.direction == "rtl" then probe else stack
-	return algorithm(node, request, ignoreSizeStyles, knownWidth, knownHeight, parentWidth, parentHeight, width, height)
+	const algorithm = if node._style.direction == "rtl" then probe else flexbox
+	return algorithm(
+		node,
+		request,
+		ignoreSizeStyles,
+		knownWidth,
+		knownHeight,
+		isKnownHeightDefinite,
+		parentWidth,
+		parentHeight,
+		width,
+		height
+	)
 end
 
 const NODES = 12
@@ -82,6 +94,17 @@ const function randomStyle(): Flow.StyleInput
 		margin = maybe(0.2, pick(edges)),
 		padding = maybe(0.3, pick(edges)),
 		border = maybe(0.2, 1.5),
+		flexDirection = maybe(0.6, pick({ "row", "column", "row-reverse", "column-reverse" })),
+		flexWrap = if chance(0.1) then "wrap" else nil,
+		gap = maybe(0.2, pick(edges)),
+		alignItems = maybe(0.3, pick({ "flex-start", "center", "flex-end", "stretch", "safe end" })),
+		justifyContent = maybe(0.3, pick({ "center", "flex-end", "space-between", "space-evenly", "safe center" })),
+		flexGrow = maybe(0.4, pick({ 0.5, 1, 2 })),
+		flexShrink = maybe(0.3, pick({ 0, 0.5, 3 })),
+		flexBasis = maybe(0.3, pick(lengths)),
+		alignSelf = maybe(0.2, pick({ "auto", "center", "stretch", "flex-end" })),
+		marginLeft = maybe(0.1, "auto"),
+		marginTop = maybe(0.1, "auto"),
 	}
 end
 
@@ -228,10 +251,22 @@ const function run(seed: number, steps: number): Counts
 	const function measure(node: Node)
 		const ignore = chance(0.3)
 		const knownWidth, knownHeight = maybe(0.3, pick({ 0, -0, 33.3, 80 })), maybe(0.3, pick({ 0, 20 }))
+		const isDefinite = chance(0.7)
 		const parentWidth, parentHeight = maybe(0.6, pick({ 0, 80, 120 })), maybe(0.6, pick({ 0, 80, 120 }))
 		const width, height = pick(ROOMS), pick(ROOMS)
 		const function ask(asked: Node, request: Request): vector
-			return compute(asked, request, ignore, knownWidth, knownHeight, parentWidth, parentHeight, width, height)
+			return compute(
+				asked,
+				request,
+				ignore,
+				knownWidth,
+				knownHeight,
+				isDefinite,
+				parentWidth,
+				parentHeight,
+				width,
+				height
+			)
 		end
 		-- Twice, because a measurement of one side must not answer for the other.
 		for _ = 1, 2 do

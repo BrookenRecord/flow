@@ -1,10 +1,8 @@
 const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
 const compute = require("../support/compute")
-const stack = require("../support/stack")
 const test = require("@std/test")
 const text = require("../support/text")
-const useAlgorithm = require("../support/useAlgorithm")
 
 const Node = Flow.Node
 
@@ -34,15 +32,14 @@ const function stored(node: Node): { [string]: vector }
 end
 
 test.suite("Nested layout", function(suite)
-	useAlgorithm(suite, stack)
-
 	suite:case("sizes and places children through the contract", function(assert)
 		const title = label({ margin = 2 }, "HHH")
 		const body = label({ padding = 5 }, "HH HH HH")
-		const inner = Node.new({ border = 1 }, { body })
-		const root = Node.new({ padding = 3, width = 46 }, { title, inner })
+		const inner = Node.new({ flexDirection = "column", border = 1 }, { body })
+		const root = Node.new({ flexDirection = "column", padding = 3, width = 46 }, { title, inner })
 		Flow.computeLayout(root)
-		assert.eq(boxOf(title), { 5, 5, 30, 10 })
+		-- Stretched to the width inside the root, less its margins.
+		assert.eq(boxOf(title), { 5, 5, 36, 10 })
 		-- 40 wide inside the root, 38 inside the border and 28 inside the padding: one word for each line.
 		assert.eq(boxOf(inner), { 3, 17, 40, 42 })
 		assert.eq(boxOf(body), { 1, 1, 38, 40 })
@@ -59,14 +56,15 @@ test.suite("Nested layout", function(suite)
 			overflow = "scroll",
 			scrollbarWidth = 2,
 		}, "HH")
-		const hidden = Node.new({ margin = 4, padding = 4 }, { deep })
+		const hidden = Node.new({ flexDirection = "column", margin = 4, padding = 4 }, { deep })
 		const after = label({}, "HH")
-		const root = Node.new({}, { hidden, after })
+		const root = Node.new({ flexDirection = "column" }, { hidden, after })
 		Flow.computeLayout(root)
 		for name, value in stored(deep) do
 			assert.that(value ~= vector.zero, name)
 		end
-		assert.eq(boxOf(after), { 0, 36, 20, 10 })
+		-- Stretched to the root, which is as wide as `hidden`.
+		assert.eq(boxOf(after), { 0, 36, 36, 10 })
 		hidden:setStyle({ margin = 4, padding = 4, display = "none" })
 		Flow.computeLayout(root)
 		assert.eq(boxOf(after), { 0, 0, 20, 10 })
@@ -82,14 +80,14 @@ test.suite("Nested layout", function(suite)
 	suite:case("stores nothing while measuring", function(assert)
 		const hidden = Node.new({ width = 5, padding = 1 })
 		const child = label({ padding = 1, border = 1, margin = 1 }, "HH HH")
-		const root = Node.new({ padding = 1 }, { hidden, child })
+		const root = Node.new({ flexDirection = "column", padding = 1 }, { hidden, child })
 		Flow.computeLayout(root)
 		hidden:setStyle({ display = "none" })
 		child:setStyle({ padding = 9, border = 9, margin = 9 })
 		const nodes = { root, hidden, child }
 		const before = { stored(root), stored(hidden), stored(child) }
 		for _, request in { "measureWidth" :: "measureWidth", "measureHeight", "measureBoth" } do
-			compute(root, request, false, nil, nil, nil, nil, 30, math.huge)
+			compute(root, request, false, nil, nil, true, nil, nil, 30, math.huge)
 			for index, node in nodes do
 				assert.eq(stored(node), before[index], request)
 				assert.that(node:isDirty())
@@ -99,7 +97,7 @@ test.suite("Nested layout", function(suite)
 
 	suite:case("leaves position and margin to the parent", function(assert)
 		const node = label({ padding = 1, border = 2, margin = 3, position = "relative", left = 4 }, "HH")
-		const size = Dispatch.compute(node, "layout", false, nil, nil, nil, nil, math.huge, math.huge)
+		const size = Dispatch.compute(node, "layout", false, nil, nil, true, nil, nil, math.huge, math.huge)
 		assert.that(node._size == size and size == vector.create(26, 16))
 		assert.that(node._paddingEnd == vector.create(1, 1) and node._borderStart == vector.create(2, 2))
 		for _, value in { node._position, node._marginStart, node._marginEnd } do
@@ -118,7 +116,7 @@ test.suite("Nested layout", function(suite)
 		const first = label({}, "HH HH")
 		const second = Node.new()
 		second:setMeasure(flaky)
-		const root = Node.new({}, { first, second })
+		const root = Node.new({ flexDirection = "column" }, { first, second })
 		const nodes = { root, first, second }
 		const function boxes(): { { number } }
 			return { boxOf(root), boxOf(first), boxOf(second) }
@@ -126,7 +124,7 @@ test.suite("Nested layout", function(suite)
 
 		Flow.computeLayout(root)
 		const before = boxes()
-		assert.eq(before, { { 0, 0, 40, 20 }, { 0, 0, 40, 10 }, { 0, 10, 10, 10 } })
+		assert.eq(before, { { 0, 0, 40, 20 }, { 0, 0, 40, 10 }, { 0, 10, 40, 10 } })
 
 		fails = true
 		first:setStyle({ padding = 5 })
@@ -143,7 +141,7 @@ test.suite("Nested layout", function(suite)
 
 		fails = false
 		Flow.computeLayout(root, { width = 30 })
-		assert.eq(boxes(), { { 0, 0, 30, 40 }, { 0, 0, 30, 30 }, { 0, 30, 10, 10 } })
+		assert.eq(boxes(), { { 0, 0, 30, 40 }, { 0, 0, 30, 30 }, { 0, 30, 30, 10 } })
 		for _, node in nodes do
 			assert.that(not node:isDirty())
 		end
@@ -173,8 +171,11 @@ test.suite("Nested layout", function(suite)
 			for step = 1, 300 do
 				const node = Node.new({ padding = padding })
 				node:setMeasure(text("HH HHH H", 7 + step / 997))
-				const inner = Node.new({ padding = padding, margin = padding }, { node })
-				const root = Node.new({ padding = padding }, { inner, Node.new({ width = 5 }) })
+				const inner = Node.new({ flexDirection = "column", padding = padding, margin = padding }, { node })
+				const root = Node.new(
+					{ flexDirection = "column", padding = padding },
+					{ inner, Node.new({ width = 5 }) }
+				)
 				Flow.computeLayout(root, { rounding = false })
 				const lines = node.layout.height - 2 * padding
 				assert.that(math.abs(lines - 10) < 0.001, `padding {padding}, step {step}: {lines} high`)
@@ -184,8 +185,6 @@ test.suite("Nested layout", function(suite)
 end)
 
 test.suite("Overlapping layouts", function(suite)
-	useAlgorithm(suite, stack)
-
 	const function calling(callback: () -> ()): Node
 		const node = Node.new()
 		node:setMeasure(function()
@@ -199,7 +198,9 @@ test.suite("Overlapping layouts", function(suite)
 	const function build(callback: () -> ()): (Node, Node, Node)
 		const half = Node.new({ width = "50%" })
 		const content = calling(callback)
-		return Node.new({ width = "100%" }, { half, Node.new({}, { content }) }), half, content
+		return Node.new({ flexDirection = "column", width = "100%" }, { half, Node.new({}, { content }) }),
+			half,
+			content
 	end
 
 	const function isOverlap(message: unknown): boolean
@@ -267,8 +268,17 @@ test.suite("Overlapping layouts", function(suite)
 		-- The nodes leave during the same pause in which the newer layout starts, or during the one before.
 		for _, leaveEarly in { true, false } do
 			const half = Node.new({ width = "50%" })
-			const first, second, last = calling(coroutine.yield), calling(coroutine.yield), calling(coroutine.yield)
-			const root = Node.new({ width = "100%" }, { first, second, half, last })
+			local pausedIn: Node? = nil
+			const function pausing(): Node
+				local node: Node
+				node = calling(function()
+					pausedIn = node
+					coroutine.yield()
+				end)
+				return node
+			end
+			const first, second, last = pausing(), pausing(), pausing()
+			const root = Node.new({ flexDirection = "column", width = "100%" }, { first, second, half, last })
 			const function start(width: number): thread
 				const thread = coroutine.create(function()
 					Flow.computeLayout(root, { width = width })
@@ -279,16 +289,24 @@ test.suite("Overlapping layouts", function(suite)
 
 			const older = start(200)
 			if leaveEarly then
-				root:setChildren({ half, calling(coroutine.yield) })
+				root:setChildren({ half, pausing() })
 			end
 			coroutine.resume(older)
 			if not leaveEarly then
-				root:setChildren({ half, calling(coroutine.yield) })
+				root:setChildren({ half, pausing() })
 			end
 			const newer = start(40)
+			-- The newer layout gets as far as laying out `half`. Flexbox measures every item before it lays out any.
+			while half._size.x ~= 20 and coroutine.status(newer) == "suspended" do
+				coroutine.resume(newer)
+			end
 			-- The older layout, still going through the old children, overwrites the size of `half` and waits in `last`.
-			coroutine.resume(older)
-			coroutine.resume(newer)
+			repeat
+				coroutine.resume(older)
+			until pausedIn == last and half._size.x == 100 or coroutine.status(older) == "dead"
+			while coroutine.status(newer) == "suspended" do
+				coroutine.resume(newer)
+			end
 			assert.eq({ coroutine.status(older), coroutine.status(newer) }, { "suspended", "dead" })
 			assert.eq(half.layout.width, 100)
 			assert.that(root:isDirty())

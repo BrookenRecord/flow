@@ -3,7 +3,7 @@ const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
 const RandomTrees = require("../support/randomTrees")
 const compute = require("../support/compute")
-const stack = require("../support/stack")
+const flexbox = require("../../src/compute/flexbox")
 const test = require("@std/test")
 const text = require("../support/text")
 const useAlgorithm = require("../support/useAlgorithm")
@@ -46,14 +46,15 @@ const function failing(callback: () -> ()): string
 end
 
 test.suite("Cached layouts", function(suite)
-	useAlgorithm(suite, stack)
-
 	suite:beforeEach(function()
 		calls = {}
 	end)
 
 	suite:case("make a clean relayout call no measure function", function(assert)
-		const root = Node.new({}, { Node.new({ padding = 1.3 }, { label("a", "HH HH") }), label("b", "HHH") })
+		const root = Node.new(
+			{ flexDirection = "column" },
+			{ Node.new({ padding = 1.3 }, { label("a", "HH HH") }), label("b", "HHH") }
+		)
 		const options: Flow.LayoutOptions = { width = 30.5, height = 80 }
 		Flow.computeLayout(root, options)
 		const inner = root._children[1]
@@ -84,8 +85,10 @@ test.suite("Cached layouts", function(suite)
 
 	suite:case("make a change measure only the nodes on its path", function(assert)
 		const a, b, c = label("a", "HH"), label("b", "HH"), label("c", "HH")
-		const left, right = Node.new({ width = 90 }, { a, b }), Node.new({ width = 90 }, { c })
-		const root = Node.new({ width = 100 }, { left, right })
+		const left, right =
+			Node.new({ flexDirection = "column", width = 90 }, { a, b }),
+			Node.new({ flexDirection = "column", width = 90 }, { c })
+		const root = Node.new({ flexDirection = "column", width = 100 }, { left, right })
 		Flow.computeLayout(root)
 		taken()
 		a:setStyle({ padding = 4 })
@@ -100,7 +103,7 @@ test.suite("Cached layouts", function(suite)
 		const function callsAtDepth(depth: number): number
 			local node = label("a", "HH HH")
 			for _ = 1, depth do
-				node = Node.new({}, { node })
+				node = Node.new({ flexDirection = "column" }, { node })
 			end
 			Flow.computeLayout(node, { width = 30 })
 			return taken().a
@@ -111,7 +114,7 @@ test.suite("Cached layouts", function(suite)
 
 	suite:case("remember measurements for an earlier size of the window", function(assert)
 		const node = label("a", "HH HH HH")
-		const root = Node.new({}, { node })
+		const root = Node.new({ flexDirection = "column" }, { node })
 		for _, width in { 20, 30, 40 } do
 			Flow.computeLayout(root, { width = width })
 		end
@@ -127,6 +130,7 @@ type Question = {
 	read ignore: boolean,
 	read knownWidth: number?,
 	read knownHeight: number?,
+	read definite: boolean,
 	read parentWidth: number?,
 	read parentHeight: number?,
 	read width: number,
@@ -146,6 +150,7 @@ test.suite("Cache keys", function(suite)
 			ignore: boolean,
 			knownWidth: number?,
 			knownHeight: number?,
+			definite: boolean,
 			parentWidth: number?,
 			parentHeight: number?,
 			width: number,
@@ -156,6 +161,7 @@ test.suite("Cache keys", function(suite)
 				ignore = ignore,
 				knownWidth = knownWidth,
 				knownHeight = knownHeight,
+				definite = definite,
 				parentWidth = parentWidth,
 				parentHeight = parentHeight,
 				width = width,
@@ -180,6 +186,7 @@ test.suite("Cache keys", function(suite)
 			question.ignore,
 			question.knownWidth,
 			question.knownHeight,
+			question.definite,
 			question.parentWidth,
 			question.parentHeight,
 			question.width,
@@ -189,7 +196,7 @@ test.suite("Cache keys", function(suite)
 
 	const function question(request: Request, changes: { [string]: unknown }): Question
 		const result: { [string]: unknown } =
-			{ request = request, ignore = false, width = math.huge, height = math.huge }
+			{ request = request, ignore = false, definite = true, width = math.huge, height = math.huge }
 		for name, value in changes do
 			result[name] = value
 		end
@@ -198,7 +205,7 @@ test.suite("Cache keys", function(suite)
 
 	--- A clean node with a child, so that the algorithm above lays it out.
 	const function parent(): Node
-		const node = Node.new({}, { Node.new() })
+		const node = Node.new({ flexDirection = "column" }, { Node.new() })
 		node._dirty = false
 		return node
 	end
@@ -217,6 +224,7 @@ test.suite("Cache keys", function(suite)
 			{ knownWidth = 80 },
 			{ knownHeight = 0 },
 			{ knownHeight = 80 },
+			{ knownHeight = 80, definite = false },
 			{ parentWidth = 0 },
 			{ parentWidth = 80 },
 			{ parentWidth = math.huge },
@@ -250,24 +258,27 @@ test.suite("Cache keys", function(suite)
 		for _, ignore in { false, true } do
 			for _, knownWidth in KNOWN do
 				for _, knownHeight in KNOWN do
-					for _, parentWidth in PARENT do
-						for _, parentHeight in PARENT do
-							table.insert(questions, {
-								request = "measureBoth" :: Request,
-								ignore = ignore,
-								knownWidth = knownWidth or nil,
-								knownHeight = knownHeight or nil,
-								parentWidth = parentWidth or nil,
-								parentHeight = parentHeight or nil,
-								width = 80,
-								height = 80,
-							})
+					for _, definite in if knownHeight then { true, false } else { true } do
+						for _, parentWidth in PARENT do
+							for _, parentHeight in PARENT do
+								table.insert(questions, {
+									request = "measureBoth" :: Request,
+									ignore = ignore,
+									knownWidth = knownWidth or nil,
+									knownHeight = knownHeight or nil,
+									definite = definite,
+									parentWidth = parentWidth or nil,
+									parentHeight = parentHeight or nil,
+									width = 80,
+									height = 80,
+								})
+							end
 						end
 					end
 				end
 			end
 		end
-		assert.eq(#questions, 32)
+		assert.eq(#questions, 48)
 		for index, first in questions do
 			for other = 1, index - 1 do
 				const node = parent()
@@ -275,6 +286,23 @@ test.suite("Cache keys", function(suite)
 				assert.eq({ ask(node, first), ask(node, questions[other]) }, { 1, 2 }, `{index} and {other}`)
 			end
 		end
+	end)
+
+	suite:case("ignore whether a height is definite where nothing could use that", function(assert)
+		-- Without a known height there is nothing to be definite, and only children have percentages to resolve.
+		const node = parent()
+		runs = 0
+		ask(node, question("measureBoth", { width = 80 }))
+		assert.eq(ask(node, question("measureBoth", { width = 80, definite = false })), 1)
+		assert.that(given ~= nil and given.definite)
+		const leaf = Node.new()
+		leaf._dirty = false
+		const first = compute(leaf, "measureBoth", false, nil, 20, true, nil, nil, 80, 80)
+		assert.eq(compute(leaf, "measureBoth", false, nil, 20, false, nil, nil, 80, 80), first)
+		assert.eq(runs, 1)
+		-- With both, the algorithm hears which it is.
+		ask(node, question("layout", { knownHeight = 20, definite = false }))
+		assert.that(given ~= nil and not given.definite)
 	end)
 
 	suite:case("reuse a measurement only for a side that it has", function(assert)
@@ -309,6 +337,7 @@ test.suite("Cache keys", function(suite)
 				request = "measureBoth",
 				ignore = false,
 				knownWidth = single(0.1),
+				definite = true,
 				parentWidth = single(0.2),
 				parentHeight = single(0.3),
 				-- The known width, because the key has no room for both.
@@ -409,16 +438,14 @@ test.suite("Cache keys", function(suite)
 end)
 
 test.suite("Caches after changes", function(suite)
-	useAlgorithm(suite, stack)
-
 	suite:beforeEach(function()
 		calls = {}
 	end)
 
 	suite:case("follow every kind of change", function(assert)
 		const a, b = label("a", "HH"), label("b", "HHHH")
-		const inner = Node.new({}, { a })
-		const root = Node.new({}, { inner })
+		const inner = Node.new({ flexDirection = "column" }, { a })
+		const root = Node.new({ flexDirection = "column" }, { inner })
 		const function size(): { number }
 			Flow.computeLayout(root)
 			return sizeOf(root)
@@ -451,9 +478,9 @@ test.suite("Caches after changes", function(suite)
 	end)
 
 	suite:case("move with their node", function(assert)
-		const moved = Node.new({}, { label("a", "HH HH") })
-		const first = Node.new({ width = 30 }, { moved })
-		const second = Node.new({ width = 30 }, { label("b", "H") })
+		const moved = Node.new({ flexDirection = "column" }, { label("a", "HH HH") })
+		const first = Node.new({ flexDirection = "column", width = 30 }, { moved })
+		const second = Node.new({ flexDirection = "column", width = 30 }, { label("b", "H") })
 		Flow.computeLayout(first, { width = 30 })
 		Flow.computeLayout(second, { width = 30 })
 		taken()
@@ -474,9 +501,9 @@ test.suite("Caches after changes", function(suite)
 
 	suite:case("do not bring back what hiding has zeroed", function(assert)
 		const a = label("a", "HH")
-		const middle = Node.new({}, { a })
-		const hidden = Node.new({}, { middle })
-		const root = Node.new({ width = 50 }, { hidden })
+		const middle = Node.new({ flexDirection = "column" }, { a })
+		const hidden = Node.new({ flexDirection = "column" }, { middle })
+		const root = Node.new({ flexDirection = "column", width = 50 }, { hidden })
 		Flow.computeLayout(root)
 		for _ = 1, 2 do
 			hidden:setStyle({ display = "none" })
@@ -490,8 +517,8 @@ test.suite("Caches after changes", function(suite)
 
 	suite:case("notice changes that were made and laid out while hidden", function(assert)
 		const a = label("a", "HH")
-		const hidden = Node.new({}, { Node.new({}, { a }) })
-		const root = Node.new({}, { hidden })
+		const hidden = Node.new({ flexDirection = "column" }, { Node.new({}, { a }) })
+		const root = Node.new({ flexDirection = "column" }, { hidden })
 		Flow.computeLayout(root)
 		hidden:setStyle({ display = "none" })
 		a:setMeasure(text("HHHH"))
@@ -504,7 +531,7 @@ test.suite("Caches after changes", function(suite)
 
 	suite:case("leave what a measure function changed dirty", function(assert)
 		const deep = label("deep", "HH")
-		const path = Node.new({}, { deep })
+		const path = Node.new({ flexDirection = "column" }, { deep })
 		const other = label("other", "HH")
 		local changes = 0
 		const changer = label("changer", "HH", {}, function()
@@ -513,7 +540,7 @@ test.suite("Caches after changes", function(suite)
 				deep:setStyle({ padding = changes + 1 })
 			end
 		end)
-		const root = Node.new({}, { Node.new({}, { path }), other, changer })
+		const root = Node.new({ flexDirection = "column" }, { Node.new({}, { path }), other, changer })
 		Flow.computeLayout(root)
 		-- The change comes after the changed node has been laid out, and not in the first layout of the tree.
 		changes = 1
@@ -531,8 +558,8 @@ test.suite("Caches after changes", function(suite)
 	suite:case("forget measurements that a failed layout left on changed nodes", function(assert)
 		local fails = true
 		const a = label("a", "HH")
-		const inner = Node.new({}, { a })
-		const root = Node.new({}, {
+		const inner = Node.new({ flexDirection = "column" }, { a })
+		const root = Node.new({ flexDirection = "column" }, {
 			inner,
 			label("b", "H", {}, function()
 				if fails then
@@ -560,8 +587,8 @@ test.suite("Caches after changes", function(suite)
 			end
 		end)
 		-- The failure comes after `half` got its new width, and leaves `inner` clean.
-		const inner = Node.new({ width = "100%" }, { half, flaky })
-		const root = Node.new({ width = "100%" }, { inner })
+		const inner = Node.new({ flexDirection = "column", width = "100%" }, { half, flaky })
+		const root = Node.new({ flexDirection = "column", width = "100%" }, { inner })
 		Flow.computeLayout(root, { width = 200 })
 		fails = true
 		assert.eq(
@@ -579,8 +606,6 @@ test.suite("Caches after changes", function(suite)
 end)
 
 test.suite("Caches in overlapping layouts", function(suite)
-	useAlgorithm(suite, stack)
-
 	suite:beforeEach(function()
 		calls = {}
 	end)
@@ -608,10 +633,10 @@ test.suite("Caches in overlapping layouts", function(suite)
 		-- The older layout waits in a node that leaves `box`, which then becomes part of another tree.
 		const half = Node.new({ width = "50%" })
 		const waiting = label("waiting", "HH", {}, coroutine.yield)
-		const box = Node.new({ width = "100%" }, { waiting, Node.new(), half })
-		const older = start(Node.new({ width = "100%" }, { box }), 200)
+		const box = Node.new({ flexDirection = "column", width = "100%" }, { waiting, Node.new(), half })
+		const older = start(Node.new({ flexDirection = "column", width = "100%" }, { box }), 200)
 		box:removeChild(waiting)
-		const root = Node.new({ width = "100%" }, { box })
+		const root = Node.new({ flexDirection = "column", width = "100%" }, { box })
 		Flow.computeLayout(root, { width = 40 })
 		assert.that(not root:isDirty())
 		assert.eq(half.layout.width, 20)
@@ -626,32 +651,44 @@ test.suite("Caches in overlapping layouts", function(suite)
 		-- Here it never asks about `moved` again: it is only about to place it.
 		const moved = Node.new({ height = 5 })
 		const waiting = label("waiting", "HH", {}, coroutine.yield)
-		const box = Node.new({ width = 50, paddingTop = 30 }, { moved, waiting })
+		const box = Node.new({ flexDirection = "column", width = 50, paddingTop = 30 }, { moved, waiting })
 		Dispatch.algorithms.flex = function(
 			node: Node,
 			request: Request,
 			ignore: boolean,
 			knownWidth: number?,
 			knownHeight: number?,
+			definite: boolean,
 			parentWidth: number?,
 			parentHeight: number?,
 			width: number,
 			height: number
 		): vector
-			-- Like the stack, but `box` places its first child after laying out all of them.
+			-- Like flexbox, but `box` places its first child after laying out all of them.
 			const first = node._children[1]
-			const size = stack(node, request, ignore, knownWidth, knownHeight, parentWidth, parentHeight, width, height)
+			const size = flexbox(
+				node,
+				request,
+				ignore,
+				knownWidth,
+				knownHeight,
+				definite,
+				parentWidth,
+				parentHeight,
+				width,
+				height
+			)
 			if node == box then
 				first._position = vector.create(0, 30)
 			end
 			return size
 		end
 		const older = start(box, 200)
-		const root = Node.new({ width = 50 }, { moved })
+		const root = Node.new({ flexDirection = "column", width = 50 }, { moved })
 		box:removeChild(waiting)
 		Flow.computeLayout(root)
 		older()
-		Dispatch.algorithms.flex = stack
+		Dispatch.algorithms.flex = flexbox
 		assert.that(not root:isDirty())
 		assert.eq(moved._position.y, 30, "the older layout went on")
 		Flow.computeLayout(root)
@@ -675,14 +712,14 @@ test.suite("Caches in overlapping layouts", function(suite)
 				coroutine.yield()
 			end
 		end)
-		const n = Node.new({ width = "100%" }, { half, last })
-		const s = Node.new({ width = "100%" }, { waiting, Node.new(), n })
-		const first = Node.new({ width = "100%" }, { s })
+		const n = Node.new({ flexDirection = "column", width = "100%" }, { half, last })
+		const s = Node.new({ flexDirection = "column", width = "100%" }, { waiting, Node.new(), n })
+		const first = Node.new({ flexDirection = "column", width = "100%" }, { s })
 		Flow.computeLayout(first, { width = 100 })
 		waits = true
 		const older = start(first, 200)
 		s:removeChild(waiting)
-		const root = Node.new({ width = "100%" }, { s })
+		const root = Node.new({ flexDirection = "column", width = "100%" }, { s })
 		isArmed = true
 		const newer = start(root, 40)
 		older()
@@ -697,9 +734,9 @@ test.suite("Caches in overlapping layouts", function(suite)
 		-- The older layout is measuring `outer`, and in it `inner`, when the two trade places. It then comes across
 		-- `outer` again inside `inner`, with the newer layout finished, before it gets back to the first time.
 		const waiting = label("waiting", "HHHHHH", {}, coroutine.yield)
-		const inner = Node.new({ padding = 10 }, { waiting, Node.new(), Node.new() })
-		const outer = Node.new({}, { inner, label("last", "HHH") })
-		const older = start(Node.new({}, { outer }), 200)
+		const inner = Node.new({ flexDirection = "column", padding = 10 }, { waiting, Node.new(), Node.new() })
+		const outer = Node.new({ flexDirection = "column" }, { inner, label("last", "HHH") })
+		const older = start(Node.new({ flexDirection = "column" }, { outer }), 200)
 		outer:removeChild(inner)
 		inner:removeChild(waiting)
 		inner:insertChild(outer)
@@ -716,11 +753,11 @@ test.suite("Caches in overlapping layouts", function(suite)
 		for _, hides in { false, true } do
 			-- The older layout started measuring `box` when that still had `waiting` in it.
 			const waiting = label("waiting", "HHHHHH", {}, coroutine.yield)
-			const box = Node.new({}, { waiting, label("a", "HH") })
-			const older = start(Node.new({}, { box }), 200)
+			const box = Node.new({ flexDirection = "column" }, { waiting, label("a", "HH") })
+			const older = start(Node.new({ flexDirection = "column" }, { box }), 200)
 			box:removeChild(waiting)
-			const middle = Node.new({ display = if hides then "none" else "flex" }, { box })
-			const root = Node.new({}, { middle })
+			const middle = Node.new({ flexDirection = "column", display = if hides then "none" else "flex" }, { box })
+			const root = Node.new({ flexDirection = "column" }, { middle })
 			Flow.computeLayout(root, { width = 100 })
 			assert.that(not root:isDirty())
 			older()
@@ -739,7 +776,7 @@ test.suite("Caches in overlapping layouts", function(suite)
 	const function chain(callback: () -> ()): Node
 		local node = label("outer", "HH HH", {}, callback)
 		for _ = 1, 12 do
-			node = Node.new({}, { node })
+			node = Node.new({ flexDirection = "column" }, { node })
 		end
 		return node
 	end
@@ -747,7 +784,7 @@ test.suite("Caches in overlapping layouts", function(suite)
 
 	suite:case("work on after a measure function has laid out another tree", function(assert)
 		assert.eq(callsWith(chain(function() end), 30), EXPECTED_CALLS)
-		const inner = Node.new({}, { label("inner", "HH") })
+		const inner = Node.new({ flexDirection = "column" }, { label("inner", "HH") })
 		const root = chain(function()
 			Flow.computeLayout(inner)
 		end)
@@ -760,7 +797,7 @@ test.suite("Caches in overlapping layouts", function(suite)
 		local active = true
 		const root = chain(function()
 			if active then
-				Flow.computeLayout(Node.new({}, { Node.new() }))
+				Flow.computeLayout(Node.new({ flexDirection = "column" }, { Node.new() }))
 			end
 		end)
 		-- Both for nodes that start dirty and for ones that start clean.
