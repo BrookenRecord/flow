@@ -138,7 +138,9 @@ const STALE_LAYOUTS = 8
 const SMALL_SET = 64
 
 -- The number of layouts of roots in which a container took a set. Layouts that find every container in the cache take
--- none, and do not age the sets of a tree that is only waiting for its next change.
+-- none, and do not age the sets of a tree that is only waiting for its next change. So after a large tree is gone, a host
+-- that only does clean relayouts keeps the sets that the last layouts used, until 8 more layouts take sets. That memory
+-- is bounded by what those recent layouts needed.
 local age = 0
 local lastLayout = 0
 
@@ -1442,6 +1444,6 @@ end
 
 return table.freeze({
 	compute = flexbox,
-	--- Read by tests, which check what the pool keeps.
+	--- Only tests read this, to check what the pool keeps.
 	pool = pool :: { read Items },
 })

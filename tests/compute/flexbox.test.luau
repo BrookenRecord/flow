@@ -293,6 +293,19 @@ test.suite("Flexbox items in pools", function(suite)
 		assert.that(not pools(large))
 	end)
 
+	suite:case("drop the sets of a deep tree after other trees are laid out a few times", function(assert)
+		local chain = Node.new({ width = 1, height = 1 })
+		for _ = 1, 20 do
+			chain = Node.new({ flexDirection = "column" }, { chain })
+		end
+		Flow.computeLayout(chain)
+		assert.that(#Flexbox.pool >= 20)
+		for _ = 1, 10 do
+			Flow.computeLayout(row(text("HH"), 2))
+		end
+		assert.that(#Flexbox.pool <= 2)
+	end)
+
 	suite:case("keep the sets of a large tree that is laid out again", function(assert)
 		const tree = row(text("HH"), 200)
 		Flow.computeLayout(tree)
