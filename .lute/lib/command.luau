@@ -8,7 +8,7 @@ const process = require("@std/process")
 const command = {}
 
 --- Every path the repository commands cover. Hidden paths are listed because StyLua skips them otherwise.
-command.SOURCES = table.freeze({ ".config.luau", ".lute", "src", "tests" })
+command.SOURCES = table.freeze({ ".config.luau", ".lute", "benches", "src", "tests" })
 
 --- The Lute executable running this script, so that nested commands use the same version.
 command.LUTE = path.format(process.execPath())

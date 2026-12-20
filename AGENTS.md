@@ -27,6 +27,7 @@ Run `rokit install` once to get the pinned tools. Nothing else needs installing.
 | `lute run check` | Checks formatting (StyLua), lint and types. Runs all three even if one fails |
 | `lute run test` | Runs every unit test, then every snapshot |
 | `lute run format` | Formats the repository in place |
+| `lute run bench [text]` | Prints layout times and memory, or only the times of cases whose name contains the text |
 | `lute run importTaffy <checkout>` | Converts Taffy's recorded test cases. `.lute/importTaffy.luau` names the commit |
 
 Run `check` and `test` before calling work finished. CI runs the same two commands. For a quicker loop, call Lute directly:
@@ -49,6 +50,7 @@ lute test snapshots tests -u          # accept new or changed snapshots
 | `tests/support/` | Helpers shared by tests |
 | `tests/conformance/` | Chrome's results in `cases/`, which is generated, the harness that checks them, and `skips.luau` |
 | `tests/snapshots/` | Snapshot scripts (`*.snap.luau`) and their recorded output (`*.snap`) |
+| `benches/` | What `lute run bench` runs: the trees, the timed cases and the memory report |
 | `.lute/*.luau` | The commands above. `.lute/lib/command.luau` lists the paths they cover |
 | `.lute/lints/` | Custom lint rules, applied to `src/` only |
 | `rokit.toml` | Pinned Lute and StyLua versions |
@@ -158,6 +160,7 @@ end
 | Do not multiply an infinite size by a factor that may be 0 | The result is NaN |
 | Do not compare a part with the number it came from | Parts are 32-bit, so `0.1` does not read back as `0.1`. Whole numbers are exact up to 16,777,216 |
 | Round layout edges only in `src/compute/round.luau` | There is no `vector.round`, and `vector.floor(v + HALF)` can leave gaps: 32-bit errors put touching edges on either side of a half |
+| After swapping vectors for plain numbers, or back, compare all results exactly | Sums round differently in 32 and 64 bits, which can move a published edge by a pixel |
 | Use lowercase `.x`, `.y`, `.z`, and never `.w` | Uppercase parts fail the type checker, and `.w` exists only in special builds |
 | Do not use the type `number \| vector` | Arithmetic on it fails the type checker |
 
@@ -184,6 +187,27 @@ prints; Lute compares its output with the `.snap` file beside it.
 - Cases for unsupported features go in `tests/conformance/skips.luau` with a reason that says what they need. Skipped
   cases still run, and one that passes fails the run.
 - When a case fails, find out why. Never change the result, the tolerance or the skip list to hide it.
+
+## Benchmarks
+
+`lute run bench` times layouts of whole trees in new processes, both interpreted and as native code. For native code it
+runs a temporary copy with `--!native` in every file. Do not add `--!native` or `--!optimize` to `src/`: that choice
+belongs to the host. Lute compiles at optimization level 2 by default, and hosts may use another level. Times vary, so
+`lute run test` and CI do not run it.
+
+To find out whether a change makes layout faster:
+
+1. Keep a copy of the repository without the change, and one more, identical copy. The difference between those two is
+   noise. Ignore anything that is not clearly larger.
+2. Run `benches/layout.luau` in all copies in turns, many times, with nothing else running. Compare medians. For native
+   code, add `--!native` to the files of each copy.
+3. Look at every case, interpreted and native. A change that helps one often slows down another.
+4. Compare the results of both versions exactly, on many random trees.
+
+A loop around one function is not enough: calls, inlining and memory behave differently in a whole layout. Each case
+checks that it did its work, so a new case needs such a check too. `lute run --profile <script>` shows where time goes.
+
+Put results in the pull request, not in docs or comments.
 
 ## Architecture
 
@@ -214,5 +238,9 @@ prints; Lute compares its output with the `.snap` file beside it.
 | Available space | A number: `math.huge` for max-content, `-math.huge` for min-content |
 | Single-axis running totals | Plain 64-bit numbers |
 | Public results | Plain numbers |
+
+Luau makes room for a table's named fields in powers of two. A field more on a node or a style is free until the number
+passes the next power, and then doubles that part of the table. An array also grows in steps as values are added, unless
+`table.create` makes room for all of them at once.
 
 Back a choice between vectors and plain numbers in hot code with a benchmark, both interpreted and native.
