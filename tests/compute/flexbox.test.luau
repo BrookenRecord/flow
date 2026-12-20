@@ -259,3 +259,228 @@ test.suite("Flexbox items in pools", function(suite)
 		assert.eq(boxOf(small._children[2]), { 72, 4, 6, 2 })
 	end)
 end)
+
+--- A tree from nested tables: `style`, `words` for a measure function, and `children`.
+type Spec = { style: Flow.StyleInput?, words: string?, children: { Spec }? }
+
+const function build(spec: Spec): Node
+	const children: { Node } = {}
+	for index, child in spec.children or {} do
+		children[index] = build(child)
+	end
+	const node = Node.new(spec.style, children)
+	if const words = spec.words then
+		node:setMeasure(text(words))
+	end
+	return node
+end
+
+--- The boxes of a tree built from `spec`, parents first, without rounding.
+const function layOut(spec: Spec): { { number } }
+	const root = build(spec)
+	Flow.computeLayout(root, { rounding = false })
+	return boxesOf(root)
+end
+
+-- Each expected layout is Chrome's. Where Chrome departs from the specification, the case says so.
+test.suite("Flexbox details", function(suite)
+	suite:case(
+		"limit what an item adds to an automatic width by its base size first, then by its maximum",
+		function(assert)
+			const item: Spec = { style = { flexShrink = 0, flexBasis = 50, maxWidth = 20, height = 10 } }
+			assert.eq(
+				layOut({ style = { width = 150 }, children = { { style = { flexShrink = 0 }, children = { item } } } }),
+				{ { 0, 0, 150, 10 }, { 0, 0, 20, 10 }, { 0, 0, 20, 10 } }
+			)
+		end
+	)
+
+	suite:case("let an item that cannot grow add no more than its base size to an automatic width", function(assert)
+		const item: Spec = { style = { flexGrow = 0, flexBasis = 10, minWidth = 0 }, words = "HHH" }
+		assert.eq(
+			layOut({ style = { width = 150 }, children = { { style = { flexShrink = 0 }, children = { item } } } }),
+			{ { 0, 0, 150, 10 }, { 0, 0, 10, 10 }, { 0, 0, 10, 10 } }
+		)
+	end)
+
+	suite:case("fit an automatic width into the room, but not below the min-content width", function(assert)
+		const function row(first: string, second: string): Spec
+			return {
+				style = { flexDirection = "column", width = 100, alignItems = "flex-start" },
+				children = { { children = { { words = first }, { words = second } } } },
+			}
+		end
+		-- 120 wide at most and 60 at least.
+		assert.eq(layOut(row("HH HH HH", "HHHH"))[2], { 0, 0, 100, 10 })
+		-- 120 wide at least.
+		assert.eq(layOut(row("HHHHHH", "HHHHHH"))[2], { 0, 0, 120, 10 })
+		-- 100 wide at most and 60 at least, in a column 70 wide.
+		const centered: Spec = {
+			style = { flexDirection = "column", width = 70 },
+			children = { { style = { alignSelf = "safe center" }, children = { { words = "HHH HHHHHH" } } } },
+		}
+		assert.eq(layOut(centered)[2], { 0, 0, 70, 20 })
+	end)
+
+	suite:case("never make cross-axis auto margins negative", function(assert)
+		-- The specification makes the margin on the other side negative instead. Chrome does not.
+		assert.eq(
+			layOut({
+				style = { width = 40, height = 20 },
+				children = {
+					{ style = { width = 10, height = 30, marginTop = "auto" } },
+					{ style = { width = 10, height = 30, marginTop = "auto", marginBottom = "auto" } },
+				},
+			}),
+			{ { 0, 0, 40, 20 }, { 0, 0, 10, 30 }, { 10, 0, 10, 30 } }
+		)
+	end)
+
+	suite:case("give main-axis auto margins no negative free space", function(assert)
+		assert.eq(
+			layOut({
+				style = { width = 50, height = 10 },
+				children = { { style = { width = 80, height = 10, flexShrink = 0, marginLeft = "auto" } } },
+			})[2],
+			{ 0, 0, 80, 10 }
+		)
+	end)
+
+	suite:case("let space-between overflow at the end when there is no space to distribute", function(assert)
+		-- The specification falls back to `safe flex-start`, which would keep the item at the start.
+		assert.eq(
+			layOut({
+				style = { flexDirection = "row-reverse", justifyContent = "space-between", width = 50, height = 10 },
+				children = { { style = { width = 80, height = 10, flexShrink = 0 } } },
+			})[2],
+			{ -30, 0, 80, 10 }
+		)
+	end)
+
+	suite:case("treat a percentage minimum of an unknown size as 0", function(assert)
+		assert.eq(
+			layOut({
+				style = { width = 100, alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexDirection = "column" },
+						children = { { style = { flexBasis = 0, minHeight = "50%" }, words = "HH" } },
+					},
+				},
+			}),
+			{ { 0, 0, 100, 0 }, { 0, 0, 20, 0 }, { 0, 0, 20, 0 } }
+		)
+	end)
+
+	suite:case("use the width for a percentage flex basis of a row of unknown width", function(assert)
+		-- The specification uses the content instead, which is 0 here.
+		const item: Spec = { style = { width = 30, flexBasis = "50%", height = 10 } }
+		assert.eq(
+			layOut({ style = { width = 150 }, children = { { style = { flexShrink = 0 }, children = { item } } } }),
+			{ { 0, 0, 150, 10 }, { 0, 0, 30, 10 }, { 0, 0, 15, 10 } }
+		)
+	end)
+
+	suite:case("not count a height that a minimum and an equal maximum decide as definite", function(assert)
+		assert.eq(
+			layOut({
+				style = { width = 100, alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexDirection = "column", minHeight = 50, maxHeight = 50, width = 20 },
+						children = { { style = { width = 10, height = "50%" }, words = "H" } },
+					},
+				},
+			}),
+			{ { 0, 0, 100, 50 }, { 0, 0, 20, 50 }, { 0, 0, 10, 10 } }
+		)
+	end)
+
+	suite:case("resolve percentage gaps of a column only against a definite height", function(assert)
+		const box: Spec = { style = { width = 10, height = 10 } }
+		assert.eq(
+			layOut({
+				style = { width = 100, height = 100, alignItems = "flex-start" },
+				children = { { style = { flexDirection = "column", rowGap = "50%" }, children = { box, box } } },
+			}),
+			{ { 0, 0, 100, 100 }, { 0, 0, 10, 20 }, { 0, 0, 10, 10 }, { 0, 10, 10, 10 } }
+		)
+		-- Laid out with the height it got from its content, which is known but not definite.
+		assert.eq(
+			layOut({
+				style = { width = 100, flexDirection = "column", alignItems = "flex-start" },
+				children = { { style = { flexDirection = "column", rowGap = "50%" }, children = { box, box } } },
+			}),
+			{ { 0, 0, 100, 20 }, { 0, 0, 10, 20 }, { 0, 0, 10, 10 }, { 0, 10, 10, 10 } }
+		)
+	end)
+
+	suite:case("resolve no percentages against a height that only a minimum and an equal maximum give", function(assert)
+		assert.eq(
+			layOut({
+				style = { width = 100, minHeight = 50, maxHeight = 50, alignItems = "flex-start" },
+				children = { { style = { width = 10, height = "50%" }, words = "H" } },
+			}),
+			{ { 0, 0, 100, 50 }, { 0, 0, 10, 10 } }
+		)
+	end)
+end)
+
+test.suite("Flexbox aspect ratios", function(suite)
+	suite:case("give an item with a ratio at least the width its padding and border make", function(assert)
+		assert.eq(
+			layOut({
+				style = { width = 150 },
+				children = { { style = { height = 0, borderBottom = 3, aspectRatio = 2 } } },
+			}),
+			{ { 0, 0, 150, 3 }, { 0, 0, 6, 3 } }
+		)
+		assert.eq(
+			layOut({ style = { width = 150 }, children = { { style = { paddingBottom = 5, aspectRatio = 2 } } } }),
+			{ { 0, 0, 150, 5 }, { 0, 0, 10, 5 } }
+		)
+	end)
+
+	suite:case("let the minimum of a stretched item grow a container whose height comes from a ratio", function(assert)
+		assert.eq(
+			layOut({ style = { width = 130, aspectRatio = 2 }, children = { { style = { minHeight = 80 } } } }),
+			{ { 0, 0, 130, 80 }, { 0, 0, 0, 80 } }
+		)
+		assert.eq(
+			layOut({ style = { width = 130, aspectRatio = 2 }, children = { { style = { paddingTop = 80 } } } }),
+			{ { 0, 0, 130, 80 }, { 0, 0, 0, 80 } }
+		)
+	end)
+
+	suite:case("cap a minimum that passes through a ratio by the maximum of its axis", function(assert)
+		assert.eq(
+			layOut({
+				style = { width = 150 },
+				children = { { style = { minHeight = 70, maxWidth = 40, aspectRatio = 2 } } },
+			}),
+			{ { 0, 0, 150, 70 }, { 0, 0, 40, 70 } }
+		)
+	end)
+
+	suite:case("let a minimum that passes through a ratio widen the container", function(assert)
+		const item: Spec = { style = { minHeight = 20, aspectRatio = 3 } }
+		assert.eq(
+			layOut({ style = { width = 180 }, children = { { children = { item } } } }),
+			{ { 0, 0, 180, 20 }, { 0, 0, 60, 20 }, { 0, 0, 60, 20 } }
+		)
+	end)
+
+	suite:case("let content grow a height from a ratio only when the height is auto", function(assert)
+		const item: Spec = { style = { width = 10, height = "50%", aspectRatio = 2 }, words = "HHHHHH HHHHHH" }
+		assert.eq(layOut({ style = { width = 110 }, children = { item } }), { { 0, 0, 110, 5 }, { 0, 0, 10, 5 } })
+	end)
+
+	suite:case("measure the width of a column from the heights of its items before they grow", function(assert)
+		const item: Spec = { style = { aspectRatio = 1, flexGrow = 1 } }
+		const column: Spec = { style = { height = 220, flexDirection = "column" }, children = { item } }
+		assert.eq(
+			layOut({ style = { width = 300 }, children = { { children = { column } } } }),
+			{ { 0, 0, 300, 220 }, { 0, 0, 0, 220 }, { 0, 0, 0, 220 }, { 0, 0, 0, 220 } }
+		)
+	end)
+end)
