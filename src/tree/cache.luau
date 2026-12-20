@@ -20,7 +20,8 @@ const Node = require("./node")
 type Node = Node.Node
 type Request = Contract.Request
 
---- The most measurements to keep for each node. Taffy's number.
+--- The most measurements to keep for each node. One layout can ask for several combinations of known sizes and available
+--- space. More places would keep more of them, but take more memory and make every search that finds nothing longer.
 const MAX_MEASUREMENTS = 9
 --- A measurement is three vectors in a row: the two of its key, then the size.
 const VECTORS_PER_MEASUREMENT = 3
@@ -150,8 +151,8 @@ const function store(node: Node, request: Request, space: vector, parentSize: ve
 
 	const measurements = node._measurements or table.create<<vector>>(VECTORS_PER_MEASUREMENT)
 	node._measurements = measurements
-	-- As in Taffy, the oldest measurement makes room, but those used since the last time round are passed over once. An
-	-- answer that every layout needs then outlives the ones that a changing window size leaves behind.
+	-- The oldest measurement makes room, but those used since the last time round are passed over once. An answer that
+	-- every layout needs then outlives the ones that a changing window size leaves behind.
 	local slot, recent = node._nextMeasurement, node._recentMeasurements
 	while bit32.btest(recent, bit32.lshift(1, slot)) do
 		recent -= bit32.lshift(1, slot)

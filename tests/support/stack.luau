@@ -21,8 +21,7 @@ const function stack(
 	const style = node._style
 	const paddingStart = Length.resolvePair(style.paddingLeft, style.paddingTop, parentWidth)
 	const paddingEnd = Length.resolvePair(style.paddingRight, style.paddingBottom, parentWidth)
-	const borderStart = Length.resolvePair(style.borderLeft, style.borderTop, parentWidth)
-	const borderEnd = Length.resolvePair(style.borderRight, style.borderBottom, parentWidth)
+	const borderStart, borderEnd = style.borderStart, style.borderEnd
 	const start = paddingStart + borderStart
 	const inset = start + paddingEnd + borderEnd
 

@@ -44,10 +44,45 @@ const DEFAULTS: Fields = {
 	paddingRight = ZERO,
 	paddingBottom = ZERO,
 	paddingLeft = ZERO,
-	borderTop = ZERO,
-	borderRight = ZERO,
-	borderBottom = ZERO,
-	borderLeft = ZERO,
+	borderStart = vector.zero,
+	borderEnd = vector.zero,
+	container = {
+		flexDirection = "row",
+		flexWrap = "nowrap",
+		rowGap = ZERO,
+		columnGap = ZERO,
+		alignItems = "normal",
+		alignContent = "normal",
+		justifyContent = "normal",
+	},
+	item = {
+		flexGrow = 0,
+		flexShrink = 1,
+		flexBasis = AUTO,
+		alignSelf = "auto",
+	},
+}
+
+--- The groups of a parsed style, with the properties in each.
+const GROUPS: { [string]: { string } } = {
+	container = {
+		"flexDirection",
+		"flexWrap",
+		"rowGap",
+		"columnGap",
+		"alignItems",
+		"alignContent",
+		"justifyContent",
+	},
+	item = { "flexGrow", "flexShrink", "flexBasis", "alignSelf" },
+}
+
+--- Which part of which vector holds each border.
+const BORDER_PARTS: { [string]: { read field: string, read unit: vector } } = {
+	borderLeft = { field = "borderStart", unit = vector.create(1, 0) },
+	borderTop = { field = "borderStart", unit = vector.create(0, 1) },
+	borderRight = { field = "borderEnd", unit = vector.create(1, 0) },
+	borderBottom = { field = "borderEnd", unit = vector.create(0, 1) },
 }
 
 const LONGHANDS: { [string]: { string } } = {
@@ -56,6 +91,56 @@ const LONGHANDS: { [string]: { string } } = {
 	margin = { "marginTop", "marginRight", "marginBottom", "marginLeft" },
 	padding = { "paddingTop", "paddingRight", "paddingBottom", "paddingLeft" },
 	border = { "borderTop", "borderRight", "borderBottom", "borderLeft" },
+	gap = { "rowGap", "columnGap" },
+}
+
+const CONTENT_ALIGNMENTS = {
+	"normal",
+	"stretch",
+	"space-between",
+	"space-around",
+	"space-evenly",
+	"start",
+	"end",
+	"flex-start",
+	"flex-end",
+	"center",
+	"safe start",
+	"safe end",
+	"safe flex-start",
+	"safe flex-end",
+	"safe center",
+	"unsafe start",
+	"unsafe end",
+	"unsafe flex-start",
+	"unsafe flex-end",
+	"unsafe center",
+}
+const ITEM_ALIGNMENTS = {
+	"normal",
+	"stretch",
+	"baseline",
+	"start",
+	"end",
+	"flex-start",
+	"flex-end",
+	"self-start",
+	"self-end",
+	"center",
+	"safe start",
+	"safe end",
+	"safe flex-start",
+	"safe flex-end",
+	"safe self-start",
+	"safe self-end",
+	"safe center",
+	"unsafe start",
+	"unsafe end",
+	"unsafe flex-start",
+	"unsafe flex-end",
+	"unsafe self-start",
+	"unsafe self-end",
+	"unsafe center",
 }
 
 const KEYWORDS: { [string]: { string } } = {
@@ -66,6 +151,12 @@ const KEYWORDS: { [string]: { string } } = {
 	overflow = { "visible", "clip", "hidden", "scroll" },
 	overflowX = { "visible", "clip", "hidden", "scroll" },
 	overflowY = { "visible", "clip", "hidden", "scroll" },
+	flexDirection = { "row", "row-reverse", "column", "column-reverse" },
+	flexWrap = { "nowrap", "wrap", "wrap-reverse" },
+	alignItems = ITEM_ALIGNMENTS,
+	alignSelf = { "auto", table.unpack(ITEM_ALIGNMENTS) },
+	alignContent = CONTENT_ALIGNMENTS,
+	justifyContent = CONTENT_ALIGNMENTS,
 }
 
 -- Properties grouped by the lengths they accept.
@@ -81,15 +172,44 @@ const OFFSETS = {
 	"marginBottom",
 	"marginLeft",
 }
-const SIZES = { "width", "height", "minWidth", "minHeight" }
-const EXTENTS = { "maxWidth", "maxHeight", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft" }
+const SIZES = { "width", "height", "minWidth", "minHeight", "flexBasis" }
+const EXTENTS = {
+	"maxWidth",
+	"maxHeight",
+	"padding",
+	"paddingTop",
+	"paddingRight",
+	"paddingBottom",
+	"paddingLeft",
+	"gap",
+	"rowGap",
+	"columnGap",
+}
 const BORDERS = { "border", "borderTop", "borderRight", "borderBottom", "borderLeft" }
+
+--- Changes the parsed value of one longhand, wherever the parsed style keeps it.
+const function setParsed(fields: Fields, longhand: string, value: unknown)
+	if const part = BORDER_PARTS[longhand] then
+		const old = fields[part.field] :: vector
+		fields[part.field] = old - old * part.unit + part.unit * (value :: number)
+		return
+	end
+	for name, properties in GROUPS do
+		if table.find(properties, longhand) then
+			const group = table.clone(fields[name] :: Fields)
+			group[longhand] = value
+			fields[name] = group
+			return
+		end
+	end
+	fields[longhand] = value
+end
 
 --- The defaults, with a property (or everything a shorthand covers) changed.
 const function defaultsWith(property: string, value: unknown): Fields
 	const fields = table.clone(DEFAULTS)
 	for _, name in LONGHANDS[property] or { property } do
-		fields[name] = value
+		setParsed(fields, name, value)
 	end
 	return fields
 end
@@ -99,13 +219,18 @@ const function eachProperty(visit: (property: string, value: unknown, parsed: un
 	for property, keywords in KEYWORDS do
 		visit(property, keywords[2], keywords[2])
 	end
-	for _, group in { OFFSETS, SIZES, EXTENTS, BORDERS } do
+	for _, group in { OFFSETS, SIZES, EXTENTS } do
 		for _, property in group do
 			visit(property, 7, px(7))
 		end
 	end
+	for _, property in BORDERS do
+		visit(property, 7, 7)
+	end
 	visit("scrollbarWidth", 15, 15)
 	visit("aspectRatio", 1.5, 1.5)
+	visit("flexGrow", 2.5, 2.5)
+	visit("flexShrink", 0, 0)
 end
 
 test.suite("Style.parse", function(suite)
@@ -119,9 +244,16 @@ test.suite("Style.parse", function(suite)
 			assert.eq(parse({ [property] = value }), defaultsWith(property, parsed))
 			covered[property] = true
 		end)
-		for field in parse({ aspectRatio = 1 }) do
-			assert.that(covered[field] == true, `{field} has no case`)
+		const function checkCovered(fields: Fields)
+			for field, value in fields do
+				if type(value) == "table" then
+					checkCovered(value :: Fields)
+				elseif field ~= "borderStart" and field ~= "borderEnd" then
+					assert.that(covered[field] == true, `{field} has no case`)
+				end
+			end
 		end
+		checkCovered(parse({ aspectRatio = 1 }))
 	end)
 
 	suite:case("reads every keyword", function(assert)
@@ -143,17 +275,77 @@ test.suite("Style.parse", function(suite)
 		accepts(OFFSETS, { 0, "50%", "auto", -7, "-50%" })
 		accepts(SIZES, { 0, "50%", "auto" })
 		accepts(EXTENTS, { 0, "50%" })
-		accepts(BORDERS, { 0 })
+	end)
+
+	suite:case("reads numbers as they are", function(assert)
+		for _, input in { 0, 0.1, 3, 1e30 } do
+			assert.eq(parse({ flexGrow = input }), defaultsWith("flexGrow", input))
+			assert.eq(parse({ flexShrink = input }), defaultsWith("flexShrink", input))
+		end
+		const borders = parse({ borderTop = 1, borderRight = 2, borderBottom = 3, borderLeft = 4 })
+		assert.eq(borders.borderStart, vector.create(4, 1))
+		assert.eq(borders.borderEnd, vector.create(2, 3))
+	end)
+
+	suite:case("reads grouped properties next to any other property", function(assert)
+		const grouped: { [string]: boolean } = { gap = true }
+		for _, properties in GROUPS do
+			for _, property in properties do
+				grouped[property] = true
+			end
+		end
+		eachProperty(function(property, value, parsed)
+			if not grouped[property] then
+				return
+			end
+			-- All the others at once, and each alone, because the order in which a table is read depends on its keys.
+			const all: Fields = { [property] = value }
+			eachProperty(function(other, otherValue, otherParsed)
+				if grouped[other] then
+					return
+				end
+				all[other] = otherValue
+				const expected = defaultsWith(other, otherParsed)
+				for _, longhand in LONGHANDS[property] or { property } do
+					setParsed(expected, longhand, parsed)
+				end
+				assert.eq(parse({ [property] = value, [other] = otherValue }), expected)
+				assert.eq(parse({ [other] = otherValue, [property] = value }), expected)
+			end)
+			const style, alone = parse(all), defaultsWith(property, parsed)
+			assert.eq(style.container, alone.container)
+			assert.eq(style.item, alone.item)
+		end)
+	end)
+
+	suite:case("shares the groups that a style leaves at their defaults", function(assert)
+		const default = Style.parse({})
+		const function checkShared(style: Style.Style, container: boolean, item: boolean)
+			assert.eq(style.container == default.container, container)
+			assert.eq(style.item == default.item, item)
+		end
+		checkShared(Style.parse({ width = 10, padding = 4 }), true, true)
+		for group, properties in GROUPS do
+			for _, property in properties do
+				eachProperty(function(other, value)
+					if other == property then
+						const input = { [property] = value } :: unknown
+						checkShared(Style.parse(input :: Flow.StyleInput), group ~= "container", group ~= "item")
+					end
+				end)
+			end
+		end
 	end)
 
 	suite:case("prefers longhands to shorthands, whatever the order they were set in", function(assert)
 		for shorthand, longhands in LONGHANDS do
 			const isKeyword = KEYWORDS[shorthand] ~= nil
+			const isLength = not isKeyword and shorthand ~= "border"
 			const common: unknown = if isKeyword then "hidden" else 3
 			const own: unknown = if isKeyword then "scroll" else 9
 			for _, longhand in longhands do
-				const expected = defaultsWith(shorthand, if isKeyword then common else px(3))
-				expected[longhand] = if isKeyword then own else px(9)
+				const expected = defaultsWith(shorthand, if isLength then px(3) else common)
+				setParsed(expected, longhand, if isLength then px(9) else own)
 
 				const shorthandFirst: Fields = {}
 				shorthandFirst[shorthand] = common
@@ -193,6 +385,10 @@ test.suite("Style.parse", function(suite)
 	suite:case("neither changes nor keeps the host's table", function(assert)
 		const input = table.freeze({ padding = 4, paddingLeft = 8 })
 		assert.that(table.isfrozen(parse(input)))
+		for _, style in { parse({}), parse({ gap = 4, flexGrow = 1 }) } do
+			assert.that(table.isfrozen(style.container :: Fields))
+			assert.that(table.isfrozen(style.item :: Fields))
+		end
 
 		const reused: Fields = { width = 10 }
 		const style = parse(reused)
@@ -244,11 +440,26 @@ test.suite("Style.parse errors", function(suite)
 	suite:case("reject unknown keywords, listing the known ones", function(assert)
 		for property, keywords in KEYWORDS do
 			const expected = `Expected {property} to be "{table.concat(keywords, '" or "')}"`
-			assert.throwsWith(`{expected}, got "auto"`, parse, { [property] = "auto" })
+			assert.throwsWith(`{expected}, got "middle"`, parse, { [property] = "middle" })
 			assert.throwsWith(`{expected}, got 1`, parse, { [property] = 1 })
 			assert.throwsWith(`{expected}, got boolean`, parse, { [property] = false })
 		end
 		assert.throwsWith('got "block"', parse, { display = "block" })
+	end)
+
+	suite:case("reject alignments that a property does not accept", function(assert)
+		const function rejects(properties: { string }, values: { string })
+			for _, property in properties do
+				for _, value in values do
+					assert.throwsWith(`, got "{value}"`, parse, { [property] = value })
+				end
+			end
+		end
+		const everywhere = { "safe", "safe stretch", "unsafe stretch", "safe normal", "safe auto", "safe  center" }
+		rejects({ "alignItems", "alignSelf", "alignContent", "justifyContent" }, everywhere)
+		rejects({ "alignItems", "alignContent", "justifyContent" }, { "auto" })
+		rejects({ "alignItems", "alignSelf" }, { "safe baseline", "space-between", "safe space-between" })
+		rejects({ "alignContent", "justifyContent" }, { "self-start", "safe self-end", "safe space-between" })
 	end)
 
 	suite:case("reject lengths that a property does not accept", function(assert)
@@ -287,9 +498,9 @@ test.suite("Style.parse errors", function(suite)
 		rejects(EXTENTS, extent, negative)
 		rejects(EXTENTS, extent, auto)
 
-		const pixels = { "scrollbarWidth", table.unpack(BORDERS) }
+		const amounts = { "scrollbarWidth", "flexGrow", "flexShrink", table.unpack(BORDERS) }
 		for _, inputs in { malformed, negative, auto, percent } do
-			rejects(pixels, "a non-negative finite number", inputs)
+			rejects(amounts, "a non-negative finite number", inputs)
 		end
 	end)
 
@@ -316,7 +527,8 @@ test.suite("Style.parse errors", function(suite)
 		end
 
 		-- One input for each place that raises an error.
-		const inputs: { unknown } = { { width = -1 }, { display = "x" }, { aspectRatio = 0 }, { colour = 1 }, 12 }
+		const inputs: { unknown } =
+			{ { width = -1 }, { display = "x" }, { aspectRatio = 0 }, { gap = -1 }, { colour = 1 }, 12 }
 		for _, untyped in inputs do
 			const input = untyped :: Flow.StyleInput
 			local line = 0
@@ -341,6 +553,9 @@ test.suite("Style.equals", function(suite)
 		assert.that(equals(parse({}), parse({ display = "flex", margin = 0, width = "auto" })))
 		const longhands = { paddingTop = 4, paddingRight = 4, paddingBottom = 4, paddingLeft = 4 }
 		assert.that(equals(parse({ padding = 4 }), parse(longhands)))
+		assert.that(equals(parse({ gap = 4 }), parse({ rowGap = 4, columnGap = 4 })))
+		-- These groups have their own tables, with the same contents as the shared ones.
+		assert.that(equals(parse({}), parse({ gap = 0, flexShrink = 1 })))
 		eachProperty(function(property, value)
 			assert.that(equals(parse({ [property] = value }), parse({ [property] = value })), property)
 		end)
