@@ -640,6 +640,7 @@ test.suite("Flexbox aspect ratios", function(suite)
 end)
 
 type AlignContent = index<Flow.StyleInput, "alignContent">
+type Length = number | string
 
 --- Items of the same size.
 const function boxes(count: number, style: Flow.StyleInput): { Spec }
@@ -909,6 +910,206 @@ test.suite("Flexbox lines", function(suite)
 				},
 			})[3],
 			{ 0, 0, 50, 0 }
+		)
+	end)
+
+	suite:case("make a wrapping row at least as wide as the min-content contribution of each item", function(assert)
+		-- The text is 90 wide on one line and 10 on five. What each item asks for is its min-content size, within its
+		-- limits, not its max-content size.
+		const function row(item: Flow.StyleInput, words: string): { number }
+			return layOut({
+				style = { width = 333, alignItems = "flex-start" },
+				children = {
+					{ style = { flexWrap = "wrap", minWidth = 0 }, children = { { style = item, words = words } } },
+				},
+			})[2]
+		end
+		assert.eq(row({ flexBasis = 33 }, "H H H H H"), { 0, 0, 33, 20 })
+		assert.eq(row({ flexBasis = 33, flexShrink = 0 }, "H H H H H"), { 0, 0, 33, 20 })
+		assert.eq(row({ flexBasis = 33, minWidth = 40 }, "H H H H H"), { 0, 0, 40, 20 })
+		-- The item adds nothing to the sum of the line, but the row still has room for its longest word, also without
+		-- the minimum width that it would have from that.
+		assert.eq(row({ flexBasis = 0, minWidth = 0 }, "HHH"), { 0, 0, 30, 10 })
+	end)
+
+	suite:case("break the lines of an item at percentages of the height of its container", function(assert)
+		const function column(height: Length?, maxHeight: Length?): Spec
+			return {
+				style = { flexDirection = "column", flexWrap = "wrap", height = height, maxHeight = maxHeight },
+				children = boxes(3, { width = 10, height = 20 }),
+			}
+		end
+		const lines = { { 0, 0, 10, 20 }, { 0, 20, 10, 20 }, { 10, 0, 10, 20 } }
+		const function inColumn(item: Spec): { { number } }
+			return layOut({
+				style = { width = 200, height = 100, flexDirection = "column", alignItems = "flex-start" },
+				children = { item },
+			})
+		end
+		assert.eq(inColumn(column("50%")), { { 0, 0, 200, 100 }, { 0, 0, 20, 50 }, table.unpack(lines) })
+		assert.eq(
+			layOut({
+				style = { width = 200, height = 100, alignItems = "flex-start" },
+				children = { column(nil, "50%") },
+			}),
+			{ { 0, 0, 200, 100 }, { 0, 0, 20, 40 }, table.unpack(lines) }
+		)
+		-- Chrome measures the height of an item in a column without the percentages in its style, so it is not as short
+		-- as its longest line here, as it would be with `maxHeight = 50`.
+		assert.eq(inColumn(column(nil, "50%")), { { 0, 0, 200, 100 }, { 0, 0, 20, 50 }, table.unpack(lines) })
+		assert.eq(inColumn(column(nil, 50)), { { 0, 0, 200, 100 }, { 0, 0, 20, 40 }, table.unpack(lines) })
+	end)
+
+	suite:case("break the lines of an item of a column at the height that it grows to", function(assert)
+		-- At its own height, 25, the item would have three lines.
+		assert.eq(
+			layOut({
+				style = { width = 200, height = 100, flexDirection = "column", alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexDirection = "column", flexWrap = "wrap", height = "25%", flexGrow = 1 },
+						children = boxes(3, { width = 10, height = 20 }),
+					},
+				},
+			}),
+			{ { 0, 0, 200, 100 }, { 0, 0, 10, 100 }, { 0, 0, 10, 20 }, { 0, 20, 10, 20 }, { 0, 40, 10, 20 } }
+		)
+		-- Percentages in the item resolve against its height when it is measured for its width.
+		assert.eq(
+			layOut({
+				style = { width = 200, flexDirection = "column", flexWrap = "wrap", alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexDirection = "column", flexWrap = "wrap", height = 50 },
+						children = {
+							{ style = { width = 10, height = 20 } },
+							{ style = { width = 10, height = "100%" } },
+						},
+					},
+				},
+			}),
+			{ { 0, 0, 200, 50 }, { 0, 0, 20, 50 }, { 0, 0, 10, 20 }, { 10, 0, 10, 50 } }
+		)
+	end)
+
+	suite:case("measure a wrapping column without a height that is not definite", function(assert)
+		-- The middle row offers the column its own height, 50, which is not definite. Chrome lays the column out at that
+		-- height, where its lines break, but measures its width without it.
+		assert.eq(
+			layOut({
+				style = { width = 200, alignItems = "flex-start" },
+				children = {
+					{
+						style = { maxHeight = 50 },
+						children = {
+							{
+								style = { flexDirection = "column", flexWrap = "wrap", flexShrink = 0 },
+								children = boxes(2, { width = 10, height = 40 }),
+							},
+						},
+					},
+				},
+			}),
+			{ { 0, 0, 200, 50 }, { 0, 0, 10, 50 }, { 0, 0, 10, 50 }, { 0, 0, 10, 40 }, { 10, 0, 10, 40 } }
+		)
+	end)
+
+	suite:case("break the lines of a measured column within all of its limits", function(assert)
+		const function measured(style: Flow.StyleInput, height: number): { { number } }
+			return layOut({
+				style = { width = 200, flexDirection = "column", alignItems = "flex-start" },
+				children = { { style = style, children = boxes(3, { width = 10, height = height }) } },
+			})
+		end
+		-- The minimum height wins over the maximum.
+		assert.eq(
+			measured({ flexDirection = "column", flexWrap = "wrap", maxHeight = 30, minHeight = 50 }, 20),
+			{ { 0, 0, 200, 50 }, { 0, 0, 20, 50 }, { 0, 0, 10, 20 }, { 0, 20, 10, 20 }, { 10, 0, 10, 20 } }
+		)
+		-- Padding and border take room from the lines.
+		assert.eq(
+			measured({ flexDirection = "column", flexWrap = "wrap", maxHeight = 50, padding = 5, border = 2 }, 15),
+			{ { 0, 0, 200, 44 }, { 0, 0, 34, 44 }, { 7, 7, 10, 15 }, { 7, 22, 10, 15 }, { 17, 7, 10, 15 } }
+		)
+	end)
+
+	suite:case("keep start and end at the top and bottom of a line with wrap-reverse", function(assert)
+		const function row(alignItems: index<Flow.StyleInput, "alignItems">): { { number } }
+			return layOut({
+				style = { width = 100, height = 50, flexWrap = "wrap-reverse", alignItems = alignItems },
+				children = { { style = { width = 40, height = 10 } }, { style = { width = 40, height = 20 } } },
+			})
+		end
+		assert.eq(row("start"), { { 0, 0, 100, 50 }, { 0, 0, 40, 10 }, { 40, 0, 40, 20 } })
+		assert.eq(row("end"), { { 0, 0, 100, 50 }, { 0, 40, 40, 10 }, { 40, 30, 40, 20 } })
+	end)
+
+	suite:case("resolve gaps between lines against a height only where it is definite", function(assert)
+		-- The minimum height makes the row 100 high, but its height is not definite, so the gap is 0. A flex basis makes
+		-- it definite, in Chrome also in a container whose height is not.
+		const function row(minHeight: Length?, flexBasis: Length?): { number }
+			const style: Flow.StyleInput = {
+				flexWrap = "wrap",
+				width = 50,
+				rowGap = "10%",
+				alignContent = "flex-start",
+				minHeight = minHeight,
+				flexBasis = flexBasis,
+			}
+			return layOut({
+				style = { width = 200, flexDirection = "column", alignItems = "flex-start" },
+				children = { { style = style, children = boxes(3, { width = 20, height = 10 }) } },
+			})[5]
+		end
+		assert.eq(row(100), { 0, 10, 20, 10 })
+		assert.eq(row(nil, 100), { 0, 20, 20, 10 })
+	end)
+
+	suite:case("stretch lines to the minimum height of the container", function(assert)
+		-- The specification stretches lines only in a container whose height is definite.
+		assert.eq(
+			layOut({
+				style = { width = 200, alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexWrap = "wrap", width = 50, minHeight = 100 },
+						children = boxes(3, { width = 20, height = 10 }),
+					},
+				},
+			}),
+			{ { 0, 0, 200, 100 }, { 0, 0, 50, 100 }, { 0, 0, 20, 10 }, { 20, 0, 20, 10 }, { 0, 50, 20, 10 } }
+		)
+	end)
+
+	suite:case("keep the width of an item that is fitted to its line within its ratio and padding", function(assert)
+		-- The wide item makes the line wider than the container. The first item is centred in it, by the width that
+		-- comes from its height.
+		assert.eq(
+			layOut({
+				style = {
+					width = 50,
+					height = 100,
+					flexDirection = "column",
+					flexWrap = "wrap",
+					alignItems = "center",
+				},
+				children = { { style = { aspectRatio = 2, height = 10 } }, { style = { width = 80, height = 10 } } },
+			}),
+			{ { 0, 0, 50, 100 }, { 30, 0, 20, 10 }, { 0, 10, 80, 10 } }
+		)
+		-- An item is never narrower than its padding, even where its maximum width is.
+		assert.eq(
+			layOut({
+				style = {
+					width = 3,
+					height = 100,
+					flexDirection = "column",
+					flexWrap = "wrap",
+					alignItems = "center",
+				},
+				children = { { style = { maxWidth = 5, padding = 10 } }, { style = { width = 80, height = 10 } } },
+			}),
+			{ { 0, 0, 3, 100 }, { 30, 0, 20, 20 }, { 0, 20, 80, 10 } }
 		)
 	end)
 end)
