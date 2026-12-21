@@ -10,12 +10,13 @@ const GRID = "Needs grid layout"
 -- from the aspect ratio. A leaf with an aspect ratio grows with its content instead, as a block does.
 const TEXT_ITEM = "Needs the text node to be a flex container, whose text stretches to the height from the aspect ratio"
 -- Chrome resolves percentages in a box with an aspect ratio against the height from the ratio, also where the content made
--- the box taller. Flow takes that height as not definite, so they do not resolve.
+-- the box taller. Flow takes that height as not definite, so they do not resolve. The unit tests "leave percentages
+-- unresolved in an item whose content made it taller than its ratio", in `tests/compute/flexbox.test.luau`, and "leave
+-- percentages unresolved in a box whose content made it taller than its ratio", in `tests/compute/outOfFlow.test.luau`,
+-- pin what Flow does instead.
 const RATIO_PERCENTAGE = "Needs percentages to resolve against the height from the aspect ratio of a box that grew"
--- Chrome takes the stretched height of an item with an aspect ratio as definite in some lines whose cross size is not
--- definite, as where the stretch makes it taller, but not in others, as in a container that is stretched itself.
-const RATIO_STRETCH =
-	"Needs the rule by which Chrome takes the stretched height of an item with an aspect ratio as definite"
+const RATIO_STRETCH = "Needs a line height from a stretch that did not change the container's size to count as indefinite "
+	.. "for items with an aspect ratio, so that percentages resolve against the height from the ratio"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
@@ -93,8 +94,6 @@ const skips: { [string]: { [string]: string } } = {
 		row_pct_in_ratio_item_tall = RATIO_PERCENTAGE,
 
 		random_2103_2 = RATIO_STRETCH,
-		stretch_pct_line_from_sibling = RATIO_STRETCH,
-		stretch_pct_wrap_definite = RATIO_STRETCH,
 	},
 }
 

@@ -42,8 +42,37 @@ const function readTrees(): { [string]: { unknown } }
 	return suites
 end
 
+-- Words that cannot be the key of a table without brackets.
+const RESERVED: { [string]: boolean } = {}
+const RESERVED_WORDS = {
+	"and",
+	"break",
+	"do",
+	"else",
+	"elseif",
+	"end",
+	"false",
+	"for",
+	"function",
+	"if",
+	"in",
+	"local",
+	"nil",
+	"not",
+	"or",
+	"repeat",
+	"return",
+	"then",
+	"true",
+	"until",
+	"while",
+}
+for _, word in RESERVED_WORDS do
+	RESERVED[word] = true
+end
+
 const function isIdentifier(key: string): boolean
-	return string.match(key, "^[%a_][%w_]*$") ~= nil
+	return string.match(key, "^[%a_][%w_]*$") ~= nil and not RESERVED[key]
 end
 
 --- Writes a value that came from JSON as Luau source. Keys are sorted, so that recording again changes only results.

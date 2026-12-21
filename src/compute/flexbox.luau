@@ -98,6 +98,9 @@ type Items = {
 	read targetMain: { number },
 	--- The hypothetical cross size, and from step 11 on the used one.
 	read targetCross: { number },
+	--- In step 7, whether the hypothetical cross size was found, rather than left to the line. From step 11 on, whether
+	--- the line stretched the item past that size.
+	read grewByLine: { boolean },
 	--- The distance from the start of the line to that of the item's margin box.
 	read offsetCross: { number },
 	--- For items that take part in baseline alignment, the distance from the start of the margin box on the cross axis, its
@@ -156,6 +159,7 @@ const function createItems(): Items
 		violation = {},
 		targetMain = {},
 		targetCross = {},
+		grewByLine = {},
 		offsetCross = {},
 		baseline = {},
 		lineLast = {},
@@ -944,10 +948,11 @@ const function isHeightDefinite(items: Items, index: number, isRow: boolean, isL
 		return true
 	end
 	-- The line has its cross size by the time the item is laid out, so a stretched item does too. Chrome makes an
-	-- exception of an item with an aspect ratio, unless the line is the inner height of the container and that is
-	-- definite.
+	-- exception of an item with an aspect ratio: its stretched height is definite where the line is the definite inner
+	-- height of the container, and where the line made it taller than its hypothetical cross size, which 9.4 step 11
+	-- then treats as definite. https://www.w3.org/TR/css-flexbox-1/#algo-stretch
 	const isStretched = items.crossSizing[index] == STRETCHED
-	if isStretched and isLineHeightDefinite then
+	if isStretched and (isLineHeightDefinite or items.grewByLine[index]) then
 		return true
 	end
 	const ratio = items.nodes[index]._style.aspectRatio
@@ -984,8 +989,10 @@ const function determineHypotheticalCrossSizes(
 		-- that also takes part in baseline alignment, as one with a cross size of `stretch` can, needs its size for that.
 		if lineCross and items.crossSizing[index] == STRETCHED and not items.alignsBaseline[index] then
 			items.targetCross[index] = math.max(items.transferredMinCross[index], items.insetCross[index])
+			items.grewByLine[index] = false
 			continue
 		end
+		items.grewByLine[index] = true
 		const node = items.nodes[index]
 		const style = node._style
 		const ratio = style.aspectRatio
@@ -1225,6 +1232,7 @@ const function determineUsedCrossSizes(
 				clamp(lineCross - items.marginCross[index], items.minCross[index], items.maxCross[index]),
 				items.insetCross[index]
 			)
+			items.grewByLine[index] = items.grewByLine[index] and cross > items.targetCross[index]
 			if isRow and items.alignsBaseline[index] then
 				const node = items.nodes[index]
 				const width = items.targetMain[index]

@@ -14275,6 +14275,124 @@ const trees: { harness.Tree } = {
 		viewport = { width = 400, height = 400 },
 		input = { style = { aspectRatio = 2, height = 20 }, text = "HHHHHH" },
 	},
+	{
+		name = "t02_sibling_equal",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { position = "relative", width = 200 },
+			children = {
+				{
+					style = { aspectRatio = 1, position = "relative", width = 30 },
+					children = {
+						{ style = { height = "50%", position = "relative", width = 5 } },
+					},
+				},
+				{ style = { height = 30, position = "relative", width = 10 } },
+			},
+		},
+	},
+	{
+		name = "t03_grown_then_stretched",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { position = "relative", width = 200 },
+			children = {
+				{
+					style = { aspectRatio = 1, flexDirection = "column", position = "relative", width = 30 },
+					children = {
+						{ style = { height = 40, position = "relative", width = 5 } },
+						{ style = { height = "50%", position = "relative", width = 5 } },
+					},
+				},
+				{ style = { height = 60, position = "relative", width = 10 } },
+			},
+		},
+	},
+	{
+		name = "t05_wrap_two_lines",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { flexWrap = "wrap", height = 100, position = "relative", width = 200 },
+			children = {
+				{
+					style = { aspectRatio = 1, position = "relative", width = 30 },
+					children = {
+						{ style = { height = "50%", position = "relative", width = 5 } },
+					},
+				},
+				{ style = { height = 20, position = "relative", width = 190 } },
+			},
+		},
+	},
+	{
+		name = "t06_wrap_indef_sibling",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { flexWrap = "wrap", position = "relative", width = 200 },
+			children = {
+				{
+					style = { aspectRatio = 1, position = "relative", width = 30 },
+					children = {
+						{ style = { height = "50%", position = "relative", width = 5 } },
+					},
+				},
+				{ style = { height = 60, position = "relative", width = 10 } },
+			},
+		},
+	},
+	{
+		name = "t09_max_sibling",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { position = "relative", width = 200 },
+			children = {
+				{
+					style = { aspectRatio = 1, maxHeight = 30, position = "relative", width = 40 },
+					children = {
+						{ style = { height = "50%", position = "relative", width = 5 } },
+					},
+				},
+				{ style = { height = 60, position = "relative", width = 10 } },
+			},
+		},
+	},
+	{
+		name = "t18_min_sibling",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { position = "relative", width = 200 },
+			children = {
+				{
+					style = { aspectRatio = 1, minHeight = 40, position = "relative", width = 20 },
+					children = {
+						{ style = { height = "50%", position = "relative", width = 5 } },
+					},
+				},
+				{ style = { height = 60, position = "relative", width = 10 } },
+			},
+		},
+	},
+	{
+		name = "t20_nested_middle_wrap",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { position = "relative", width = 200 },
+			children = {
+				{
+					style = { flexWrap = "wrap", position = "relative" },
+					children = {
+						{
+							style = { aspectRatio = 1, position = "relative", width = 30 },
+							children = {
+								{ style = { height = "50%", position = "relative", width = 5 } },
+							},
+						},
+					},
+				},
+				{ style = { height = 60, position = "relative", width = 10 } },
+			},
+		},
+	},
 }
 
 return trees

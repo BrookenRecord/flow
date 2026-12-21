@@ -241,7 +241,12 @@ end
 --- The cases of one of Flow's own suites: each tree with the layout that `lute run recordChrome` recorded for its name.
 const function fromRecording(trees: { read Tree }, layouts: { read [string]: Expected }): { Case }
 	const cases: { Case } = {}
+	const seen: { [string]: boolean } = {}
 	for _, tree in trees do
+		if seen[tree.name] then
+			error(`Two trees are named {tree.name}`, 0)
+		end
+		seen[tree.name] = true
 		const expected = layouts[tree.name]
 		if expected == nil then
 			error(`No layout is recorded for {tree.name}: run \`lute run recordChrome\``, 0)
@@ -253,6 +258,11 @@ const function fromRecording(trees: { read Tree }, layouts: { read [string]: Exp
 			input = tree.input,
 			expected = expected,
 		})
+	end
+	for name in layouts do
+		if not seen[name] then
+			error(`A layout is recorded for {name}, which no tree has: run \`lute run recordChrome\``, 0)
+		end
 	end
 	return cases
 end
