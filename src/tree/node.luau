@@ -79,6 +79,17 @@ export type Layout = {
 	read unroundedContentWidth: number,
 	--- The height of the same box.
 	read unroundedContentHeight: number,
+
+	--- The width of what can be scrolled to, as `scrollWidth` in a browser: the content, with whatever sticks out of
+	--- it, and never less than the box it is seen through, inside the border and scrollbars. Content beyond the side
+	--- that the box is scrolled from does not count: the left, or the right in a right-to-left box.
+	--- A scroll container can also be scrolled to the padding after its content, and is scrolled from the side where
+	--- its first flex item is placed.
+	--- https://drafts.csswg.org/cssom-view/#dom-element-scrollwidth
+	read scrollWidth: number,
+	--- The height of the same area. Content above the top does not count, except in a scroll container that is scrolled
+	--- from the bottom, as `flexDirection = "column-reverse"` is.
+	read scrollHeight: number,
 }
 
 --- The same table, as Flow itself sees it.
@@ -97,6 +108,8 @@ type MutableLayout = {
 	borderLeft: number,
 	unroundedContentWidth: number,
 	unroundedContentHeight: number,
+	scrollWidth: number,
+	scrollHeight: number,
 }
 
 const Node = {}
@@ -281,6 +294,8 @@ function Node.new(style: StyleInput?, children: { read Node }?): Node
 		borderLeft = 0,
 		unroundedContentWidth = 0,
 		unroundedContentHeight = 0,
+		scrollWidth = 0,
+		scrollHeight = 0,
 	}
 	const node: Node = setmetatable({
 		layout = layout,

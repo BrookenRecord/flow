@@ -22,7 +22,7 @@ export type Expected = {
 	read y: number,
 	read width: number,
 	read height: number,
-	--- How far the node can be scrolled. Only recorded for scroll containers.
+	--- How far the node can be scrolled: `scrollWidth - clientWidth` in a browser, and the same for the height.
 	read scrollWidth: number?,
 	read scrollHeight: number?,
 	--- The sizes of a grid's tracks, such as `"40px 12.5px"`. Nothing compares them, so a case that has them always fails.
@@ -37,6 +37,10 @@ export type Case = {
 	read viewport: { read width: Flow.AvailableSpace, read height: Flow.AvailableSpace },
 	read input: Input,
 	read expected: Expected,
+	--- Whether `expected` gives the scroll sizes of every node, leaving out only those that are 0 on both axes. Chrome
+	--- gives them in whole pixels, so they are compared with a layout that rounds. Taffy records them only for scroll
+	--- containers.
+	read hasEveryScrollSize: boolean?,
 }
 
 --- A tree for `lute run recordChrome` to lay out in Chrome, in a window of the given size, which becomes a case.
@@ -84,13 +88,22 @@ const function build(input: Input): Node
 	return node
 end
 
---- The size of the content beyond the area it can be seen through, as `scrollWidth - clientWidth` in a browser.
-const function scrollRange(node: Node): vector
-	const client = vector.max(node._size - node._borderStart - node._borderEnd - node._scrollbarSize, vector.zero)
-	const range = if node._style.direction == "rtl"
-		then vector.create(-node._overflowStart.x, node._overflowEnd.y - client.y)
-		else node._overflowEnd - client
-	return vector.max(range, vector.zero)
+--- The size of the content beyond the area it can be seen through, as `scrollWidth - clientWidth` in a browser: what
+--- Taffy records. The area is the box inside its border and scrollbars, which hosts know from the style.
+const function scrollRange(layout: Flow.Layout, style: { read [string]: unknown }): vector
+	const scrollbarWidth = style.scrollbarWidth
+	const thickness = if type(scrollbarWidth) == "number" then scrollbarWidth else 0
+	const function scrolls(axis: unknown): boolean
+		return (axis or style.overflow) == "scroll"
+	end
+	-- A vertical scrollbar takes up width, and a horizontal one takes up height.
+	const scrollbar = vector.create(
+		if scrolls(style.overflowY) then thickness else 0,
+		if scrolls(style.overflowX) then thickness else 0
+	)
+	const border = vector.create(layout.borderLeft + layout.borderRight, layout.borderTop + layout.borderBottom)
+	const client = vector.max(vector.create(layout.width, layout.height) - border - scrollbar, vector.zero)
+	return vector.create(layout.scrollWidth, layout.scrollHeight) - client
 end
 
 --- Chrome's position of a node on the page, from its recorded positions, by the node. Recorded positions of out-of-flow
@@ -121,10 +134,12 @@ end
 
 const function compare(
 	node: Node,
+	input: Input,
 	expected: Expected,
 	path: string,
 	problems: { string },
-	positions: { [Node]: vector }
+	positions: { [Node]: vector },
+	part: "boxes" | "scroll sizes" | "both"
 )
 	const function check(name: string, expectedValue: number, actual: number)
 		-- Written so that NaN is a mismatch.
@@ -133,21 +148,27 @@ const function compare(
 		end
 	end
 	const layout = node.layout
-	const parent = node._parent
-	const position = if parent then positions[node] - positions[parent] else vector.create(expected.x, expected.y)
-	check("x", position.x, layout.x)
-	check("y", position.y, layout.y)
-	check("width", expected.width, layout.width)
-	check("height", expected.height, layout.height)
-	const scroll = scrollRange(node)
-	if const scrollWidth = expected.scrollWidth then
-		check("scrollWidth", scrollWidth, scroll.x)
+	if part ~= "scroll sizes" then
+		const parent = node._parent
+		const position = if parent then positions[node] - positions[parent] else vector.create(expected.x, expected.y)
+		check("x", position.x, layout.x)
+		check("y", position.y, layout.y)
+		check("width", expected.width, layout.width)
+		check("height", expected.height, layout.height)
+		if expected.resolvedRows or expected.resolvedColumns then
+			table.insert(problems, `{path}: expected grid track sizes, which the harness does not compare`)
+		end
 	end
-	if const scrollHeight = expected.scrollHeight then
-		check("scrollHeight", scrollHeight, scroll.y)
-	end
-	if expected.resolvedRows or expected.resolvedColumns then
-		table.insert(problems, `{path}: expected grid track sizes, which the harness does not compare`)
+	if part ~= "boxes" then
+		const scroll = scrollRange(layout, input.style)
+		-- Where every scroll size is recorded, only zeros are left out.
+		const missing = if part == "scroll sizes" then 0 else nil
+		if const scrollWidth = expected.scrollWidth or missing then
+			check("scrollWidth", scrollWidth, scroll.x)
+		end
+		if const scrollHeight = expected.scrollHeight or missing then
+			check("scrollHeight", scrollHeight, scroll.y)
+		end
 	end
 
 	const expectedChildren = expected.children or {}
@@ -155,7 +176,15 @@ const function compare(
 		table.insert(problems, `{path}: expected {#expectedChildren} children, got {#node._children}`)
 	end
 	for index = 1, math.min(#node._children, #expectedChildren) do
-		compare(node._children[index], expectedChildren[index], `{path}.children[{index}]`, problems, positions)
+		compare(
+			node._children[index],
+			(input.children or {})[index],
+			expectedChildren[index],
+			`{path}.children[{index}]`,
+			problems,
+			positions,
+			part
+		)
 	end
 end
 
@@ -163,14 +192,17 @@ const function run(case: Case): string?
 	const problems: { string } = {}
 	const succeeded, problem = pcall(function()
 		const root = build(case.input)
-		Flow.computeLayout(root, {
-			width = case.viewport.width,
-			height = case.viewport.height,
-			rounding = case.rounding,
-		})
+		const options = { width = case.viewport.width, height = case.viewport.height, rounding = case.rounding }
+		Flow.computeLayout(root, options)
 		const positions: { [Node]: vector } = {}
 		findPositions(root, case.expected, vector.zero, vector.zero, vector.zero, positions)
-		compare(root, case.expected, "root", problems, positions)
+		if not case.hasEveryScrollSize then
+			compare(root, case.input, case.expected, "root", problems, positions, "both")
+			return
+		end
+		compare(root, case.input, case.expected, "root", problems, positions, "boxes")
+		Flow.computeLayout(root, { width = options.width, height = options.height, rounding = true })
+		compare(root, case.input, case.expected, "root", problems, positions, "scroll sizes")
 	end)
 	if not succeeded then
 		return `Error: {tostring(problem)}`
@@ -257,6 +289,7 @@ const function fromRecording(trees: { read Tree }, layouts: { read [string]: Exp
 			viewport = tree.viewport,
 			input = tree.input,
 			expected = expected,
+			hasEveryScrollSize = true,
 		})
 	end
 	for name in layouts do

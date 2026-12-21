@@ -205,6 +205,9 @@ block, as a leaf does in Flow.
 - Taffy records each tree four times, with both box sizings and both directions. To skip all four, name their group: the
   name without the ending, such as `__border_box_ltr`.
 - The harness has to compare everything a case expects. It fails cases with grid track sizes, which it cannot compare.
+- Scroll sizes are compared as `scrollWidth - clientWidth`, which is what Taffy records, for its scroll containers.
+  Flow's suites record them for every node. Chrome gives them in whole pixels, so the harness compares those with a
+  layout that rounds.
 - When a case fails, find out why. Never change the result, the tolerance or the skip list to hide it.
 
 ## Benchmarks

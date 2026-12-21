@@ -144,6 +144,10 @@ const function copy(node: Node)
 	const borderStart, borderEnd = node._borderStart + vector.zero, node._borderEnd + vector.zero
 	layout.borderLeft, layout.borderTop = borderStart.x, borderStart.y
 	layout.borderRight, layout.borderBottom = borderEnd.x, borderEnd.y
+
+	const scrollStart, scrollEnd = Content.scrollEdges(node, vector.zero, node._size)
+	const scrollSize = scrollEnd - scrollStart + vector.zero
+	layout.scrollWidth, layout.scrollHeight = scrollSize.x, scrollSize.y
 end
 
 --- Stands in for the fraction passed to children when rounding is off. Real fractions have no `z`.

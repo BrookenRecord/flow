@@ -21,6 +21,8 @@ const layouts: { [string]: harness.Expected } = {
 	line_count_cross_space_balance = {
 		children = { { height = 20, width = 50, x = 0, y = 0 }, { height = 10, width = 55, x = 60, y = 0 } },
 		height = 20,
+		scrollHeight = 0,
+		scrollWidth = 5,
 		width = 110,
 		x = 0,
 		y = 0,

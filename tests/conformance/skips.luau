@@ -21,6 +21,9 @@ const RATIO_STRETCH = "Needs a line height from a stretch that did not change th
 -- https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
 const LINE_COUNT_WRAP = "Flow follows CSS Flexbox 2 and divides the cross space by flexLineCount under any wrap, while "
 	.. "Chrome 156 does so only under balance"
+-- Chrome cuts sizes down to a multiple of 1/64 px, so that a width of 2.5 from the aspect ratio becomes 2.4921875 and
+-- rounds to 2 pixels rather than 3. Chrome reports scroll sizes in whole pixels, so a box that small decides them.
+const TRUNCATION = "Needs sizes cut down to 1/64 px, as Chrome does, before scroll sizes are rounded"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
@@ -63,6 +66,9 @@ const skips: { [string]: { [string]: string } } = {
 		row_pct_in_ratio_item_tall = RATIO_PERCENTAGE,
 
 		random_2103_2 = RATIO_STRETCH,
+
+		random_1614_1 = TRUNCATION,
+		random_2243_1 = TRUNCATION,
 	},
 	balance = {
 		line_count_cross_space_wrap = LINE_COUNT_WRAP,
