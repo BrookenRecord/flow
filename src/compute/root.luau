@@ -7,13 +7,16 @@ const Dispatch = require("./dispatch")
 const Length = require("../style/length")
 const Node = require("../tree/node")
 const describe = require("../describe")
-const flexbox = require("./flexbox").compute
+const flexbox = require("./flexbox")
+const outOfFlow = require("./outOfFlow")
 const round = require("./round")
 
 type AvailableSpace = Node.AvailableSpace
 type Node = Node.Node
 
-Dispatch.algorithms.flex = flexbox
+Dispatch.algorithms.flex = flexbox.compute
+outOfFlow.staticPositions.flex = flexbox.staticPosition
+outOfFlow.scrollOrigins.flex = flexbox.scrollOrigin
 
 --- How to lay out a tree.
 export type LayoutOptions = {
@@ -174,23 +177,41 @@ const function computeLayout(root: Node, options: LayoutOptions?)
 	const parentWidth = if math.isfinite(width) then width else nil
 	const parentHeight = if math.isfinite(height) then height else nil
 	const style = root._style
-	const marginStart = Length.resolvePair(style.marginLeft, style.marginTop, parentWidth)
-	const marginEnd = Length.resolvePair(style.marginRight, style.marginBottom, parentWidth)
-	const margin = marginStart + marginEnd
-	Dispatch.compute(
-		root,
-		"layout",
-		false,
-		nil,
-		nil,
-		true,
-		parentWidth,
-		parentHeight,
-		withoutMargin(width, margin.x),
-		withoutMargin(height, margin.y)
-	)
-	if style.display ~= "none" then
+	const positionBefore = root._position
+	if style.display == "none" then
+		Dispatch.compute(root, "layout", false, nil, nil, true, parentWidth, parentHeight, width, height)
+	elseif (style.position == "absolute" or style.position == "fixed") and parentWidth and parentHeight then
+		-- A root that is out of flow is positioned in the window, if both of its sides are known.
+		outOfFlow.placeInWindow(root, Dispatch.compute, parentWidth, parentHeight)
+	else
+		const marginStart = Length.resolvePair(style.marginLeft, style.marginTop, parentWidth)
+		const marginEnd = Length.resolvePair(style.marginRight, style.marginBottom, parentWidth)
+		const margin = marginStart + marginEnd
+		Dispatch.compute(
+			root,
+			"layout",
+			false,
+			nil,
+			nil,
+			true,
+			parentWidth,
+			parentHeight,
+			withoutMargin(width, margin.x),
+			withoutMargin(height, margin.y)
+		)
 		place(root, parentWidth, parentHeight, marginStart, marginEnd)
+	end
+	-- The boxes that the root left belong to the initial containing block. A layout from the cache has placed them
+	-- already, unless the root has moved: its key holds the window in 32 bits, and its position comes from all 64. One
+	-- that was computed has stored its number, or none if a newer layout has taken over the cache.
+	const stored = root._layoutStoredBy
+	const isComputed = stored == 0 or stored == Counters.running
+	if style.display ~= "none" and (isComputed or root._position ~= positionBefore) then
+		if not isComputed then
+			-- The walk that publishes the layout would otherwise skip the boxes that this moves.
+			root._publishedWith = nil
+		end
+		outOfFlow.placeInInitialContainingBlock(root, Dispatch.compute, parentWidth, parentHeight)
 	end
 	const unchanged = Counters.edits == editsBefore
 	if not unchanged then

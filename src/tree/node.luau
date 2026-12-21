@@ -136,6 +136,10 @@ type NodeData = {
 	_overflowEnd: vector,
 	--- The distance from the top of the border box to the first baseline. See `Contract.Request`.
 	_baseline: number,
+	--- The out-of-flow descendants that the node's last full layout found and did not place, because their containing
+	--- block is further up: see `outOfFlow.luau`. In tree order, and in places from 1 on, with nothing after them. Nil until
+	--- a full layout first finds one, because most nodes never do.
+	_outOfFlow: { Node }?,
 
 	-- Earlier results, which belong to `cache.luau`.
 	--- `Counters.running` of the newest layout that used the cache, or 0 if none has.
@@ -284,6 +288,7 @@ function Node.new(style: StyleInput?, children: { read Node }?): Node
 		_overflowStart = vector.zero,
 		_overflowEnd = vector.zero,
 		_baseline = 0,
+		_outOfFlow = nil,
 		_cacheOwner = 0,
 		_layoutSpace = vector.zero,
 		_layoutParentSize = vector.zero,

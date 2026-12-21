@@ -1,5 +1,6 @@
 --- Runs recorded test cases: builds each tree through Flow's public API, lays it out, and compares the result with
---- Chrome's. Checks positions, sizes and scroll sizes with the tolerance of Taffy's runner, `tests/xml.rs`.
+--- Chrome's. Checks positions, sizes and scroll sizes with the tolerance of Taffy's runner, `tests/xml.rs`. Positions are
+--- compared from the parent, which is where Flow measures them from.
 
 const Flow = require("../../src")
 const text = require("../support/text")
@@ -85,7 +86,39 @@ const function scrollRange(node: Node): vector
 	return vector.max(range, vector.zero)
 end
 
-const function compare(node: Node, expected: Expected, path: string, problems: { string })
+--- Chrome's position of a node on the page, from its recorded positions, by the node. Recorded positions of out-of-flow
+--- nodes are from their containing block: the nearest ancestor that is positioned, or the root for fixed nodes and where
+--- there is none. Flow's are from the parent, as for every other node.
+const function findPositions(
+	node: Node,
+	expected: Expected,
+	parent: vector,
+	positioned: vector,
+	root: vector,
+	positions: { [Node]: vector }
+)
+	const recorded = vector.create(expected.x, expected.y)
+	const position = node._style.position
+	const origin = if position == "absolute" then positioned elseif position == "fixed" then root else parent
+	const onPage = origin + recorded
+	positions[node] = onPage
+	const isRoot = node._parent == nil
+	const pageRoot = if isRoot then onPage else root
+	const below = if position ~= "static" or isRoot then onPage else positioned
+	for index, child in node._children do
+		if const expectedChild = (expected.children or {})[index] then
+			findPositions(child, expectedChild, onPage, below, pageRoot, positions)
+		end
+	end
+end
+
+const function compare(
+	node: Node,
+	expected: Expected,
+	path: string,
+	problems: { string },
+	positions: { [Node]: vector }
+)
 	const function check(name: string, expectedValue: number, actual: number)
 		-- Written so that NaN is a mismatch.
 		if not (math.abs(expectedValue - actual) < TOLERANCE) then
@@ -93,8 +126,10 @@ const function compare(node: Node, expected: Expected, path: string, problems: {
 		end
 	end
 	const layout = node.layout
-	check("x", expected.x, layout.x)
-	check("y", expected.y, layout.y)
+	const parent = node._parent
+	const position = if parent then positions[node] - positions[parent] else vector.create(expected.x, expected.y)
+	check("x", position.x, layout.x)
+	check("y", position.y, layout.y)
 	check("width", expected.width, layout.width)
 	check("height", expected.height, layout.height)
 	const scroll = scrollRange(node)
@@ -113,7 +148,7 @@ const function compare(node: Node, expected: Expected, path: string, problems: {
 		table.insert(problems, `{path}: expected {#expectedChildren} children, got {#node._children}`)
 	end
 	for index = 1, math.min(#node._children, #expectedChildren) do
-		compare(node._children[index], expectedChildren[index], `{path}.children[{index}]`, problems)
+		compare(node._children[index], expectedChildren[index], `{path}.children[{index}]`, problems, positions)
 	end
 end
 
@@ -126,7 +161,9 @@ const function run(case: Case): string?
 			height = case.viewport.height,
 			rounding = case.rounding,
 		})
-		compare(root, case.expected, "root", problems)
+		const positions: { [Node]: vector } = {}
+		findPositions(root, case.expected, vector.zero, vector.zero, vector.zero, positions)
+		compare(root, case.expected, "root", problems, positions)
 	end)
 	if not succeeded then
 		return `Error: {tostring(problem)}`

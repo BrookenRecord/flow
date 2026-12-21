@@ -19,7 +19,10 @@ export type Request = "layout" | "measureWidth" | "measureHeight" | "measureBoth
 ---
 --- In a full layout a node stores its own size, padding, border, scrollbars, overflow and first baseline. The baseline is
 --- the one that `"measureBaseline"` gives with the same parameters, to the last bit. Its parent then stores its position
---- and margin, except for a node with `display = "none"`, which has neither.
+--- and margin, except for a node with `display = "none"`, which has neither, and for an out-of-flow node: one with
+--- `position = "absolute"` or `"fixed"`. The out-of-flow pass in `outOfFlow.luau` lays that out and stores its position
+--- and margin after the full layout of its containing block. Algorithms leave such children out, and neither lay them
+--- out nor place them.
 ---
 --- Only a node's own algorithm may write the position and margin of its children. Nodes in between do not notice a write
 --- to a deeper descendant: they would reuse layouts that no longer hold, and the descendant might not be published again.
@@ -35,8 +38,9 @@ export type Request = "layout" | "measureWidth" | "measureHeight" | "measureBoth
 ---   max-content and `-math.huge` means min-content. On an axis whose size is known, the algorithm gets that size here.
 ---
 --- Results are stored and reused, so they may depend only on the parameters, on what the node and its descendants were
---- given by the host, and on sizes that `Dispatch.compute` returned for its children. An algorithm must ask each child for
---- a full layout during its own. Parameters arrive as 32-bit numbers, the precision that results are stored with.
+--- given by the host, and on sizes that `Dispatch.compute` returned for its children. An algorithm must ask each child that
+--- is in flow for a full layout during its own, including those with `display = "none"`. Parameters arrive as 32-bit
+--- numbers, the precision that results are stored with.
 export type Algorithm = (
 	node: Node.Node,
 	request: Request,

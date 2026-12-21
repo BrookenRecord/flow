@@ -58,7 +58,10 @@ const function probe(
 			Dispatch.compute(child, "measureBaseline", variant == 2, nil, both.y, true, inWidth, inHeight, roomX, roomY)
 		baseline = baseline or y + measured.z
 		widest = math.max(widest, narrow.x, wide.x, both.x)
-		if request == "layout" then
+		-- Out-of-flow children are left to their containing block, unless they are hidden.
+		const position = child._style.position
+		const isOutOfFlow = (position == "absolute" or position == "fixed") and child._style.display ~= "none"
+		if request == "layout" and not isOutOfFlow then
 			const result = Dispatch.compute(
 				child,
 				"layout",

@@ -243,6 +243,11 @@ Put results in the pull request, not in docs or comments.
 - **Comments outline an algorithm by its specification.** Each stage starts with the section, the step and a link. Code in
   `src/` refers to specifications, and where Chrome departs from them says so. It never refers to Taffy or Yoga.
 - **Shared passes** surround the algorithms: root, leaf, hidden, cached, out-of-flow and rounding.
+- **Out-of-flow boxes are placed by their containing block,** in `src/compute/outOfFlow.luau`, after its full layout.
+  Algorithms skip them. Each full layout keeps the boxes it did not place in `_outOfFlow`, for its parent to collect, and
+  the root places those left for the initial containing block. Their static position comes from a registry by the
+  parent's `display`, so an algorithm that lays out children also registers how it would place one in flow. A box's
+  position stays relative to its parent, so the containing block clears the caches of every node in between.
 - **Node objects are the public API,** and the node table is itself the handle. There are no IDs.
 - **Styles are parsed and validated once, when set.** Layout compares keywords but never parses a string.
 - **Style properties that most nodes leave alone are in groups:** tables inside the style, such as `container` and `item`.
