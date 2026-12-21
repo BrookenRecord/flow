@@ -587,6 +587,27 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(box.layout.y, -130)
 	end)
 
+	suite:case("keep a static position that overflows at the start where justifyContent is safe", function(assert)
+		-- As an item in flow would be. Chrome 156 ignores `safe` here, and puts both boxes at -30.
+		const function xIn(justifyContent: index<Flow.StyleInput, "justifyContent">): number
+			const box = Node.new({ position = "absolute", width = 80, height = 10 })
+			const root = Node.new({
+				position = "relative",
+				flexDirection = "row-reverse",
+				justifyContent = justifyContent,
+				width = 50,
+				height = 10,
+			}, { box })
+			Flow.computeLayout(root)
+			return box.layout.x
+		end
+		-- `space-between` falls back to `safe flex-start` for a single item.
+		assert.eq(xIn("space-between"), 0)
+		assert.eq(xIn("safe end"), 0)
+		-- Without `safe`, the box overflows at the end of the main axis, which is the left in row-reverse.
+		assert.eq(xIn("flex-start"), -30)
+	end)
+
 	suite:case("are not written by measurements", function(assert)
 		const box = label({ position = "absolute", left = 5, top = 5 }, "H H H H")
 		const deeper = label({ position = "absolute", right = 0 }, "H H")

@@ -2689,13 +2689,14 @@ end
 
 --- 4.1. Absolutely-Positioned Flex Children: the static position of an out-of-flow child is where it would be as the sole
 --- flex item of the container, in its content box, aligned on the main axis by `justify-content` and on the cross axis by
---- its `align-self`, where `auto` takes the parent's `align-items`, safety included. `stretch` aligns as `flex-start`,
---- because such a child is not stretched. Distributions take their fallback alignments for a single item.
---- https://www.w3.org/TR/css-flexbox-1/#abspos-items https://www.w3.org/TR/css-align-3/#distribution-values
+--- its `align-self`, where `auto` takes the parent's `align-items`. Safety counts on both axes. `stretch` aligns as
+--- `flex-start`, because such a child is not stretched. Distributions take their fallback alignments for a single item,
+--- which are safe (CSS Box Alignment 3). https://www.w3.org/TR/css-flexbox-1/#abspos-items
+--- https://www.w3.org/TR/css-align-3/#distribution-values
 ---
---- Chrome 156 ignores `safe` in `justify-content` here, and with it the safe fallback of `space-between`, but not in
---- `align-self`. Flow follows Chrome on the main axis, because pages rely on where it puts such a box. See
---- `OutOfFlow.StaticPosition` for what this returns.
+--- Chrome 156 ignores `safe` in `justify-content` here, and with it the safe fallbacks of the distributions. Flow follows
+--- the specifications, so that the box lands where an item in flow would. See `OutOfFlow.StaticPosition` for what this
+--- returns.
 const function staticPosition(container: Node, child: Node): (vector, vector, vector, vector)
 	const style = container._style
 	const containerStyle = style.container
@@ -2718,7 +2719,12 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	-- `start` and `end` follow the direction of the container, `flex-start` and `flex-end` the flex direction too.
 	const isMainRtl = isRow and isRtl
 	const isMainReversed = isReverse ~= isMainRtl
-	const justify = KEYWORDS[containerStyle.justifyContent]
+	const justifyValue = containerStyle.justifyContent
+	const justify = KEYWORDS[justifyValue]
+	const isMainSafe = IS_SAFE[justifyValue]
+		or justify == "space-between"
+		or justify == "space-around"
+		or justify == "space-evenly"
 	local main = edgeOf(isMainReversed)
 	if justify == "start" then
 		main = edgeOf(isMainRtl)
@@ -2756,10 +2762,11 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	end
 
 	const safe = if isSafe then 1 else 0
+	const mainSafe = if isMainSafe then 1 else 0
 	if isRow then
-		return start, finish, vector.create(main, cross), vector.create(0, safe)
+		return start, finish, vector.create(main, cross), vector.create(mainSafe, safe)
 	end
-	return start, finish, vector.create(cross, main), vector.create(safe, 0)
+	return start, finish, vector.create(cross, main), vector.create(safe, mainSafe)
 end
 
 --- See `Content.ScrollOrigin`.

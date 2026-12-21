@@ -28,6 +28,11 @@ const LINE_COUNT_WRAP = "Flow follows CSS Flexbox 2 and divides the cross space 
 -- cannot make it wider than its width. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
 const RATIO_OWN_WIDTH = "Flow follows CSS Sizing 4, where a box with an aspect ratio and a definite height keeps its "
 	.. "own width, while Chrome 156 lets its content make it wider"
+-- CSS Box Alignment 3 and CSS Flexbox 1, 4.1: the static position of an absolute child is where it would be as the sole
+-- item, so `safe` in `justify-content` keeps one that overflows at the start.
+-- https://www.w3.org/TR/css-align-3/#overflow-values https://www.w3.org/TR/css-flexbox-1/#abspos-items
+const STATIC_SAFE = "Flow follows CSS Box Alignment 3 and honours safe in justify-content for a static position, while "
+	.. "Chrome 156 ignores it"
 -- Chrome floors each derived size to its unit: in these trees 6.6640625, then 1.6640625 for a percentage of it, then
 -- 2.4921875 from the aspect ratio. The unit is 1/64 of a device pixel, and these were recorded at a device pixel ratio of
 -- 2. Chrome reports scroll sizes in whole pixels, so a box that small decides them.
@@ -73,6 +78,8 @@ const skips: { [string]: { [string]: string } } = {
 
 		absolute_aspect_ratio_fill_max_height = TEXT_ITEM,
 		aspect_ratio_flex_row_fill_max_height = TEXT_ITEM,
+
+		absolute_safe_justify_content_end_overflow = STATIC_SAFE,
 	},
 	aspectRatio = {
 		abs_grown_pct_col = RATIO_PERCENTAGE,
