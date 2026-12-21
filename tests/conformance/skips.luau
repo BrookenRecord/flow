@@ -29,11 +29,12 @@ const LINE_COUNT_WRAP = "Flow follows CSS Flexbox 2 and divides the cross space 
 -- 2. Chrome reports scroll sizes in whole pixels, so a box that small decides them.
 const TRUNCATION = "Needs Chrome's flooring of each derived size to its unit: the 2.5 that Flow computes is 2.4921875 "
 	.. "there and rounds to 2"
--- Chrome 156 counts the overflow of a box that is not a scroll container from the corner that `direction` alone gives,
--- whatever its flex direction. Flow takes that corner from the flex direction and `wrap-reverse` in every box, as
--- Chrome does in scroll containers. See `scrollEdges` in `src/compute/content.luau`.
-const FLEX_SCROLL_ORIGIN = "Flow counts the overflow of every box from the corner where its flex items start, while "
-	.. "Chrome 156 uses only direction in boxes that are not scroll containers"
+-- CSS Overflow 3 puts the scroll origin of a flex container at its main-start cross-start corner, which the flex
+-- direction and `wrap-reverse` decide: https://www.w3.org/TR/css-overflow-3/#scroll-origin. Chrome 156 does so in
+-- scroll containers, but counts the overflow of other boxes from the corner that `direction` alone gives. Flow follows
+-- the specification in every box. See `scrollEdges` in `src/compute/content.luau`.
+const FLEX_SCROLL_ORIGIN = "Flow follows CSS Overflow 3 and counts the overflow of every flex container from its "
+	.. "main-start cross-start corner, while Chrome 156 uses only direction in boxes that are not scroll containers"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {

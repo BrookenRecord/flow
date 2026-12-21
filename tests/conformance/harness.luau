@@ -141,6 +141,8 @@ end
 --- What a comparison checks: positions and sizes, scroll sizes, or both.
 type Part = "boxes" | "scroll sizes" | "both"
 
+--- Compares the layout below `node` with what was expected. `missing` is the scroll size of a node that records none,
+--- or nil where such a node is not compared.
 const function compare(
 	node: Node,
 	input: Input,
@@ -148,7 +150,8 @@ const function compare(
 	path: string,
 	problems: { string },
 	positions: { [Node]: vector },
-	part: Part
+	part: Part,
+	missing: number?
 )
 	const function check(name: string, expectedValue: number, actual: number)
 		-- Written so that NaN is a mismatch.
@@ -170,8 +173,6 @@ const function compare(
 	end
 	if part ~= "boxes" then
 		const scroll = scrollRange(layout, input.style)
-		-- Where every scroll size is recorded, only zeros are left out. Those are compared on their own.
-		const missing = if part == "scroll sizes" then 0 else nil
 		if const scrollWidth = expected.scrollWidth or missing then
 			check("scrollWidth", scrollWidth, scroll.x)
 		end
@@ -192,7 +193,8 @@ const function compare(
 			`{path}.children[{index}]`,
 			problems,
 			positions,
-			part
+			part,
+			missing
 		)
 	end
 end
@@ -206,15 +208,16 @@ const function run(case: Case, part: Part): string?
 		const positions: { [Node]: vector } = {}
 		findPositions(root, case.expected, vector.zero, vector.zero, vector.zero, positions)
 		if not case.hasEveryScrollSize then
-			compare(root, case.input, case.expected, "root", problems, positions, part)
+			compare(root, case.input, case.expected, "root", problems, positions, part, nil)
 			return
 		end
 		if part ~= "scroll sizes" then
-			compare(root, case.input, case.expected, "root", problems, positions, "boxes")
+			compare(root, case.input, case.expected, "root", problems, positions, "boxes", nil)
 		end
 		if part ~= "boxes" then
 			Flow.computeLayout(root, { width = options.width, height = options.height, rounding = true })
-			compare(root, case.input, case.expected, "root", problems, positions, "scroll sizes")
+			-- Every scroll size is recorded, so a missing one is 0.
+			compare(root, case.input, case.expected, "root", problems, positions, "scroll sizes", 0)
 		end
 	end)
 	if not succeeded then

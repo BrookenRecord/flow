@@ -624,7 +624,8 @@ end
 
 --- Adds the area that a box placed at `location` covers to the scrollable overflow of its containing block. Counted as
 --- for a child in flow, but without its margins, and without the padding of the container after it. A box that is
---- empty does not count, as in Chrome, even in a scroll container, where an empty item in flow does.
+--- empty does not count, even in a scroll container, where an empty item in flow does: CSS Overflow 3 ignores border
+--- boxes with zero area, and counts margin areas only of flex and grid items. Chrome 156 agrees.
 --- https://www.w3.org/TR/css-overflow-3/#scrollable
 const function addOverflow(container: Node, box: Node, location: vector, area: vector)
 	const style = box._style
