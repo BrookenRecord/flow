@@ -47,6 +47,8 @@ const function round(node: Node.Node, parentFraction: vector): vector
 	layout.borderLeft, layout.borderTop = borderStart.x, borderStart.y
 	layout.borderRight, layout.borderBottom = borderEnd.x, borderEnd.y
 
+	-- By its edges too, so that the area ends where the rounded box of the content does. Chrome rounds the size, which
+	-- can leave a pixel of the last box out of reach, or let scrolling go a pixel past it.
 	const scrollStart, scrollEnd = Content.scrollEdges(node, exactStart, exactEnd)
 	const scrollSize = roundEdges(scrollEnd) - roundEdges(scrollStart)
 	layout.scrollWidth, layout.scrollHeight = scrollSize.x, scrollSize.y

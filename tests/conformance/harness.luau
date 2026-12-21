@@ -51,7 +51,13 @@ export type Tree = {
 }
 
 --- The test of one case. `run` returns what went wrong, or nil.
-export type Check = { read name: string, read isSkipped: boolean, read run: () -> string? }
+--- `isScrollSkipped` says that only the scroll sizes of the case are expected to differ.
+export type Check = {
+	read name: string,
+	read isSkipped: boolean,
+	read isScrollSkipped: boolean,
+	read run: () -> string?,
+}
 
 const TOLERANCE = 0.1
 
@@ -132,6 +138,9 @@ const function findPositions(
 	end
 end
 
+--- What a comparison checks: positions and sizes, scroll sizes, or both.
+type Part = "boxes" | "scroll sizes" | "both"
+
 const function compare(
 	node: Node,
 	input: Input,
@@ -139,7 +148,7 @@ const function compare(
 	path: string,
 	problems: { string },
 	positions: { [Node]: vector },
-	part: "boxes" | "scroll sizes" | "both"
+	part: Part
 )
 	const function check(name: string, expectedValue: number, actual: number)
 		-- Written so that NaN is a mismatch.
@@ -161,7 +170,7 @@ const function compare(
 	end
 	if part ~= "boxes" then
 		const scroll = scrollRange(layout, input.style)
-		-- Where every scroll size is recorded, only zeros are left out.
+		-- Where every scroll size is recorded, only zeros are left out. Those are compared on their own.
 		const missing = if part == "scroll sizes" then 0 else nil
 		if const scrollWidth = expected.scrollWidth or missing then
 			check("scrollWidth", scrollWidth, scroll.x)
@@ -188,7 +197,7 @@ const function compare(
 	end
 end
 
-const function run(case: Case): string?
+const function run(case: Case, part: Part): string?
 	const problems: { string } = {}
 	const succeeded, problem = pcall(function()
 		const root = build(case.input)
@@ -197,12 +206,16 @@ const function run(case: Case): string?
 		const positions: { [Node]: vector } = {}
 		findPositions(root, case.expected, vector.zero, vector.zero, vector.zero, positions)
 		if not case.hasEveryScrollSize then
-			compare(root, case.input, case.expected, "root", problems, positions, "both")
+			compare(root, case.input, case.expected, "root", problems, positions, part)
 			return
 		end
-		compare(root, case.input, case.expected, "root", problems, positions, "boxes")
-		Flow.computeLayout(root, { width = options.width, height = options.height, rounding = true })
-		compare(root, case.input, case.expected, "root", problems, positions, "scroll sizes")
+		if part ~= "scroll sizes" then
+			compare(root, case.input, case.expected, "root", problems, positions, "boxes")
+		end
+		if part ~= "boxes" then
+			Flow.computeLayout(root, { width = options.width, height = options.height, rounding = true })
+			compare(root, case.input, case.expected, "root", problems, positions, "scroll sizes")
+		end
 	end)
 	if not succeeded then
 		return `Error: {tostring(problem)}`
@@ -218,17 +231,36 @@ end
 
 --- Returns one check for each case. `skips` maps the names of cases that should fail to the reason, or the name of a
 --- group when all of its cases should. A skipped case still runs, and its check fails when the case passes.
-const function createChecks(cases: { read Case }, skips: { read [string]: string }): { Check }
+---
+--- `scrollSkips` is the same for cases whose scroll sizes alone should differ. Everything else about them is compared
+--- as usual, and their check fails when the scroll sizes match too.
+const function createChecks(
+	cases: { read Case },
+	skips: { read [string]: string },
+	scrollSkips: { read [string]: string }?
+): { Check }
 	const checks: { Check } = {}
+	const scrollReasons = scrollSkips or {}
 	for _, case in cases do
 		const group = groupOf(case.name)
 		const isGroupSkipped = group ~= nil and skips[group] ~= nil
 		const isSkipped = isGroupSkipped or skips[case.name] ~= nil
+		const isScrollSkipped = not isSkipped
+			and ((group ~= nil and scrollReasons[group] ~= nil) or scrollReasons[case.name] ~= nil)
 		table.insert(checks, {
 			name = case.name,
 			isSkipped = isSkipped,
-			run = function()
-				const problem = run(case)
+			isScrollSkipped = isScrollSkipped,
+			run = function(): string?
+				if isScrollSkipped then
+					if const problem = run(case, "boxes") then
+						return problem
+					end
+					return if run(case, "scroll sizes")
+						then nil
+						else "Its scroll sizes match Chrome's: remove it from the scroll skips"
+				end
+				const problem = run(case, "both")
 				if not isSkipped then
 					return problem
 				end
@@ -244,11 +276,12 @@ const function createChecks(cases: { read Case }, skips: { read [string]: string
 	return checks
 end
 
---- Returns the skips that do nothing, as `suite.name`: those that name neither a case nor a group, and cases whose group
---- is skipped too. Both tables are by suite.
+--- Returns the skips that do nothing, as `suite.name`: those that name neither a case nor a group, cases whose group
+--- is skipped too, and those that `others` skip already, by name or group. The tables are by suite.
 const function findUselessSkips(
 	suites: { read [string]: { read Case } },
-	skips: { read [string]: { read [string]: string } }
+	skips: { read [string]: { read [string]: string } },
+	others: { read [string]: { read [string]: string } }?
 ): { string }
 	const useless: { string } = {}
 	for suite, reasons in skips do
@@ -259,9 +292,10 @@ const function findUselessSkips(
 				names[group] = true
 			end
 		end
+		const other: { read [string]: string } = if others then others[suite] or {} else {}
 		for name in reasons do
 			const group = groupOf(name)
-			if not names[name] or (group and reasons[group]) then
+			if not names[name] or (group and (reasons[group] or other[group])) or other[name] then
 				table.insert(useless, `{suite}.{name}`)
 			end
 		end

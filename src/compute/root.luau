@@ -16,7 +16,7 @@ type Node = Node.Node
 
 Dispatch.algorithms.flex = flexbox.compute
 outOfFlow.staticPositions.flex = flexbox.staticPosition
-outOfFlow.scrollOrigins.flex = flexbox.scrollOrigin
+Content.scrollOrigins.flex = flexbox.scrollOrigin
 
 --- How to lay out a tree.
 export type LayoutOptions = {

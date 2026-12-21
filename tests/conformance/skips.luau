@@ -1,6 +1,9 @@
 --- Cases that Flow is known to fail, by suite, and what each one needs. Never add a case to hide a wrong result. Where
 --- Flow follows a specification that Chrome departs from, the reason says so instead.
 ---
+--- `scrollSizes` lists cases whose scroll sizes alone differ, in the same form: the rest of each case is still compared,
+--- and its scroll sizes must still differ.
+---
 --- A name without an ending such as `__border_box_ltr` stands for a whole group: the same tree recorded with both box
 --- sizings and both directions. A case that needs several things is listed under the last of these reasons that applies.
 
@@ -21,9 +24,16 @@ const RATIO_STRETCH = "Needs a line height from a stretch that did not change th
 -- https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
 const LINE_COUNT_WRAP = "Flow follows CSS Flexbox 2 and divides the cross space by flexLineCount under any wrap, while "
 	.. "Chrome 156 does so only under balance"
--- Chrome cuts sizes down to a multiple of 1/64 px, so that a width of 2.5 from the aspect ratio becomes 2.4921875 and
--- rounds to 2 pixels rather than 3. Chrome reports scroll sizes in whole pixels, so a box that small decides them.
-const TRUNCATION = "Needs sizes cut down to 1/64 px, as Chrome does, before scroll sizes are rounded"
+-- Chrome floors each derived size to its unit: in these trees 6.6640625, then 1.6640625 for a percentage of it, then
+-- 2.4921875 from the aspect ratio. The unit is 1/64 of a device pixel, and these were recorded at a device pixel ratio of
+-- 2. Chrome reports scroll sizes in whole pixels, so a box that small decides them.
+const TRUNCATION = "Needs Chrome's flooring of each derived size to its unit: the 2.5 that Flow computes is 2.4921875 "
+	.. "there and rounds to 2"
+-- Chrome 156 counts the overflow of a box that is not a scroll container from the corner that `direction` alone gives,
+-- whatever its flex direction. Flow takes that corner from the flex direction and `wrap-reverse` in every box, as
+-- Chrome does in scroll containers. See `scrollEdges` in `src/compute/content.luau`.
+const FLEX_SCROLL_ORIGIN = "Flow counts the overflow of every box from the corner where its flex items start, while "
+	.. "Chrome 156 uses only direction in boxes that are not scroll containers"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
@@ -76,4 +86,36 @@ const skips: { [string]: { [string]: string } } = {
 	},
 }
 
-return skips
+--- Cases whose scroll sizes alone are known to differ from Chrome's, in the same form. The harness compares everything
+--- else about them as usual.
+const scrollSizes: { [string]: { [string]: string } } = {
+	aspectRatio = {
+		random_65_1 = FLEX_SCROLL_ORIGIN,
+		random_872_1 = FLEX_SCROLL_ORIGIN,
+		random_980_1 = FLEX_SCROLL_ORIGIN,
+		random_1117_2 = FLEX_SCROLL_ORIGIN,
+		random_1559_1 = FLEX_SCROLL_ORIGIN,
+		random_1977_1 = FLEX_SCROLL_ORIGIN,
+		random_2024_1 = FLEX_SCROLL_ORIGIN,
+		random_3251_1 = FLEX_SCROLL_ORIGIN,
+		random_3884_1 = FLEX_SCROLL_ORIGIN,
+	},
+	balance = {
+		line_count_cross_space_wrap_reverse_balance = FLEX_SCROLL_ORIGIN,
+	},
+	scroll = {
+		column_reverse_visible = FLEX_SCROLL_ORIGIN,
+		row_reverse_rtl_visible = FLEX_SCROLL_ORIGIN,
+		row_reverse_visible = FLEX_SCROLL_ORIGIN,
+		wrap_reverse_column_ltr_visible = FLEX_SCROLL_ORIGIN,
+		wrap_reverse_column_reverse_rtl_visible = FLEX_SCROLL_ORIGIN,
+		wrap_reverse_column_rtl_visible = FLEX_SCROLL_ORIGIN,
+		wrap_reverse_row_ltr_visible = FLEX_SCROLL_ORIGIN,
+		wrap_reverse_row_reverse_ltr_visible = FLEX_SCROLL_ORIGIN,
+	},
+}
+
+return table.freeze({
+	cases = skips,
+	scrollSizes = scrollSizes,
+})

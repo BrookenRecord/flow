@@ -52,8 +52,8 @@ for _, direction in { "ltr", "rtl" } do
 	)
 end
 
--- What sticks out before the side that a box is scrolled from does not count. For a scroll container that is where its
--- first item is placed, and for other boxes the side where lines start.
+-- What sticks out before the side that a box is scrolled from does not count: where its content starts. Chrome takes
+-- that side from `direction` alone in boxes that are not scroll containers, and Flow from the flex direction too.
 for _, overflow in { "visible", "hidden" } do
 	add(
 		`negative_margins_{overflow}`,
@@ -65,6 +65,82 @@ for _, overflow in { "visible", "hidden" } do
 	add(
 		`row_reverse_rtl_{overflow}`,
 		box({ overflow = overflow, flexDirection = "row-reverse", direction = "rtl" }, { rigid(80, 10) })
+	)
+end
+
+-- `wrap-reverse` moves the cross-start, which a scroll container is scrolled from, to the other side.
+for _, overflow in { "visible", "hidden" } do
+	for _, case in
+		{
+			{ "row", "ltr" },
+			{ "column", "ltr" },
+			{ "column", "rtl" },
+			{ "row-reverse", "ltr" },
+			{ "column-reverse", "rtl" },
+		}
+	do
+		const direction, textDirection = case[1], case[2]
+		add(
+			`wrap_reverse_{string.gsub(direction, "-", "_")}_{textDirection}_{overflow}`,
+			box(
+				{ overflow = overflow, flexWrap = "wrap-reverse", flexDirection = direction, direction = textDirection },
+				{ rigid(80, 60) }
+			)
+		)
+	end
+end
+
+-- An item that sticks out before the corner that a scroll container is scrolled from counts from the corner on.
+for _, overflow in { "hidden", "scroll" } do
+	add(
+		`before_corner_left_{overflow}`,
+		box({ overflow = overflow, scrollbarWidth = 15 }, { rigid(30, 30, { marginLeft = -40 }) })
+	)
+	add(
+		`before_corner_row_reverse_{overflow}`,
+		box(
+			{ overflow = overflow, scrollbarWidth = 15, flexDirection = "row-reverse" },
+			{ rigid(30, 30, { marginRight = -40 }) }
+		)
+	)
+	add(
+		`before_corner_wrap_reverse_{overflow}`,
+		box(
+			{ overflow = overflow, scrollbarWidth = 15, flexWrap = "wrap-reverse" },
+			{ rigid(80, 10, { marginBottom = -30 }) }
+		)
+	)
+end
+
+-- A vertical scrollbar on the left of a right-to-left box takes no more room there than the box has inside its border.
+-- That moves the padding box that absolutely positioned boxes are placed in.
+for _, insets in { { left = 0 }, { right = 0 }, {} } :: { { [string]: number } } do
+	const style: Style = { position = "absolute", width = 30, height = 5 }
+	local name = "static"
+	for side, value in insets do
+		style[side] = value
+		style.top = 0
+		name = side
+	end
+	add(
+		`narrow_rtl_scrollbar_{name}`,
+		box({
+			position = "relative",
+			overflow = "scroll",
+			scrollbarWidth = 15,
+			direction = "rtl",
+			width = 10,
+			height = 40,
+		}, { { style = style } })
+	)
+end
+
+-- An empty item counts in a scroll container, with its margins, and in no other box.
+for _, overflow in { "visible", "hidden" } do
+	add(`empty_item_{overflow}`, box({ overflow = overflow, alignItems = "flex-start" }, { rigid(80, 0) }))
+	add(
+		`empty_item_margin_{overflow}`,
+		box({ overflow = overflow, alignItems = "flex-start" }, { rigid(80, 0, { marginBottom = 30 }) })
 	)
 end
 

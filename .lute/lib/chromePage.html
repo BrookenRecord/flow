@@ -155,7 +155,8 @@ function record(tree) {
 			results[suite] = trees.map(record);
 			count += trees.length;
 		}
-		const answer = await fetch("/results", { method: "POST", body: JSON.stringify(results) });
+		const body = JSON.stringify({ devicePixelRatio: window.devicePixelRatio, suites: results });
+		const answer = await fetch("/results", { method: "POST", body });
 		status.textContent = `Recorded ${count} trees. ${await answer.text()}`;
 	} catch (error) {
 		status.textContent = String(error);

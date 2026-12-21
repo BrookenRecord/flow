@@ -21,6 +21,7 @@
 --- right-to-left containing block, where the inline axis starts at the right.
 
 const Alignment = require("../style/alignment")
+const Content = require("./content")
 const Contract = require("./contract")
 const Length = require("../style/length")
 const Node = require("../tree/node")
@@ -48,14 +49,8 @@ const IS_SAFE = Alignment.IS_SAFE
 --- and the layout that the parent stored.
 export type StaticPosition = (parent: Node, child: Node) -> (vector, vector, vector, vector)
 
---- Whether a container is scrolled from its right edge, and whether from its bottom edge, rather than from the left and
---- the top. That decides which overflow it clips. https://www.w3.org/TR/css-overflow-3/#scroll-origin
-export type ScrollOrigin = (container: Node) -> (boolean, boolean)
-
 --- By the `display` of the parent. Algorithms are added here rather than required, as in `Dispatch.algorithms`.
 const staticPositions: { [Display]: StaticPosition } = {}
---- By the `display` of the containing block.
-const scrollOrigins: { [Display]: ScrollOrigin } = {}
 
 --- The self-alignment of a box, with `self-start` and `self-end` already resolved: logical, so `start` is on the right
 --- of a right-to-left axis.
@@ -624,15 +619,12 @@ end
 const function paddingBoxOf(container: Node): (vector, vector)
 	const scrollbar, borderStart = container._scrollbarSize, container._borderStart
 	const size = vector.max(container._size - borderStart - container._borderEnd - scrollbar, vector.zero)
-	-- A vertical scrollbar is on the left in a right-to-left box.
-	const start = if container._style.direction == "rtl"
-		then borderStart + vector.create(scrollbar.x, 0)
-		else borderStart
-	return size, start
+	return size, borderStart + vector.create(Content.scrollbarOnLeft(container), 0)
 end
 
 --- Adds the area that a box placed at `location` covers to the scrollable overflow of its containing block. Counted as
---- for a child in flow, but without its margins, and without the padding of the container after it.
+--- for a child in flow, but without its margins, and without the padding of the container after it. A box that is
+--- empty does not count, as in Chrome, even in a scroll container, where an empty item in flow does.
 --- https://www.w3.org/TR/css-overflow-3/#scrollable
 const function addOverflow(container: Node, box: Node, location: vector, area: vector)
 	const style = box._style
@@ -652,7 +644,7 @@ const function addOverflow(container: Node, box: Node, location: vector, area: v
 	boxEnd += location
 	const containerStyle = container._style
 	-- A container that a measure function has hidden during its layout has no scroll origin. Its tree is dirty.
-	const scrollOrigin = scrollOrigins[containerStyle.display]
+	const scrollOrigin = Content.scrollOrigins[containerStyle.display]
 	if scrollOrigin and isScrollContainer(containerStyle) then
 		-- No one can scroll to a box that is entirely before the corner that the container is scrolled from.
 		const isFromRight, isFromBottom = scrollOrigin(container)
@@ -747,7 +739,7 @@ const function place(container: Node, compute: Algorithm)
 
 	-- A scroll container cannot be scrolled past the corner that it is scrolled from, as for its children in flow.
 	const style = container._style
-	const scrollOrigin = scrollOrigins[style.display]
+	const scrollOrigin = Content.scrollOrigins[style.display]
 	if
 		scrollOrigin
 		and isScrollContainer(style)
@@ -840,7 +832,6 @@ end
 
 return table.freeze({
 	staticPositions = staticPositions,
-	scrollOrigins = scrollOrigins,
 	place = place,
 	placeInInitialContainingBlock = placeInInitialContainingBlock,
 	placeInWindow = placeInWindow,

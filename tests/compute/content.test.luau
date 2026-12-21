@@ -232,11 +232,31 @@ test.suite("Scroll sizes", function(suite)
 			assert.eq(scrolled({ overflow = "clip" }), { 85, 35 })
 			assert.eq(scrolled({ overflow = "hidden" }), { 90, 40 })
 			assert.eq(scrolled({ overflow = "scroll", scrollbarWidth = 15 }), { 90, 40 })
-			-- Content beyond the side that the box is scrolled from does not count.
+			-- Content beyond the side that the box is scrolled from, where its content starts, does not count. Chrome takes
+			-- that side from `direction` alone in boxes that are not scroll containers, and gives 46 for the row-reverse one.
 			assert.eq(scrolled({ direction = "rtl" }), { 85, 35 })
-			assert.eq(scrolled({ flexDirection = "row-reverse" }), { 46, 35 })
+			assert.eq(scrolled({ flexDirection = "row-reverse" }), { 85, 35 })
 			assert.eq(scrolled({ flexDirection = "row-reverse", overflow = "hidden" }), { 90, 40 })
 			assert.eq(scrolled({ flexDirection = "column-reverse", overflow = "hidden" }), { 90, 40 })
+			-- `wrap-reverse` scrolls from the other side on the cross axis: from the bottom in a row, from the right in a column.
+			assert.eq(scrolled({ flexWrap = "wrap-reverse", overflow = "hidden" }), { 90, 40 })
+			assert.eq(
+				scrolled({ flexWrap = "wrap-reverse", flexDirection = "column", overflow = "hidden" }),
+				{ 90, 40 }
+			)
+			assert.eq(scrolled({ flexWrap = "wrap-reverse" }), { 85, 35 })
+
+			-- An empty item counts in a scroll container, and in no other box.
+			const function empty(overflow: "visible" | "hidden"): { number }
+				const box = Node.new(
+					{ width = 50, height = 20, overflow = overflow, alignItems = "flex-start" },
+					{ Node.new({ width = 80, height = 0, marginBottom = 30, flexShrink = 0 }) }
+				)
+				Flow.computeLayout(box)
+				return scrollOf(box)
+			end
+			assert.eq(empty("hidden"), { 80, 30 })
+			assert.eq(empty("visible"), { 50, 20 })
 
 			const small = Node.new({ width = 50, height = 40, border = 2, overflow = "scroll", scrollbarWidth = 15 })
 			Flow.computeLayout(small)
@@ -262,7 +282,7 @@ test.suite("Scroll sizes", function(suite)
 			assert.eq(layout.scrollWidth, expected)
 		end
 
-		-- Rounding the size instead would give 10.
+		-- The child's right edge is at 10.625 on the page, and rounds to 11. Chrome rounds the size, and gives 10.
 		const box = Node.new(
 			{ marginLeft = 0.375, width = 5 },
 			{ Node.new({ width = 10.25, height = 1, flexShrink = 0 }) }
@@ -271,6 +291,12 @@ test.suite("Scroll sizes", function(suite)
 		assert.eq(box.layout.scrollWidth, 11)
 		Flow.computeLayout(box, { rounding = false })
 		assert.eq(box.layout.scrollWidth, 10.25)
+
+		-- In a right-to-left box the vertical scrollbar is on the left, so the area starts after it, at 16 on the page.
+		const scroller =
+			Node.new({ marginLeft = 0.5, width = 50, direction = "rtl", overflow = "scroll", scrollbarWidth = 15.5 })
+		Flow.computeLayout(scroller)
+		assert.eq(scroller.layout.scrollWidth, 35)
 	end)
 
 	suite:case("stay the same in a layout that finds nothing changed", function(assert)
