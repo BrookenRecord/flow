@@ -869,11 +869,13 @@ end
 --- The first baseline of an item, from the top of its border box, as `Dispatch.compute` gave it for an item of the given
 --- height.
 ---
---- The specification finds the baseline of a scroll container at its initial scroll position, wherever that puts it.
---- Chrome keeps it within the border box. https://www.w3.org/TR/css-flexbox-1/#flex-baselines
+--- The baseline of a scroll container is clamped to its border box. Overflow that is hidden or scrolls on either axis
+--- makes one, because visible overflow on the other axis then computes to auto.
+--- https://www.w3.org/TR/css-align-3/#baseline-export
 const function itemBaseline(node: Node, baseline: number, height: number): number
-	const overflow = node._style.overflowY
-	if overflow == "hidden" or overflow == "scroll" then
+	const style = node._style
+	const x, y = style.overflowX, style.overflowY
+	if x == "hidden" or x == "scroll" or y == "hidden" or y == "scroll" then
 		return clamp(baseline, 0, height)
 	end
 	return baseline

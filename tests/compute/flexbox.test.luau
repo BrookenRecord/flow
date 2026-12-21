@@ -1266,13 +1266,39 @@ test.suite("Flexbox baselines", function(suite)
 		assert.eq(root.layout.height, 0)
 	end)
 
-	suite:case("keep the baseline of a scroll container within its border box, as Chrome does", function(assert)
+	suite:case("keep the baseline of a scroll container within its border box", function(assert)
 		const root = Node.new(
 			{ alignItems = "baseline", width = 100 },
 			{ label({ height = 4, overflow = "hidden" }, "HH"), label({ height = 20 }, "H") }
 		)
 		assert.eq(positionsIn(root), { { 0, 4 }, { 20, 0 } })
 		assert.eq(root.layout.height, 20)
+	end)
+
+	suite:case("treat a box that scrolls on either axis as a scroll container", function(assert)
+		-- Overflow on one axis that is not visible or clip turns visible on the other into auto, so the box scrolls on both.
+		for _, style in
+			{
+				{ overflowX = "hidden" },
+				{ overflowX = "scroll" },
+				{ overflowY = "hidden" },
+				{ overflowY = "scroll" },
+				{ overflowX = "clip" },
+				{ overflowY = "clip" },
+			} :: { Flow.StyleInput }
+		do
+			const scrolls = style.overflowX ~= "clip" and style.overflowY ~= "clip"
+			const item: { [string]: unknown } = { height = 5 }
+			for name, value in style :: { [string]: unknown } do
+				item[name] = value
+			end
+			const root = Node.new(
+				{ alignItems = "baseline", width = 200 },
+				{ label(item :: Flow.StyleInput, "HH"), label(nil, "HH") }
+			)
+			-- The baseline 8 below the top of the text is kept at 5, the bottom of the box.
+			assert.eq(positionsIn(root)[1][2], if scrolls then 3 else 0)
+		end
 	end)
 
 	suite:case("take the baseline of a container from the items that align by it", function(assert)

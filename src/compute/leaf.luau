@@ -172,7 +172,8 @@ const function leaf(
 			if not (type(measuredBaseline) == "number" and math.isfinite(measuredBaseline)) then
 				rejectBaseline(measure, measuredBaseline)
 			end
-			contentBaseline = Content.roundNearest(measuredBaseline)
+			-- To the nearest 1/64, the unit of `Content`. Written out because a call to another module is not inlined.
+			contentBaseline = math.floor(measuredBaseline * 64 + 0.5) / 64
 		end
 		contentWidth = Content.roundUp(measuredWidth)
 		contentHeight = Content.roundUp(measuredHeight)
