@@ -2684,11 +2684,12 @@ end
 
 --- 4.1. Absolutely-Positioned Flex Children: the static position of an out-of-flow child is where it would be as the sole
 --- flex item of the container, in its content box, aligned on the main axis by `justify-content` and on the cross axis by
---- its own `align-self`. `stretch` aligns as `flex-start`, because such a child is not stretched. Distributions take
---- their fallback alignments for a single item. https://www.w3.org/TR/css-flexbox-1/#abspos-items
---- https://www.w3.org/TR/css-align-3/#distribution-values
+--- its `align-self`, where `auto` takes the parent's `align-items`, safety included. `stretch` aligns as `flex-start`,
+--- because such a child is not stretched. Distributions take their fallback alignments for a single item.
+--- https://www.w3.org/TR/css-flexbox-1/#abspos-items https://www.w3.org/TR/css-align-3/#distribution-values
 ---
---- Chrome ignores `safe` in `justify-content` here, but not in `align-self`, and so does Flow. See
+--- Chrome 156 ignores `safe` in `justify-content` here, and with it the safe fallback of `space-between`, but not in
+--- `align-self`. Flow follows Chrome on the main axis, because pages rely on where it puts such a box. See
 --- `OutOfFlow.StaticPosition` for what this returns.
 const function staticPosition(container: Node, child: Node): (vector, vector, vector, vector)
 	const style = container._style
@@ -2729,11 +2730,11 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	const isCrossRtl = not isRow and isRtl
 	const flexWrap = containerStyle.flexWrap
 	const isCrossReversed = (flexWrap == "wrap-reverse" or flexWrap == "wrap-reverse balance") ~= isCrossRtl
-	-- Chrome takes `safe` only from the box's own `alignSelf`, and not from the `alignItems` that `auto` stands for,
-	-- although the specification makes `auto` behave as the parent's `align-items` here.
-	local align = alignmentOf(child._style, style)
-	const ownAlignment = child._style.item.alignSelf
-	const isSafe = ownAlignment ~= "auto" and IS_SAFE[ownAlignment]
+	-- CSS Box Alignment 3, align-self: `auto` behaves as the parent's `align-items`, safety included, because the
+	-- static position places the box as a flex item. https://www.w3.org/TR/css-align-3/#align-self-property
+	-- Chrome 156 takes `safe` only from the box's own `alignSelf`. Flow follows the specification, so that `auto`
+	-- means the same for a box in and out of flow.
+	local align, isSafe = alignmentOf(child._style, style)
 	if align == "self-start" or align == "self-end" then
 		const isFlipped = not isRow and child._style.direction ~= style.direction
 		align = if (align == "self-end") ~= isFlipped then "end" else "start"

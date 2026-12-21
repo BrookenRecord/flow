@@ -572,16 +572,17 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(boxOf(container), { 0, 0, 0, 0 })
 	end)
 
-	suite:case("take safe alignment for their static position only from their own alignSelf", function(assert)
-		-- As in Chrome: the parent's `safe end` aligns the box as `end`, but only its own makes that safe.
+	suite:case("take safe alignment for their static position also from the parent's alignItems", function(assert)
+		-- The parent's `safe end` keeps the box that overflows it at the start. Chrome 156 takes `safe` only from
+		-- the box's own `alignSelf`, and puts it at -130.
 		const box = Node.new({ position = "absolute", width = 10, height = 150 })
 		const parent = Node.new({ height = 20, alignItems = "safe end" }, { box })
 		const root = Node.new({ position = "relative", width = 300, height = 300, paddingTop = 100 }, { parent })
 		Flow.computeLayout(root)
-		assert.eq(box.layout.y, -130)
-		box:setStyle({ position = "absolute", width = 10, height = 150, alignSelf = "safe end" })
-		Flow.computeLayout(root)
 		assert.eq(box.layout.y, -100)
+		box:setStyle({ position = "absolute", width = 10, height = 150, alignSelf = "end" })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, -130)
 	end)
 
 	suite:case("are not written by measurements", function(assert)
