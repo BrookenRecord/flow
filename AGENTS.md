@@ -247,19 +247,22 @@ Put results in the pull request, not in docs or comments.
   Algorithms skip them. Each full layout keeps the boxes it did not place in `_outOfFlow`, for its parent to collect, and
   the root places those left for the initial containing block. Their static position comes from a registry by the
   parent's `display`, so an algorithm that lays out children also registers how it would place one in flow. A box's
-  position stays relative to its parent, so the containing block clears the caches of every node in between.
+  position stays relative to its parent, so the containing block also writes below the nodes in between.
 - **Node objects are the public API,** and the node table is itself the handle. There are no IDs.
 - **Styles are parsed and validated once, when set.** Layout compares keywords but never parses a string.
 - **Style properties that most nodes leave alone are in groups:** tables inside the style, such as `container` and `item`.
   Styles that set none of a group's properties share one table with the defaults, so they spend no memory on them.
 - **Each node caches** one final layout and a few measurements. Algorithms do not know about it, but rely on its rule: a
   result may depend only on the contract's parameters, the style, the children and the measure function. A new parameter
-  goes into the key in `src/tree/cache.luau`, and a new output has to be stored with the result.
+  goes into the key in `src/tree/cache.luau`, and a new output has to be stored with the result. A full layout is stored
+  only for nodes still in the running layout's tree, because measure functions, which are host code, may edit the tree
+  during a layout.
 - **Changing a node only marks it dirty.** A layout clears the old results of a dirty node when it first reaches it, so
   a pass that marks nodes clean without asking for their size has to clear their caches itself.
 - **Writing below a child needs care.** Only a node's own algorithm may write its children's position and margin. Code that
-  writes to a deeper descendant must also clear the cache of every node in between. Otherwise those nodes reuse layouts
-  that no longer hold, and the walk that publishes the layout may skip the descendant.
+  writes to a deeper descendant must make sure the publish walk reaches it, and must not let a node's stored layout stand
+  for fields that node did not write. The out-of-flow pass places its boxes again after every full layout of their
+  containing block, and resets `_publishedWith` on the nodes in between.
 - **Rounding changes only what hosts see.** It happens as the walk copies to `node.layout` and leaves the private fields
   alone, so repeated layouts do not drift. Algorithms and measure functions work with unrounded sizes.
 

@@ -1679,6 +1679,10 @@ const function flexbox(
 	-- their heights, which the heights of text depend on. A column that is measured for its width needs no heights,
 	-- unless an aspect ratio turns them into widths, or it wraps and the lines decide its width.
 	local dependsOnHeight = false
+	-- 9.9.2. Flex Container Intrinsic Cross Size: a column without a width is as wide as its items before they flex.
+	-- Widths that step 7 gives the items later, at their heights, do not change it, as in Chrome.
+	-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
+	local contentCross: number? = nil
 	if not isRow then
 		dependsOnHeight = determineColumnWidths(
 			items,
@@ -1689,8 +1693,11 @@ const function flexbox(
 			isCrossDefinite,
 			availableCross
 		)
+		if not dependsOnHeight and not innerCross and not isWrap then
+			contentCross = largestCrossSize(items, 1, count, false)
+		end
 		if request == "measureWidth" and not dependsOnHeight and (not isWrap or spaceX == -math.huge) then
-			const widest = largestCrossSize(items, 1, count, false)
+			const widest = contentCross or largestCrossSize(items, 1, count, false)
 			release(items, count)
 			return vector.create(clamp(widest + insetCross, minCross, maxCross), 0)
 		end
@@ -1710,10 +1717,7 @@ const function flexbox(
 		availableCross
 	)
 
-	-- 9.9.2. Flex Container Intrinsic Cross Size: a column without a width is as wide as its items before they flex.
-	-- Widths that come from heights through aspect ratios start from the hypothetical heights here.
-	-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
-	local contentCross: number? = nil
+	-- 9.9.2, continued: widths that come from heights through aspect ratios start from the hypothetical heights here.
 	if dependsOnHeight and not innerCross and not isWrap then
 		for index = 1, count do
 			items.targetMain[index] = items.hypotheticalMain[index]
@@ -1860,8 +1864,9 @@ const function flexbox(
 		else
 			outerCross = math.max(total + insetCross, knownCross or 0)
 			-- The automatic width of a column is its fit-content width, as for a row in 9.3. Its min-content width is that
-			-- of its widest item, which can have a line of its own.
-			if not isRow and availableWidth < math.huge and availableWidth > -math.huge then
+			-- of its widest item, which can have a line of its own, as in Chrome.
+			-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
+			if not isRow and availableWidth < math.huge then
 				const widest = largestCrossSize(items, 1, count, false) + insetCross
 				outerCross = math.min(outerCross, math.max(widest, availableWidth))
 			end

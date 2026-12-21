@@ -24,9 +24,9 @@ export type Request = "layout" | "measureWidth" | "measureHeight" | "measureBoth
 --- and margin after the full layout of its containing block. Algorithms leave such children out, and neither lay them
 --- out nor place them.
 ---
---- Only a node's own algorithm may write the position and margin of its children. Nodes in between do not notice a write
---- to a deeper descendant: they would reuse layouts that no longer hold, and the descendant might not be published again.
---- Code that does this must call `Cache.clear` on every node in between, after their own layouts.
+--- Only a node's own algorithm may write the position and margin of its children. Code that writes to a deeper
+--- descendant must make sure that the walk that publishes the layout reaches it, and must not let a node's stored layout
+--- stand for fields that the node did not write.
 ---
 --- - `ignoreSizeStyles`: whether to act as if the node had no size, minimum, maximum or aspect ratio.
 --- - `knownWidth`, `knownHeight`: sizes the parent has decided, which take priority over the node's style.

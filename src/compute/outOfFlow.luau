@@ -13,14 +13,14 @@
 ---   absolutely positioned box without such an ancestor. https://www.w3.org/TR/css-position-3/#def-cb
 --- - Positions are stored, as all others, relative to the parent of the box. The parents in between have their layouts
 ---   already, so their positions say where the parent is in the containing block.
---- - A box's position is a write below the nodes in between, which they do not notice. The containing block therefore
----   clears their caches, as `Contract.Algorithm` requires. Their next full layout is computed again.
+--- - A box's position is a write below the nodes in between, which they did not make. Their stored layouts stay, because
+---   a box never changes the size or the layout of its parent, and its containing block places it again after each of its
+---   own full layouts. The containing block makes the publish walk go through them, as `Contract.Algorithm` requires.
 ---
 --- Sections without a name are from CSS Positioned Layout 3. Horizontal positions are in pixels from the left, also in a
 --- right-to-left containing block, where the inline axis starts at the right.
 
 const Alignment = require("../style/alignment")
-const Cache = require("../tree/cache")
 const Contract = require("./contract")
 const Length = require("../style/length")
 const Node = require("../tree/node")
@@ -134,7 +134,8 @@ const function insetModified(
 ): (number, number)
 	local start, finish = 0, size
 	-- An inset that is `auto` is the weaker one, or else the one at the logical end. It gives way where the two overlap.
-	-- With both `auto`, the static position takes the place of one, so the other is the weaker.
+	-- With both `auto`, 3.5.1 makes the end the weaker one too, but Chrome lets the side away from the static position
+	-- give way, so that the room collapses onto the static position. https://www.w3.org/TR/css-position-3/#resolving-insets
 	local isStartWeaker = isReversed
 	if insetStart and insetEnd then
 		start, finish = insetStart, size - insetEnd
@@ -456,8 +457,8 @@ const function placeBox(
 	scrollsY: boolean
 ): vector?
 	const parent = box._parent
-	-- Where the parent is in the containing block. The nodes in between have their final positions, and their caches are
-	-- cleared, because their layouts do not hold this box's new position.
+	-- Where the parent is in the containing block. The nodes in between have their final positions. The walk that
+	-- publishes the layout would skip the box below them if they still had what it last published.
 	local offset = vector.zero
 	local between = parent
 	while between ~= container do
@@ -467,7 +468,7 @@ const function placeBox(
 			return nil
 		end
 		offset += between._position
-		Cache.clear(between)
+		between._publishedWith = nil
 		between = between._parent
 	end
 	const shift = offset - areaStart

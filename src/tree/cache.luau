@@ -11,7 +11,8 @@
 --- - **A cache belongs to the newest layout that used it.** An older one that was paused meanwhile, and may have started
 ---   before a change, does not add to it.
 --- - **A full layout is stored in the private fields of the node and its descendants,** not here. It counts only while
----   nothing can have overwritten any of them: see `find` and `Counters.lastDisturbed`.
+---   nothing can have overwritten any of them: see `find` and `Counters.lastDisturbed`. It does not stand for the fields
+---   of out-of-flow boxes below the node, which their containing block writes after each of its own full layouts.
 --- - **A result answers only for what it has.** A measurement stores which sides are correct, and whether it has the
 ---   baseline. A measurement of one side never answers for the other, and one without the baseline never for a request
 ---   of it.
@@ -161,6 +162,11 @@ const function store(node: Node, request: Request, space: vector, parentSize: ve
 	if node._cacheOwner ~= Counters.running then
 		return
 	elseif request == "layout" then
+		-- Only for a node still in the running layout's tree. A measure function may have taken this one out, and what
+		-- the containing blocks of that tree wrote below it no longer holds.
+		if node._parent == nil and node._layoutNumber ~= Counters.running then
+			return
+		end
 		node._layoutSpace = space
 		node._layoutParentSize = parentSize
 		node._layoutStoredBy = Counters.running

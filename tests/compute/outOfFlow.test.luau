@@ -1,6 +1,8 @@
 const Contract = require("../../src/compute/contract")
+const Dispatch = require("../../src/compute/dispatch")
 const Flow = require("../../src")
 const compute = require("../support/compute")
+const flexbox = require("../../src/compute/flexbox").compute
 const test = require("@std/test")
 const text = require("../support/text")
 
@@ -200,6 +202,187 @@ test.suite("Out-of-flow boxes", function(suite)
 		const fresh = copy(root)
 		Flow.computeLayout(fresh, { width = 80, height = 50, rounding = false })
 		assert.eq(boxesOf(root), boxesOf(fresh))
+	end)
+
+	suite:case("leave the stored layouts of the nodes in between alone", function(assert)
+		const box = Node.new({ position = "absolute", bottom = 0, width = 10, height = 10 })
+		local between = Node.new({ width = 20, height = 20 }, { box })
+		const path: { [Node]: boolean } = { [between] = true }
+		for _ = 1, 5 do
+			between = Node.new({ padding = 1 }, { between, Node.new({ width = 5, height = 5 }) })
+			path[between] = true
+		end
+		-- The wrapper has a size of its own, so that a new height of the root changes nothing for the nodes inside it.
+		const wrapper = Node.new({ width = 50, height = 50 }, { between })
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, { wrapper })
+		local calls = 0
+		Dispatch.algorithms.flex = function(node: Node, ...): vector
+			if path[node] then
+				calls += 1
+			end
+			return flexbox(node, ...)
+		end
+		Flow.computeLayout(root)
+		calls = 0
+		root:setStyle({ position = "relative", width = 100, height = 80 })
+		Flow.computeLayout(root)
+		Dispatch.algorithms.flex = flexbox
+		assert.eq(calls, 0)
+		const copied = copy(root)
+		Flow.computeLayout(copied)
+		assert.eq(boxesOf(root), boxesOf(copied))
+	end)
+
+	suite:case("are placed again in a part that leaves its tree", function(assert)
+		-- The window is the containing block of the fixed box, and was the old root's. The part is laid out alone with the
+		-- same key as before, which must not reuse what the old root wrote below it.
+		const fixed = Node.new({ position = "fixed", right = 0, top = 0, width = 10, height = 10 })
+		const part = Node.new(
+			{ position = "absolute", left = 0, top = 0, width = 30, height = 20 },
+			{ Node.new({}, { fixed }) }
+		)
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, { part })
+		Flow.computeLayout(root, { width = 300, height = 300 })
+		assert.eq(fixed.layout.x, 290)
+		root:removeChild(part)
+		Flow.computeLayout(part, { width = 100, height = 100 })
+		assert.eq(fixed.layout.x, 90)
+	end)
+
+	suite:case("are placed again in a part that a measure function takes out of its tree", function(assert)
+		-- The part's own layout finishes after it has left, and must not be kept for its key, which the next layout asks.
+		const fixed = Node.new({ position = "fixed", right = 0, top = 0, width = 10, height = 10 })
+		local root: Node? = nil
+		local armed = false
+		const content = Node.new()
+		content:setMeasure(function()
+			if armed and root then
+				armed = false
+				root:removeChild(root._children[1])
+			end
+			return 5, 5
+		end)
+		const part = Node.new(
+			{ position = "absolute", left = 0, top = 0, width = "30%", height = 20 },
+			{ Node.new({ flexDirection = "column", width = "100%" }, { content, fixed }) }
+		)
+		const tree = Node.new({ position = "relative", width = 200, height = 200 }, { part })
+		root = tree
+		Flow.computeLayout(tree, { width = 300, height = 300 })
+		assert.eq(fixed.layout.x, 290)
+		tree:setStyle({ position = "relative", width = 100, height = 200 })
+		armed = true
+		Flow.computeLayout(tree, { width = 300, height = 300 })
+		assert.eq(part._parent, nil)
+		Flow.computeLayout(part, { width = 100, height = 200 })
+		assert.eq(fixed.layout.x, 90)
+	end)
+
+	--- A part with a fixed box inside, laid out in its tree, which then shrinks while `takeOut` runs in a measure function
+	--- of the part. Returns the fixed box and the part, laid out alone with the key that it had in the second layout.
+	const function placeAfterTakingOut(
+		takeOut: (tree: Node, part: Node) -> (),
+		layOut: (tree: Node) -> ()
+	): (Node, Node)
+		const fixed = Node.new({ position = "fixed", right = 0, top = 0, width = 10, height = 10 })
+		local armed = false
+		local tree: Node? = nil
+		local part: Node? = nil
+		const content = Node.new()
+		content:setMeasure(function()
+			if armed and tree and part then
+				armed = false
+				takeOut(tree, part)
+			end
+			return 5, 5
+		end)
+		const box = Node.new(
+			{ position = "absolute", left = 0, top = 0, width = "30%", height = 20 },
+			{ Node.new({ flexDirection = "column", width = "100%" }, { content, fixed }) }
+		)
+		const root = Node.new({ position = "relative", width = 200, height = 200 }, { box })
+		tree, part = root, box
+		Flow.computeLayout(root, { width = 300, height = 300 })
+		root:setStyle({ position = "relative", width = 100, height = 200 })
+		armed = true
+		layOut(root)
+		Flow.computeLayout(box, { width = 100, height = 200 })
+		return fixed, box
+	end
+
+	suite:case("are placed again in a part that setChildren drops during a layout", function(assert)
+		const fixed, part = placeAfterTakingOut(function(tree)
+			tree:setChildren({})
+		end, function(tree)
+			Flow.computeLayout(tree, { width = 300, height = 300 })
+		end)
+		assert.eq(part._parent, nil)
+		assert.eq(fixed.layout.x, 90)
+	end)
+
+	suite:case("are placed again in a part taken out while a layout is paused", function(assert)
+		const fixed = placeAfterTakingOut(function()
+			coroutine.yield()
+		end, function(tree)
+			const thread = coroutine.create(Flow.computeLayout)
+			coroutine.resume(thread, tree, { width = 300, height = 300 })
+			tree:removeChild(tree._children[1])
+			coroutine.resume(thread)
+		end)
+		assert.eq(fixed.layout.x, 90)
+	end)
+
+	suite:case("cost little when a measure function takes a node out", function(assert)
+		-- Only the layout of the node that left is dropped, not those of the rest of its tree.
+		local armed = false
+		local victim: Node? = nil
+		const rows: { Node } = {}
+		for row = 1, 10 do
+			const cells: { Node } = {}
+			for cell = 1, 10 do
+				const content = Node.new({ flexGrow = 1, padding = 1 })
+				content:setMeasure(function()
+					if armed and victim and victim._parent then
+						armed = false
+						(victim._parent :: Node):removeChild(victim)
+					end
+					return 10 + (row * cell) % 7, 8
+				end)
+				cells[cell] = Node.new({ padding = 1 }, { content })
+			end
+			rows[row] = Node.new({ flexWrap = "wrap" }, cells)
+		end
+		const root = Node.new({ flexDirection = "column", width = 300 }, rows)
+		const first = rows[1]._children[1]._children[1]
+		victim = first
+		Flow.computeLayout(root)
+		local calls = 0
+		Dispatch.algorithms.flex = function(node: Node, ...): vector
+			calls += 1
+			return flexbox(node, ...)
+		end
+		first:markDirty()
+		armed = true
+		Flow.computeLayout(root)
+		const during = calls
+		calls = 0
+		Flow.computeLayout(root)
+		Dispatch.algorithms.flex = flexbox
+		assert.eq(first._parent, nil)
+		assert.that(during <= 10 and calls <= 10, `{during} and {calls} of 111 containers laid out again`)
+	end)
+
+	suite:case("are placed again in a part that setChildren drops", function(assert)
+		const fixed = Node.new({ position = "fixed", right = 0, top = 0, width = 10, height = 10 })
+		const part = Node.new(
+			{ position = "absolute", left = 0, top = 0, width = 30, height = 20 },
+			{ Node.new({}, { fixed }) }
+		)
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, { part })
+		Flow.computeLayout(root, { width = 300, height = 300 })
+		root:setChildren({})
+		Flow.computeLayout(part, { width = 100, height = 100 })
+		assert.eq(fixed.layout.x, 90)
 	end)
 
 	suite:case("move when only their containing block changes", function(assert)
