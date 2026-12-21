@@ -78,6 +78,7 @@ const function compute(
 	)
 	if request == "layout" then
 		if hasChildren then
+			-- The pass gets this function rather than requiring this module, which would be a cyclic require.
 			outOfFlow.place(node, compute)
 		elseif const boxes = node._outOfFlow then
 			-- Left from when the node had children.

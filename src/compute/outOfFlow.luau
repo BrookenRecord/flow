@@ -134,6 +134,7 @@ const function insetModified(
 ): (number, number)
 	local start, finish = 0, size
 	-- An inset that is `auto` is the weaker one, or else the one at the logical end. It gives way where the two overlap.
+	-- With both `auto`, the static position takes the place of one, so the other is the weaker.
 	local isStartWeaker = isReversed
 	if insetStart and insetEnd then
 		start, finish = insetStart, size - insetEnd
@@ -144,9 +145,9 @@ const function insetModified(
 	elseif staticAlignment == 0 then
 		-- Both are `auto`: the static position takes the place of the inset on the side that the box is aligned to, and
 		-- the other is 0. Aligned to the center, the box gets as much room on both sides as there is on the nearer one.
-		start = staticStart
+		start, isStartWeaker = staticStart, false
 	elseif staticAlignment == 1 then
-		finish = staticEnd
+		finish, isStartWeaker = staticEnd, true
 	else
 		const center = (staticStart + staticEnd) / 2
 		if math.abs(center) <= math.abs(size - center) then
@@ -528,10 +529,12 @@ const function addOverflow(container: Node, box: Node, location: vector, area: v
 	end
 	boxStart += location
 	boxEnd += location
-	if isScrollContainer(container._style) then
+	const containerStyle = container._style
+	-- A container that a measure function has hidden during its layout has no scroll origin. Its tree is dirty.
+	const scrollOrigin = scrollOrigins[containerStyle.display]
+	if scrollOrigin and isScrollContainer(containerStyle) then
 		-- No one can scroll to a box that is entirely before the corner that the container is scrolled from.
-		const display = container._style.display
-		const isFromRight, isFromBottom = scrollOrigins[display](container)
+		const isFromRight, isFromBottom = scrollOrigin(container)
 		if
 			(if isFromRight then boxStart.x >= area.x else boxEnd.x <= 0)
 			or (if isFromBottom then boxStart.y >= area.y else boxEnd.y <= 0)
@@ -623,11 +626,13 @@ const function place(container: Node, compute: Algorithm)
 
 	-- A scroll container cannot be scrolled past the corner that it is scrolled from, as for its children in flow.
 	const style = container._style
+	const scrollOrigin = scrollOrigins[style.display]
 	if
-		isScrollContainer(style)
+		scrollOrigin
+		and isScrollContainer(style)
 		and (container._overflowStart ~= overflowStart or container._overflowEnd ~= overflowEnd)
 	then
-		const isFromRight, isFromBottom = scrollOrigins[style.display](container)
+		const isFromRight, isFromBottom = scrollOrigin(container)
 		const area = paddingBoxOf(container)
 		const start, finish = container._overflowStart, container._overflowEnd
 		container._overflowStart =
@@ -678,15 +683,15 @@ const function placeInInitialContainingBlock(
 	if boxes == nil or #boxes == 0 then
 		return
 	end
-	const scrollbar, borderStart = root._scrollbarSize, root._borderStart
-	const paddingBox = vector.max(root._size - borderStart - root._borderEnd - scrollbar, vector.zero)
+	const scrollbar = root._scrollbarSize
+	const paddingBox, paddingStart = paddingBoxOf(root)
 	-- In 32 bits, as in the root's key, so that windows that share a key give the same area.
 	const window = vector.max(vector.create(windowWidth or 0, windowHeight or 0) - scrollbar, vector.zero)
 	const area =
 		vector.create(if windowWidth then window.x else paddingBox.x, if windowHeight then window.y else paddingBox.y)
 	const areaStart = vector.create(
-		if windowWidth then -root._position.x else borderStart.x,
-		if windowHeight then -root._position.y else borderStart.y
+		if windowWidth then -root._position.x else paddingStart.x,
+		if windowHeight then -root._position.y else paddingStart.y
 	)
 	for _, box in boxes do
 		placeInitially(compute, root, box, area, areaStart)

@@ -2039,7 +2039,8 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	-- The content box. A vertical scrollbar is on the left in a right-to-left container.
 	const scrollbar = container._scrollbarSize
 	local start = container._borderStart + container._paddingStart
-	local finish = container._size - container._borderEnd - container._paddingEnd - scrollbar
+	-- Never negative, as for the items in flow, even where the scrollbar is wider than the box.
+	local finish = vector.max(container._size - container._borderEnd - container._paddingEnd - scrollbar, start)
 	if isRtl then
 		const shift = vector.create(scrollbar.x, 0)
 		start += shift
@@ -2065,7 +2066,11 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	-- direction of the child, which only matters where the cross axis is horizontal.
 	const isCrossRtl = not isRow and isRtl
 	const isCrossReversed = (containerStyle.flexWrap == "wrap-reverse") ~= isCrossRtl
-	local align, isSafe = alignmentOf(child._style, style)
+	-- Chrome takes `safe` only from the box's own `alignSelf`, and not from the `alignItems` that `auto` stands for,
+	-- although the specification makes `auto` behave as the parent's `align-items` here.
+	local align = alignmentOf(child._style, style)
+	const ownAlignment = child._style.item.alignSelf
+	const isSafe = ownAlignment ~= "auto" and IS_SAFE[ownAlignment]
 	if align == "self-start" or align == "self-end" then
 		const isFlipped = not isRow and child._style.direction ~= style.direction
 		align = if (align == "self-end") ~= isFlipped then "end" else "start"

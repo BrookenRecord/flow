@@ -268,31 +268,6 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(with._baseline, 14)
 	end)
 
-	suite:case("are not written by measurements", function(assert)
-		-- Each fits on one line when it is placed, but not in the room that the measurements give.
-		const box = label({ position = "absolute", left = 5, top = 5 }, "H H H H")
-		const deeper = label({ position = "absolute", right = 0 }, "H H")
-		const root = Node.new(
-			{ position = "relative", width = 100, height = 100, padding = 2 },
-			{ box, Node.new({ padding = 1 }, { deeper }) }
-		)
-		Flow.computeLayout(root, { width = 100, height = 100 })
-		const function fields(): { vector }
-			const result: { vector } = {}
-			for _, node in { box, deeper } do
-				for _, value in { node._size, node._position, node._marginStart, node._overflowEnd } do
-					table.insert(result, value)
-				end
-			end
-			return result
-		end
-		const before = fields()
-		for _, request in { "measureWidth", "measureHeight", "measureBoth", "measureBaseline" } :: { Contract.Request } do
-			compute(root, request, true, nil, nil, true, nil, nil, 7, math.huge)
-			assert.eq(fields(), before, request)
-		end
-	end)
-
 	suite:case("are zeroed and not placed while hidden", function(assert)
 		const box = Node.new({ position = "absolute", left = 5, top = 5, width = 10, height = 10 })
 		const parent = Node.new({ padding = 1 }, { box })
@@ -368,5 +343,201 @@ test.suite("Out-of-flow boxes", function(suite)
 			end
 		end
 		assert.eq(gcinfo() - before, 0)
+	end)
+	suite:case("survive a containing block that a measure function hides", function(assert)
+		const box = Node.new({ position = "absolute" })
+		const container = Node.new({ position = "relative", overflow = "scroll", width = 50, height = 50 }, { box })
+		box:setMeasure(function()
+			container:setStyle({ display = "none", overflow = "scroll", position = "relative" })
+			return 10, 10
+		end)
+		const root = Node.new({}, { container })
+		Flow.computeLayout(root)
+		assert.eq(root:isDirty(), true)
+		Flow.computeLayout(root)
+		assert.eq(boxOf(container), { 0, 0, 0, 0 })
+	end)
+
+	suite:case("take safe alignment for their static position only from their own alignSelf", function(assert)
+		-- As in Chrome: the parent's `safe end` aligns the box as `end`, but only its own makes that safe.
+		const box = Node.new({ position = "absolute", width = 10, height = 150 })
+		const parent = Node.new({ height = 20, alignItems = "safe end" }, { box })
+		const root = Node.new({ position = "relative", width = 300, height = 300, paddingTop = 100 }, { parent })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, -130)
+		box:setStyle({ position = "absolute", width = 10, height = 150, alignSelf = "safe end" })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, -100)
+	end)
+
+	suite:case("are not written by measurements", function(assert)
+		const box = label({ position = "absolute", left = 5, top = 5 }, "H H H H")
+		const deeper = label({ position = "absolute", right = 0 }, "H H")
+		const root = Node.new(
+			{ position = "relative", width = 100, height = 100, padding = 2 },
+			{ box, Node.new({ padding = 1 }, { deeper }) }
+		)
+		Flow.computeLayout(root, { width = 100, height = 100 })
+		-- Values that no placement gives, so that any write shows.
+		const marker = vector.create(-1234, -1234)
+		for _, node in { box, deeper } do
+			node._position, node._marginStart, node._marginEnd = marker, marker, marker
+		end
+		for _, request in { "measureWidth", "measureHeight", "measureBoth", "measureBaseline" } :: { Contract.Request } do
+			compute(root, request, true, nil, nil, true, nil, nil, 7, math.huge)
+			for _, node in { box, deeper } do
+				assert.eq({ node._position, node._marginStart, node._marginEnd }, { marker, marker, marker }, request)
+			end
+		end
+	end)
+
+	suite:case("are not placed again by a former parent that has no children left", function(assert)
+		const box = Node.new({ position = "absolute", left = 0, top = 0, width = 10, height = 10 })
+		const former = Node.new({}, { box })
+		const holder = Node.new({})
+		-- Its new containing block is 30 from the root's corner, where the old one would put it.
+		const root = Node.new({ position = "relative", width = 100, height = 100, paddingLeft = 30 }, {
+			former,
+			Node.new({ position = "relative", padding = 10 }, { holder }),
+		})
+		Flow.computeLayout(root)
+		holder:insertChild(box)
+		Flow.computeLayout(root)
+		assert.eq({ box.layout.x, box.layout.y }, { -10, -10 })
+		const copied = copy(root)
+		Flow.computeLayout(copied)
+		assert.eq(boxesOf(root), boxesOf(copied))
+	end)
+
+	suite:case("leave their margins out of the room that they stretch into", function(assert)
+		const box = Node.new({
+			position = "absolute",
+			left = 0,
+			right = 0,
+			top = 0,
+			height = 5,
+			marginLeft = 10,
+			marginRight = 20,
+		})
+		Flow.computeLayout(Node.new({ position = "relative", width = 100, height = 100 }, { box }))
+		assert.eq({ box.layout.x, box.layout.width }, { 10, 70 })
+	end)
+
+	suite:case("stay in their containing block when they are too big, unless unsafe", function(assert)
+		const box = Node.new({ position = "absolute", top = 0, bottom = 50, height = 80, alignSelf = "end" })
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, { box })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, 0)
+		box:setStyle({ position = "absolute", top = 0, bottom = 50, height = 80, alignSelf = "unsafe end" })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, -30)
+	end)
+
+	suite:case("get room on both sides as on the nearer one when centered", function(assert)
+		-- The center of the static position is 20 from the left edge, so the box gets 40 to wrap in, not 360.
+		const box = label({ position = "absolute" }, "HH HH HH")
+		const parent = Node.new({ width = 40, height = 40, justifyContent = "center" }, { box })
+		Flow.computeLayout(Node.new({ position = "relative", width = 200, height = 100 }, { parent }))
+		assert.eq(boxOf(box), { 0, 0, 40, 20 })
+	end)
+
+	suite:case("add nothing to the overflow that cannot be scrolled to", function(assert)
+		-- Left of the corner that the container is scrolled from, so its bottom edge does not count either.
+		const box = Node.new({ position = "absolute", left = -50, top = 150, width = 20, height = 20 })
+		const container = Node.new({ position = "relative", overflow = "scroll", width = 100, height = 100 }, { box })
+		Flow.computeLayout(container)
+		assert.eq(container._overflowEnd, vector.create(0, 0))
+	end)
+
+	suite:case("resolve vertical margin percentages against the width", function(assert)
+		const box = Node.new({ position = "absolute", top = 0, marginTop = "10%", width = 5, height = 5 })
+		Flow.computeLayout(Node.new({ position = "relative", width = 200, height = 100 }, { box }))
+		assert.eq(box.layout.y, 20)
+	end)
+
+	suite:case("give their own height to percentages inside", function(assert)
+		const inner = Node.new({ height = "50%" })
+		const box = Node.new({ position = "absolute", height = 100 }, { inner })
+		Flow.computeLayout(Node.new({ position = "relative", width = 100, height = 300 }, { box }))
+		assert.eq(inner.layout.height, 50)
+	end)
+
+	suite:case("are placed in the same window for windows that share a key", function(assert)
+		-- 80.000003 and 80 are the same 32-bit number, but less the scrollbar they round apart.
+		const box = Node.new({ position = "fixed", right = 0, width = 10, height = 10 })
+		const root = Node.new({ width = 50, height = 50, overflowY = "scroll", scrollbarWidth = 15.3 }, { box })
+		Flow.computeLayout(root, { width = 80.000003, height = 100, rounding = false })
+		Flow.computeLayout(root, { width = 80, height = 100, rounding = false })
+		const copied = copy(root)
+		Flow.computeLayout(copied, { width = 80, height = 100, rounding = false })
+		assert.eq(boxesOf(root), boxesOf(copied))
+	end)
+
+	suite:case("skip a box that a measure function moves away during the layout", function(assert)
+		const box = Node.new({ position = "absolute", width = 10, height = 10 })
+		const former = Node.new({}, { box })
+		const elsewhere = Node.new({})
+		const mover = Node.new({})
+		local moved = false
+		mover:setMeasure(function()
+			if not moved and former._outOfFlow and #former._outOfFlow > 0 then
+				moved = true
+				elsewhere:insertChild(box)
+			end
+			return 10, 10
+		end)
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, {
+			former,
+			Node.new({ flexDirection = "column" }, { mover }),
+		})
+		Flow.computeLayout(root)
+		assert.eq(moved, true)
+		assert.eq(root:isDirty(), true)
+	end)
+
+	suite:case("are placed in a content box that a wide scrollbar leaves empty", function(assert)
+		-- As for an item in flow, the content box starts and ends at its padding, and is never negative.
+		const style: Flow.StyleInput =
+			{ flexWrap = "wrap-reverse", height = 12, width = 50, overflow = "scroll", scrollbarWidth = 15 }
+		const box = Node.new({ position = "absolute", width = 5, height = 5 })
+		const inFlow = Node.new({ width = 5, height = 5 })
+		Flow.computeLayout(
+			Node.new({ position = "relative" }, { Node.new(style, { box }), Node.new(style, { inFlow }) })
+		)
+		assert.eq(box.layout.y, inFlow.layout.y)
+		assert.eq(box.layout.y, -5)
+
+		const column: Flow.StyleInput = {
+			flexDirection = "column",
+			alignItems = "flex-end",
+			width = 0,
+			height = 50,
+			overflow = "scroll",
+			scrollbarWidth = 15,
+		}
+		const columnBox = Node.new({ position = "absolute", width = 5, height = 5 })
+		const columnInFlow = Node.new({ width = 5, height = 5 })
+		Flow.computeLayout(
+			Node.new({ position = "relative" }, { Node.new(column, { columnBox }), Node.new(column, { columnInFlow }) })
+		)
+		assert.eq(columnBox.layout.x, columnInFlow.layout.x)
+		assert.eq(columnBox.layout.x, -5)
+	end)
+
+	suite:case("collapse onto their static position when it is before the containing block", function(assert)
+		const box = Node.new({ position = "absolute", width = 10, height = 10, alignSelf = "safe end" })
+		const parent = Node.new({ marginTop = -50, height = 20, width = 100 }, { box })
+		Flow.computeLayout(Node.new({ position = "relative", width = 300, height = 300 }, { parent }))
+		assert.eq(box.layout.y, 20)
+	end)
+
+	suite:case("leave the scrollbar of a right-to-left root out of the initial containing block", function(assert)
+		const box = Node.new({ position = "fixed", left = 0, top = 0, width = 10, height = 10 })
+		const root = Node.new(
+			{ direction = "rtl", width = 100, height = 50, overflowY = "scroll", scrollbarWidth = 15 },
+			{ box }
+		)
+		Flow.computeLayout(root)
+		assert.eq(box.layout.x, 15)
 	end)
 end)
