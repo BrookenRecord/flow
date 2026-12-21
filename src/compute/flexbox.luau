@@ -2024,15 +2024,16 @@ const function scrollableOverflow(
 			itemStart = vector.min((node._overflowStart + node._borderStart) * visible, vector.zero)
 			itemEnd = vector.max((node._overflowEnd + node._borderStart) * visible, size)
 		end
-		-- CSS Overflow 3 counts the margin area of every flex item, and ignores border boxes with zero area. Chrome 156
-		-- counts margin areas only in scroll containers, so that elsewhere an empty item makes no overflow. Flow follows
-		-- Chrome here.
-		if not isScroller and (itemEnd.x <= 0 or itemEnd.y <= 0) then
-			continue
-		end
+		-- CSS Overflow 3 counts the margin area of every flex item. Only border boxes with zero area are left out, and
+		-- an empty item's margin area is not a border box, so it counts too. Chrome 156 counts margin areas only in
+		-- scroll containers, so that elsewhere an empty item makes no overflow. Flow follows the specification in every
+		-- box, so that hosts have one rule, and so that a box keeps its scroll size when it becomes a scroll container.
 		itemStart += position
 		itemEnd += position
-		if isScroller then
+		if not isScroller then
+			itemStart = vector.min(itemStart, position - vector.max(items.marginStart[index], vector.zero))
+			itemEnd = vector.max(itemEnd, position + size + vector.max(items.marginEnd[index], vector.zero))
+		else
 			-- The margin of an item and the padding after it can be scrolled to as well.
 			const outerStart = position - vector.max(paddingStart + items.marginStart[index], vector.zero)
 			const outerEnd = position + size + vector.max(paddingEnd + items.marginEnd[index], vector.zero)

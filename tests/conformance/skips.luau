@@ -44,6 +44,12 @@ const TRUNCATION = "Needs Chrome's flooring of each derived size to its unit: th
 -- the specification in every box. See `scrollEdges` in `src/compute/content.luau`.
 const FLEX_SCROLL_ORIGIN = "Flow follows CSS Overflow 3 and counts the overflow of every flex container from its "
 	.. "main-start cross-start corner, while Chrome 156 uses only direction in boxes that are not scroll containers"
+-- CSS Overflow 3, 2.2: the scrollable overflow area takes in the margin areas of flex items. It leaves out border boxes
+-- with zero area, but not margin areas, so an empty item counts too. Chrome 156 counts margin areas only in scroll
+-- containers. Flow follows the specification in every box. See `scrollableOverflow` in `src/compute/flexbox.luau`.
+-- https://www.w3.org/TR/css-overflow-3/#scrollable
+const FLEX_MARGIN_AREA = "Flow follows CSS Overflow 3 and counts the margin area of every flex item, also an empty one, "
+	.. "in every box, while Chrome 156 does so only in scroll containers"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
@@ -162,13 +168,21 @@ const skips: { [string]: { [string]: string } } = {
 const scrollSizes: { [string]: { [string]: string } } = {
 	aspectRatio = {
 		random_65_1 = FLEX_SCROLL_ORIGIN,
+		random_92_1 = FLEX_MARGIN_AREA,
+		random_519_2 = FLEX_MARGIN_AREA,
+		random_694_2 = FLEX_MARGIN_AREA,
 		random_872_1 = FLEX_SCROLL_ORIGIN,
 		random_980_1 = FLEX_SCROLL_ORIGIN,
 		random_1117_2 = FLEX_SCROLL_ORIGIN,
 		random_1559_1 = FLEX_SCROLL_ORIGIN,
 		random_1977_1 = FLEX_SCROLL_ORIGIN,
 		random_2024_1 = FLEX_SCROLL_ORIGIN,
+		random_2391_1 = FLEX_MARGIN_AREA,
+		random_2400_2 = FLEX_MARGIN_AREA,
+		random_2432_1 = FLEX_MARGIN_AREA,
 		random_3251_1 = FLEX_SCROLL_ORIGIN,
+		random_3356_1 = FLEX_MARGIN_AREA,
+		random_3571_1 = FLEX_MARGIN_AREA,
 		random_3884_1 = FLEX_SCROLL_ORIGIN,
 	},
 	balance = {
@@ -176,6 +190,8 @@ const scrollSizes: { [string]: { [string]: string } } = {
 	},
 	scroll = {
 		column_reverse_visible = FLEX_SCROLL_ORIGIN,
+		empty_item_margin_visible = FLEX_MARGIN_AREA,
+		empty_item_visible = FLEX_MARGIN_AREA,
 		row_reverse_rtl_visible = FLEX_SCROLL_ORIGIN,
 		row_reverse_visible = FLEX_SCROLL_ORIGIN,
 		wrap_reverse_column_ltr_visible = FLEX_SCROLL_ORIGIN,

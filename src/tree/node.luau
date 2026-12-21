@@ -81,15 +81,16 @@ export type Layout = {
 	read unroundedContentHeight: number,
 
 	--- The width of what can be scrolled to, as `scrollWidth` in a browser: the content, with whatever sticks out of
-	--- it, and never less than the box it is seen through, inside the border and scrollbars. A box is scrolled from the
-	--- corner where its content starts, and what lies beyond that corner does not count: on the left, or on the right in
-	--- a right-to-left box or where a reversed flex direction or `wrap-reverse` starts the content. A scroll container
-	--- can also be scrolled to the padding after its content.
-	--- https://drafts.csswg.org/cssom-view/#dom-element-scrollwidth
+	--- it, and never less than the box it is seen through, inside the border and scrollbars. The content includes the
+	--- margins of flex items, also of empty ones. A box is scrolled from the corner where its content starts, and what
+	--- lies beyond that corner does not count: on the left, or on the right in a right-to-left box or where a reversed
+	--- flex direction or `wrap-reverse` starts the content. A scroll container can also be scrolled to the padding
+	--- after its content.
+	--- https://drafts.csswg.org/cssom-view/#dom-element-scrollwidth https://www.w3.org/TR/css-overflow-3/#scrollable
 	---
-	--- Chrome 156 takes the corner from `direction` alone in boxes that are not scroll containers. Flow follows the flex
-	--- direction in every box, so that hosts have one rule, and so that a box keeps its scroll size when it becomes a
-	--- scroll container.
+	--- In boxes that are not scroll containers, Chrome 156 takes the corner from `direction` alone, and leaves out the
+	--- margins of flex items. Flow follows the flex direction and CSS Overflow 3 in every box, so that hosts have one
+	--- rule, and so that a box keeps its scroll size when it becomes a scroll container.
 	---
 	--- Rounded by its edges, so that the area ends where the rounded box of its last content does. Chrome 156 rounds
 	--- the size instead, which can differ by a pixel.
