@@ -397,6 +397,11 @@ const function layOutBox(
 		height = availableHeight
 	end
 
+	-- Percentages in the box resolve against a height that does not come from its content. One that the content made
+	-- larger than the ratio gives is not definite, as in flexbox, though Chrome resolves them against the height from the
+	-- ratio.
+	local isGrownByContent = false
+
 	-- CSS Sizing 4, 4.2. Effects on Automatic Sizes: a side without a size of its own gets one from the other through the
 	-- aspect ratio. Where neither has one, the width comes from the content, within the limits that pass to it from the
 	-- height (4.4) and apply before its own. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic
@@ -455,13 +460,14 @@ const function layOutBox(
 					decided,
 					availableHeight
 				)
-				fromRatio = clamp(math.max(fromRatio, math.min(measured.y, maximumY)), minimumY, maximumY)
+				const grown = clamp(math.max(fromRatio, math.min(measured.y, maximumY)), minimumY, maximumY)
+				isGrownByContent = grown > fromRatio
+				fromRatio = grown
 			end
 			height = fromRatio
 		end
 	end
-	-- Percentages in the box resolve against a height that does not come from its content.
-	const isHeightDefinite = height ~= nil
+	const isHeightDefinite = height ~= nil and not isGrownByContent
 
 	-- The width comes first, because the height can depend on it, as that of text or of percentages in the content does.
 	if not width then

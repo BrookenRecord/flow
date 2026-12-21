@@ -238,7 +238,27 @@ const function findUselessSkips(
 	return useless
 end
 
+--- The cases of one of Flow's own suites: each tree with the layout that `lute run recordChrome` recorded for its name.
+const function fromRecording(trees: { read Tree }, layouts: { read [string]: Expected }): { Case }
+	const cases: { Case } = {}
+	for _, tree in trees do
+		const expected = layouts[tree.name]
+		if expected == nil then
+			error(`No layout is recorded for {tree.name}: run \`lute run recordChrome\``, 0)
+		end
+		table.insert(cases, {
+			name = tree.name,
+			rounding = false,
+			viewport = tree.viewport,
+			input = tree.input,
+			expected = expected,
+		})
+	end
+	return cases
+end
+
 return table.freeze({
 	createChecks = createChecks,
+	fromRecording = fromRecording,
 	findUselessSkips = findUselessSkips,
 })

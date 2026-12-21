@@ -765,11 +765,10 @@ const function intrinsicRowSize(
 					then measureMain(node, true, height, isDefinite, innerWidth, percentHeight, minConstraint, room)
 					else content
 				-- With an aspect ratio and a definite height, both contributions are the width that the ratio gives,
-				-- which the min-content size can only add to (CSS Sizing 4, 4.2 and 4.3). Chrome keeps the contributions
-				-- of the content where the width is a sizing keyword that the content decides.
+				-- which the min-content size can only add to (CSS Sizing 4, 4.2 and 4.3).
 				-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic
 				const ratio = style.aspectRatio
-				if ratio and height and not isContentKeyword(style.width) then
+				if ratio and height then
 					const smallest = if constraint == -math.huge and not hasSizingKeyword
 						then content
 						else measureMain(
@@ -934,21 +933,32 @@ end
 
 --- Whether the height that an item gets counts as definite, so that percentages in its children may resolve against it.
 --- 9.8. Definite and Indefinite Sizes: https://www.w3.org/TR/css-flexbox-1/#definite-sizes
-const function isHeightDefinite(items: Items, index: number, isRow: boolean, isMainDefinite: boolean): boolean
-	if isRow then
-		-- The line has its cross size by the time the item is laid out, so a stretched item does too.
-		-- So does one that the aspect ratio gives, as in Chrome. Where the content or the line made an item with an aspect
-		-- ratio taller than that, Chrome resolves percentages against the height from the ratio. That is not a known
-		-- height here, so they do not resolve.
-		if items.preferredCross[index] ~= false then
-			return true
-		end
-		if const ratio = items.nodes[index]._style.aspectRatio then
-			return items.targetCross[index] <= transfer(items, index, false, false, ratio, items.targetMain[index])
-		end
-		return items.crossSizing[index] == STRETCHED
+---
+--- `isLineHeightDefinite` is whether the height that items get theirs from is definite: the inner height of a column, or
+--- the cross size of the line of a row, which is the inner height of a row that does not wrap.
+const function isHeightDefinite(items: Items, index: number, isRow: boolean, isLineHeightDefinite: boolean): boolean
+	if not isRow then
+		return isLineHeightDefinite or items.isBaseDefinite[index]
 	end
-	return isMainDefinite or items.isBaseDefinite[index]
+	if items.preferredCross[index] ~= false then
+		return true
+	end
+	-- The line has its cross size by the time the item is laid out, so a stretched item does too. Chrome makes an
+	-- exception of an item with an aspect ratio, unless the line is the inner height of the container and that is
+	-- definite.
+	const isStretched = items.crossSizing[index] == STRETCHED
+	if isStretched and isLineHeightDefinite then
+		return true
+	end
+	const ratio = items.nodes[index]._style.aspectRatio
+	if not ratio then
+		return isStretched
+	end
+	-- Otherwise an item with an aspect ratio has a definite height where the ratio gives it, within its limits, as in
+	-- Chrome. Where the content or the line made it taller than that, Chrome resolves percentages against the height from
+	-- the ratio. That is not a known height here, so they do not resolve.
+	const fromRatio = transfer(items, index, false, false, ratio, items.targetMain[index])
+	return items.targetCross[index] <= clamp(fromRatio, items.minCross[index], items.maxCross[index])
 end
 
 --- 9.4. Cross Size Determination, step 7: the hypothetical cross size of each item.
@@ -966,7 +976,7 @@ const function determineHypotheticalCrossSizes(
 	percentHeight: number?,
 	lineCross: number?,
 	availableCross: number,
-	isMainDefinite: boolean
+	isLineHeightDefinite: boolean
 )
 	for index = 1, count do
 		-- A stretched item gets the cross size of the line. When that is known already, its content does not matter, but
@@ -989,11 +999,14 @@ const function determineHypotheticalCrossSizes(
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
 		-- Chrome applies this only to a size that is `auto`, or a sizing keyword that the content decides, which acts as
 		-- `auto` in the block axis of a row. A percentage that acts as `auto` does not count.
-		const crossStyle = if isRow then style.height else style.width
-		const isContentKeywordCross = isContentKeyword(crossStyle)
-		const isContentMinimum = items.minCross[index] == -math.huge
-			and not isScrollContainer(style)
-			and (crossStyle == AUTO or isContentKeywordCross)
+		local isContentKeywordCross, isContentMinimum = false, false
+		if ratio then
+			const crossStyle = if isRow then style.height else style.width
+			isContentKeywordCross = isContentKeyword(crossStyle)
+			isContentMinimum = items.minCross[index] == -math.huge
+				and not isScrollContainer(style)
+				and (crossStyle == AUTO or isContentKeywordCross)
+		end
 		if preferred then
 			size = preferred
 		elseif ratio then
@@ -1029,7 +1042,7 @@ const function determineHypotheticalCrossSizes(
 					true,
 					nil,
 					main,
-					isHeightDefinite(items, index, false, isMainDefinite),
+					isHeightDefinite(items, index, false, isLineHeightDefinite),
 					innerWidth,
 					percentHeight,
 					if ratio and not isContentKeywordCross then -math.huge else room,
@@ -1191,7 +1204,7 @@ end
 --- An item of a row can be stretched by a height of `stretch` and still take part in baseline alignment. Chrome then
 --- places it by its baseline at the stretched height, which is definite, also where it is alone in its line and where
 --- the height does not change. The line keeps the cross size that the hypothetical height gave. `parentWidth` and
---- `isMainDefinite` are as for the final layout of the items, which gives the same baseline.
+--- `isLineHeightDefinite` are as for the final layout of the items, which gives the same baseline.
 const function determineUsedCrossSizes(
 	items: Items,
 	first: number,
@@ -1203,7 +1216,7 @@ const function determineUsedCrossSizes(
 	parentWidth: number?,
 	percentHeight: number?,
 	availableWidth: number,
-	isMainDefinite: boolean
+	isLineHeightDefinite: boolean
 )
 	for index = first, last do
 		const sizing = items.crossSizing[index]
@@ -1221,7 +1234,7 @@ const function determineUsedCrossSizes(
 					true,
 					width,
 					cross,
-					isHeightDefinite(items, index, true, isMainDefinite),
+					isHeightDefinite(items, index, true, isLineHeightDefinite),
 					parentWidth,
 					percentHeight,
 					width,
@@ -1499,7 +1512,7 @@ const function layOutItems(
 	container: Style,
 	isRow: boolean,
 	isReverse: boolean,
-	isMainDefinite: boolean,
+	isLineHeightDefinite: boolean,
 	parentWidth: number?,
 	innerWidth: number,
 	percentHeight: number?,
@@ -1524,7 +1537,7 @@ const function layOutItems(
 			true,
 			width,
 			height,
-			isHeightDefinite(items, index, isRow, isMainDefinite),
+			isHeightDefinite(items, index, isRow, isLineHeightDefinite),
 			parentWidth,
 			percentHeight,
 			width,
@@ -1569,7 +1582,7 @@ const function firstBaseline(
 	isReverse: boolean,
 	isWrapReverse: boolean,
 	isLaidOut: boolean,
-	isMainDefinite: boolean,
+	isLineHeightDefinite: boolean,
 	contentTop: number,
 	innerWidth: number?,
 	percentHeight: number?,
@@ -1607,7 +1620,7 @@ const function firstBaseline(
 		true,
 		width,
 		itemHeight,
-		isHeightDefinite(items, chosen, isRow, isMainDefinite),
+		isHeightDefinite(items, chosen, isRow, isLineHeightDefinite),
 		innerWidth,
 		percentHeight,
 		width,
@@ -1888,6 +1901,8 @@ const function flexbox(
 	-- sizes of their items, and only then stretch to fill it. https://www.w3.org/TR/css-flexbox-1/#flex-lines
 	const isWrap = container.flexWrap ~= "nowrap"
 	const isWrapReverse = container.flexWrap == "wrap-reverse"
+	-- Whether the height that items get theirs from is definite: see `isHeightDefinite`.
+	const isLineHeightDefinite = percentHeight ~= nil and not (isRow and isWrap)
 	-- Lines break against the inner main size. A column that is laid out breaks them against its height even where that
 	-- is not definite, as in Chrome. A column that is only measured does so only where its height is definite. Otherwise
 	-- it breaks them against the height or maximum height in its style, even where the parent applies those and only
@@ -2066,7 +2081,7 @@ const function flexbox(
 		percentHeight,
 		knownLineCross,
 		availableCross,
-		percentMain ~= nil
+		isLineHeightDefinite
 	)
 
 	-- Step 8: the cross size of each line, which needs the baselines of the items first. The line of a container that does
@@ -2145,7 +2160,7 @@ const function flexbox(
 			knownInnerWidth,
 			percentHeight,
 			availableCross,
-			percentMain ~= nil
+			isLineHeightDefinite
 		)
 		first = lineLast[line] + 1
 	end
@@ -2179,7 +2194,7 @@ const function flexbox(
 			isReverse,
 			isWrapReverse,
 			false,
-			percentMain ~= nil,
+			isLineHeightDefinite,
 			insetStart.y,
 			knownInnerWidth,
 			percentHeight,
@@ -2201,7 +2216,7 @@ const function flexbox(
 			style,
 			isRow,
 			isReverse,
-			percentMain ~= nil,
+			isLineHeightDefinite,
 			knownInnerWidth,
 			innerSize.x,
 			percentHeight,
@@ -2237,7 +2252,7 @@ const function flexbox(
 			isReverse,
 			isWrapReverse,
 			true,
-			percentMain ~= nil,
+			isLineHeightDefinite,
 			insetStart.y,
 			knownInnerWidth,
 			percentHeight,

@@ -8,7 +8,14 @@ const BLOCK = "Needs block layout"
 const GRID = "Needs grid layout"
 -- Chrome recorded the text of these cases in a flex container, where it is an anonymous item that stretches to the height
 -- from the aspect ratio. A leaf with an aspect ratio grows with its content instead, as a block does.
-const TEXT_ITEM = "Needs text with an aspect ratio to stretch to it as an anonymous flex item"
+const TEXT_ITEM = "Needs the text node to be a flex container, whose text stretches to the height from the aspect ratio"
+-- Chrome resolves percentages in a box with an aspect ratio against the height from the ratio, also where the content made
+-- the box taller. Flow takes that height as not definite, so they do not resolve.
+const RATIO_PERCENTAGE = "Needs percentages to resolve against the height from the aspect ratio of a box that grew"
+-- Chrome takes the stretched height of an item with an aspect ratio as definite in some lines whose cross size is not
+-- definite, as where the stretch makes it taller, but not in others, as in a container that is stretched itself.
+const RATIO_STRETCH =
+	"Needs the rule by which Chrome takes the stretched height of an item with an aspect ratio as definite"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
@@ -78,6 +85,16 @@ const skips: { [string]: { [string]: string } } = {
 
 		absolute_aspect_ratio_fill_max_height = TEXT_ITEM,
 		aspect_ratio_flex_row_fill_max_height = TEXT_ITEM,
+	},
+	aspectRatio = {
+		abs_grown_pct_col = RATIO_PERCENTAGE,
+		abs_grown_pct_row = RATIO_PERCENTAGE,
+		inflow_col_grown_pct = RATIO_PERCENTAGE,
+		row_pct_in_ratio_item_tall = RATIO_PERCENTAGE,
+
+		random_2103_2 = RATIO_STRETCH,
+		stretch_pct_line_from_sibling = RATIO_STRETCH,
+		stretch_pct_wrap_definite = RATIO_STRETCH,
 	},
 }
 

@@ -5,11 +5,13 @@ const Contract = require("./contract")
 const Counters = require("../tree/counters")
 const Length = require("../style/length")
 const Node = require("../tree/node")
+const Style = require("../style/style")
 const describe = require("../describe")
 
 type AvailableSpace = Node.AvailableSpace
 type MeasureFunction = Node.MeasureFunction
 type Node = Node.Node
+type Style = Style.Style
 
 const AUTO = Length.AUTO
 const MIN_CONTENT = Length.MIN_CONTENT
@@ -18,6 +20,11 @@ const FIT_CONTENT = Length.FIT_CONTENT
 
 const function clamp(size: number, minimum: number, maximum: number): number
 	return math.max(minimum, math.min(size, maximum))
+end
+
+const function isScrollContainer(style: Style): boolean
+	const x, y = style.overflowX, style.overflowY
+	return x == "hidden" or x == "scroll" or y == "hidden" or y == "scroll"
 end
 
 --- Converts available space to the form a measure function takes. `limited` is that space within the node's minimum and
@@ -130,12 +137,7 @@ const function leaf(
 			-- 4.3. Automatic Content-based Minimum Sizes: content that cannot be scrolled may make the ratio-dependent axis
 			-- larger, up to its maximum, unless the style sets a minimum there.
 			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
-			const canGrow = not (
-				style.overflowX == "hidden"
-				or style.overflowX == "scroll"
-				or style.overflowY == "hidden"
-				or style.overflowY == "scroll"
-			)
+			const canGrow = not isScrollContainer(style)
 			if height then
 				-- Chrome takes the width to be the ratio-dependent axis wherever the height is definite, also where the
 				-- width has a size of its own, and lets the content make it wider.
@@ -196,7 +198,9 @@ const function leaf(
 		const layout, editsAtStart = Counters.running, Counters.editsAtStart
 		-- A size from the aspect ratio that the content may add to is the room for the content, not a size it must have.
 		const space = vector.create(width or ratioWidth or availableWidth, height or availableHeight)
-		const transferred = vector.max(transferredMinimum, vector.min(space, transferredMaximum))
+		const transferred = if ratio
+			then vector.max(transferredMinimum, vector.min(space, transferredMaximum))
+			else space
 		const limited = vector.max(minimum, vector.min(transferred, maximum))
 		const insideWidth, insideHeight = Content.sizeInside(limited, contentInset)
 		const measuredWidth, measuredHeight, measuredBaseline = measure(
@@ -233,9 +237,12 @@ const function leaf(
 		contentHeight = Content.roundUp(measuredHeight)
 	end
 
-	local naturalWidth = clamp(contentWidth + contentInset.x, transferredMinimum.x, transferredMaximum.x)
-	if ratioWidth then
-		naturalWidth = math.max(ratioWidth, math.min(naturalWidth, maximum.x))
+	local naturalWidth = contentWidth + contentInset.x
+	if ratio then
+		naturalWidth = clamp(naturalWidth, transferredMinimum.x, transferredMaximum.x)
+		if ratioWidth then
+			naturalWidth = math.max(ratioWidth, math.min(naturalWidth, maximum.x))
+		end
 	end
 	const usedWidth = width or clamp(naturalWidth, minimum.x, maximum.x)
 	local naturalHeight = contentHeight + contentInset.y

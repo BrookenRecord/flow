@@ -757,6 +757,24 @@ test.suite("Flexbox aspect ratios", function(suite)
 			{ { 0, 0, 300, 220 }, { 0, 0, 0, 220 }, { 0, 0, 0, 220 }, { 0, 0, 0, 220 } }
 		)
 	end)
+
+	suite:case("leave percentages unresolved in an item whose content made it taller than its ratio", function(assert)
+		-- Chrome resolves the percentage against the height of 30 from the ratio, which gives 15 and makes the item 55
+		-- tall, with the second child below the first. Flow measures the item that way too, but lays out its children in
+		-- a height that is not definite, so the percentage does not resolve. A change to either shows here.
+		assert.eq(
+			layOut({
+				style = { width = 300, alignItems = "flex-start" },
+				children = {
+					{
+						style = { width = 60, aspectRatio = 2, flexDirection = "column" },
+						children = { { style = { width = 5, height = "50%" } }, { style = { width = 5, height = 40 } } },
+					},
+				},
+			}),
+			{ { 0, 0, 300, 55 }, { 0, 0, 60, 55 }, { 0, 0, 5, 0 }, { 0, 0, 5, 40 } }
+		)
+	end)
 end)
 
 type AlignContent = index<Flow.StyleInput, "alignContent">
