@@ -250,7 +250,8 @@ Put results in the pull request, not in docs or comments.
   in between and measure functions may yield. A layout that raises keeps its set, which is then collected. Entries past
   the current count are stale, so code never reads them. The pool drops a set that no container took in the last few layouts,
   and a large set that no container filled by half in that time. Trees that are laid out again then allocate nothing, and
-  a tree that is gone does not keep its memory.
+  a tree that is gone does not keep its memory. Working arrays that one step uses without calling out, such as those
+  for balancing lines, have a pool of their own: the step takes a set and gives it back before it returns.
 - **Comments outline an algorithm by its specification.** Each stage starts with the section, the step and a link. Code in
   `src/` refers to specifications, and where Chrome departs from them says so. It never refers to Taffy or Yoga.
 - **Shared passes** surround the algorithms: root, leaf, hidden, cached, out-of-flow and rounding.

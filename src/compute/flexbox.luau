@@ -191,10 +191,85 @@ const SMALL_SET = 64
 local age = 0
 local lastLayout = 0
 
+--- The working arrays of `balanceLines`. Entries past the number of items are stale, and none is read before it is
+--- written. Balancing calls nothing that could yield or lay out another container, so a set is taken and given back
+--- within one call, and the pool rarely holds more than one.
+type Balance = {
+	--- The most numbers that an array of the set has held, which is how much memory it takes. `ends` holds the most.
+	capacity: number,
+	--- As for `Items`.
+	lastTaken: number,
+	lastFilled: number,
+	--- Callers write the size of each item here. `balanceLines` turns them into sums: of the sizes of the items up to
+	--- this one, each with a gap after it.
+	read sums: { number },
+	--- Whether the size of the item is 0.
+	read isZero: { boolean },
+	--- The fewest lines that the items from this one on fit in: the lines that 9.3 step 5 would collect them into. One
+	--- place more than the items, for none.
+	read fewest: { number },
+	--- The last item of the longest line that starts at this one and fits, or this one if not even it fits.
+	read fitEnd: { number },
+	--- The items after which a line may end and an item that is not 0 follows, in order.
+	read nonzeroEnds: { number },
+	--- The least sum of squared line lengths of the items from this one on, in one line fewer, and in this many lines.
+	previous: { number },
+	current: { number },
+	--- For each number of lines from 2 up and each first item, the last item of the first line that gives the least sum.
+	read ends: { number },
+}
+
+const function createBalance(): Balance
+	return {
+		capacity = 0,
+		lastTaken = 0,
+		lastFilled = 0,
+		sums = {},
+		isZero = {},
+		fewest = {},
+		fitEnd = {},
+		nonzeroEnds = {},
+		previous = {},
+		current = {},
+		ends = {},
+	}
+end
+
+--- Sets of `Balance` that no container is using, kept and dropped by the rules for `pool`.
+const balancePool: { Balance } = {}
+
+const function takeBalance(): Balance
+	const balance = table.remove(balancePool) or createBalance()
+	balance.lastTaken = age
+	return balance
+end
+
+--- Gives a set back after `balanceLines` shared `count` items between `lineCount` lines.
+const function releaseBalance(balance: Balance, count: number, lineCount: number)
+	-- `ends` has a place for each item and each line but the last, and the other arrays one for each item. With a line
+	-- for each item, `balanceLines` writes no `ends`.
+	const used = if lineCount == count then count else count * math.max(lineCount - 1, 1)
+	const capacity = math.max(balance.capacity, used)
+	balance.capacity = capacity
+	if used * 2 >= capacity then
+		balance.lastFilled = age
+	end
+	if capacity <= SMALL_SET or age - balance.lastFilled <= STALE_LAYOUTS then
+		table.insert(balancePool, balance)
+	end
+end
+
 const function take(): Items
 	if Counters.layouts ~= lastLayout then
 		lastLayout = Counters.layouts
 		age += 1
+		-- Balancing does not take sets on every layout, so its old sets are dropped here.
+		while const balance = balancePool[1] do
+			if age - balance.lastTaken <= STALE_LAYOUTS then
+				break
+			end
+			table.remove(balancePool, 1)
+		end
 	end
 	const now = age
 	-- The bottom of the pool holds the sets that were given back longest ago.
@@ -845,6 +920,258 @@ const function collectLines(items: Items, count: number, canBreak: boolean, gap:
 	lines += 1
 	lineLast[lines] = count
 	return lines
+end
+
+-- The largest finite 32-bit number. Sizes are capped at it, so that sums of them stay numbers.
+const LARGEST_SIZE = 3.4028234663852886e38
+
+--- The length of the line from item `first` to item `last`, from the sums of `balanceLines`.
+const function lineLength(sums: { number }, gap: number, first: number, last: number): number
+	return sums[last] - (if first > 1 then sums[first - 1] else 0) - gap
+end
+
+--- The square of the length of the line from item `first` to item `last`, or `math.huge` if it holds more than one item
+--- and is longer than `limitUnits`, in 1/64 px.
+const function lineCost(sums: { number }, gap: number, limitUnits: number, first: number, last: number): number
+	const length = lineLength(sums, gap, first, last)
+	if last > first and toUnits(length) > limitUnits then
+		return math.huge
+	end
+	return length * length
+end
+
+--- One row of the search in `balanceLines`: the least sum for each first item from `startLow` to `startHigh`, in the
+--- number of lines that `offset` stands for. The last item of the first line is one of `nonzeroEnds` from `columnLow`
+--- up to before `columnHigh`, or the one end before an item of size 0 that the rule for those allows.
+---
+--- The largest best end among `nonzeroEnds` does not decrease as the first item moves on, because the cost of a line is
+--- the square of a length that grows with its end and shrinks with its start. So the best end for the middle start
+--- splits the ends in two, one part for the starts before it and one for those after. Ends before items of size 0 do
+--- not keep that order, which is why they are compared on their own.
+const function fillRow(
+	balance: Balance,
+	gap: number,
+	limitUnits: number,
+	maxEnd: number,
+	offset: number,
+	startLow: number,
+	startHigh: number,
+	columnLow: number,
+	columnHigh: number
+)
+	const sums, nonzeroEnds, previous = balance.sums, balance.nonzeroEnds, balance.previous
+	const start = startLow + (startHigh - startLow) // 2
+
+	-- The first end that leaves the line at least one item.
+	local low, high = columnLow, columnHigh
+	while low < high do
+		const middle = (low + high) // 2
+		if nonzeroEnds[middle] < start then
+			low = middle + 1
+		else
+			high = middle
+		end
+	end
+	const firstColumn = low
+
+	local least = math.huge
+	local bestColumn = 0
+	for column = firstColumn, columnHigh - 1 do
+		const last = nonzeroEnds[column]
+		const cost = lineCost(sums, gap, limitUnits, start, last)
+		if cost == math.huge then
+			-- No longer line fits either.
+			break
+		end
+		const total = cost + previous[last + 1]
+		-- `<=` keeps the largest end that gives the least sum, which puts the most items in the earliest lines.
+		if total <= least then
+			least = total
+			bestColumn = column
+		end
+	end
+
+	-- The one end before an item of size 0 that the rule allows: the line made as long as it fits, and as the lines after
+	-- it, which need one item each, allow. An earlier end could take the item of size 0, and a later one does not fit.
+	local bestEnd = if bestColumn > 0 then nonzeroEnds[bestColumn] else 0
+	const zeroEnd = math.min(balance.fitEnd[start], maxEnd)
+	if balance.isZero[zeroEnd + 1] then
+		const total = lineCost(sums, gap, limitUnits, start, zeroEnd) + previous[zeroEnd + 1]
+		if total < least or (total == least and bestEnd < zeroEnd) then
+			least = total
+			bestEnd = zeroEnd
+		end
+	end
+	balance.current[start] = least
+	balance.ends[offset + start] = if bestEnd > 0 then bestEnd else start
+
+	if start > startLow then
+		const high = if bestColumn > 0 then bestColumn + 1 else columnHigh
+		fillRow(balance, gap, limitUnits, maxEnd, offset, startLow, start - 1, columnLow, high)
+	end
+	if start < startHigh then
+		const low = if bestColumn > 0 then bestColumn else firstColumn
+		fillRow(balance, gap, limitUnits, maxEnd, offset, start + 1, startHigh, low, columnHigh)
+	end
+end
+
+--- CSS Flexbox 2, 9.3. Main Size Determination, step 5, for a container that balances: collects the items into as many
+--- lines as 9.3 step 5 would, with sizes below 0 taken as 0, or into `fewestLines` if that is more, but no more lines
+--- than items. https://drafts.csswg.org/css-flexbox-2/#algo-line-break
+---
+--- CSS Flexbox 2, 9.7. Balancing Flex Items: of the ways to share the items between that many lines in order, each
+--- with at least one item and none longer than `limit` unless it holds one item, this picks the one with the least sum
+--- of squared differences between the lengths of the lines and the limit. An item of size 0 ends a line rather than
+--- starting the next, unless that line holds one item that does not fit or no way of sharing the rest is left. Ties go to
+--- the way that puts the most items in the first line, then in the second, and so on.
+--- https://drafts.csswg.org/css-flexbox-2/#algo-balance
+---
+--- Chrome departs from the specification for items of size 0. In a row 100 wide with a gap of 10, it shares items of 70,
+--- 0 and 20 as 70 | 0, 20 rather than 70, 0 | 20. It puts four items of size 0 with `flexLineCount = 2` in four lines,
+--- more than wrapping or the line count asks for. Flow follows the specification, because that result contradicts
+--- Chrome's own count of lines.
+---
+--- Each way has the same number of lines, the same sum of sizes and the same gaps, so the sum of squared differences is
+--- least where the sum of squared lengths is. That needs no limit, so a limit of `math.huge` evens the lines out.
+--- Numbers are 64-bit, in which sums of 32-bit sizes are exact enough that ways that balance equally compare equal and
+--- the tie rule decides. Lines fit if they do in 1/64 px, as in `collectLines`.
+---
+--- For each number of lines and each first item of the items left, the search tries the ends of the first line. The
+--- specification notes that trying every end is too slow. `fillRow` halves the ends to try, which takes time in
+--- proportion to the lines times the items times the logarithm of the items, rather than the square of the items.
+---
+--- The sizes of the items are in `balance.sums`, from 1 to `count`, which is at least 1. Writes the last item of each line
+--- to `lineLast`, and returns the number of lines.
+const function balanceLines(
+	balance: Balance,
+	count: number,
+	gap: number,
+	limit: number,
+	fewestLines: number,
+	lineLast: { number }
+): number
+	const sums, isZero, fewest, fitEnd = balance.sums, balance.isZero, balance.fewest, balance.fitEnd
+	const limitUnits = toUnits(limit)
+	local sum = 0
+	for index = 1, count do
+		const size = clamp(sums[index], 0, LARGEST_SIZE)
+		sum += size + gap
+		sums[index] = sum
+		isZero[index] = size == 0
+	end
+
+	-- The lines that 9.3 step 5 collects the items from each one on into. The first line from an earlier item ends no
+	-- later than that from a later one.
+	fewest[count + 1] = 0
+	local stop = count + 1
+	for start = count, 1, -1 do
+		while stop > start + 1 and toUnits(lineLength(sums, gap, start, stop - 1)) > limitUnits do
+			stop -= 1
+		end
+		fewest[start] = 1 + fewest[stop]
+	end
+	const lineCount = math.max(fewest[1], math.min(fewestLines, count))
+	if lineCount == count then
+		-- One item in each line is the only way: there are as many lines as items, or no two items fit together.
+		for line = 1, count do
+			lineLast[line] = line
+		end
+		return count
+	end
+
+	-- The longest line that fits from each item. A line from a later item ends no earlier.
+	local fit = 1
+	for start = 1, count do
+		fit = math.max(fit, start)
+		while fit < count and toUnits(lineLength(sums, gap, start, fit + 1)) <= limitUnits do
+			fit += 1
+		end
+		fitEnd[start] = fit
+	end
+	const nonzeroEnds = balance.nonzeroEnds
+	local ends = 0
+	for last = 1, count - 1 do
+		if not isZero[last + 1] then
+			ends += 1
+			nonzeroEnds[ends] = last
+		end
+	end
+
+	-- One line holds the items from each one on, if it fits. Each row then adds a line before those.
+	local previous, current = balance.previous, balance.current
+	for start = 1, count do
+		previous[start] = lineCost(sums, gap, limitUnits, start, count)
+	end
+	-- The ends up to `maxEnd` come before this place in `nonzeroEnds`.
+	local columnHigh = ends + 1
+	for lines = 2, lineCount do
+		-- The other lines need one item each.
+		const maxEnd = count - lines + 1
+		-- The items from each of the first few on need more lines than this, even collected as in 9.3 step 5.
+		local firstStart = 1
+		while firstStart < maxEnd and fewest[firstStart] > lines do
+			current[firstStart] = math.huge
+			firstStart += 1
+		end
+		while columnHigh > 1 and nonzeroEnds[columnHigh - 1] > maxEnd do
+			columnHigh -= 1
+		end
+		balance.previous, balance.current = previous, current
+		fillRow(balance, gap, limitUnits, maxEnd, (lines - 2) * count, firstStart, maxEnd, 1, columnHigh)
+		previous, current = current, previous
+	end
+	balance.previous, balance.current = previous, current
+
+	-- The best way, line by line from the first.
+	local start = 1
+	for line = 1, lineCount - 1 do
+		const last = balance.ends[(lineCount - line - 1) * count + start]
+		lineLast[line] = last
+		start = last + 1
+	end
+	lineLast[lineCount] = count
+	return lineCount
+end
+
+--- 9.3. Main Size Determination, step 5, with `flex-wrap: balance`: see `balanceLines`. The size of an item is its outer
+--- hypothetical main size. Returns the number of lines.
+const function collectBalancedLines(
+	items: Items,
+	count: number,
+	gap: number,
+	limit: number,
+	fewestLines: number
+): number
+	if count == 0 then
+		items.lineLast[1] = 0
+		return 1
+	end
+	const balance = takeBalance()
+	const sums, marginMain, hypotheticalMain = balance.sums, items.marginMain, items.hypotheticalMain
+	for index = 1, count do
+		sums[index] = hypotheticalMain[index] + marginMain[index]
+	end
+	const lineCount = balanceLines(balance, count, gap, limit, fewestLines, items.lineLast)
+	releaseBalance(balance, count, lineCount)
+	return lineCount
+end
+
+--- `balanceLines` for sizes in an array, which must not be empty. Returns the number of items in each line.
+const function balanceSizes(sizes: { read number }, limit: number, gap: number, fewestLines: number): { number }
+	const balance = takeBalance()
+	for index, size in sizes do
+		balance.sums[index] = size
+	end
+	const lineLast: { number } = {}
+	const lineCount = balanceLines(balance, #sizes, gap, limit, fewestLines, lineLast)
+	releaseBalance(balance, #sizes, lineCount)
+	const counts = table.create(lineCount, 0)
+	local first = 1
+	for line = 1, lineCount do
+		counts[line] = lineLast[line] - first + 1
+		first = lineLast[line] + 1
+	end
+	return counts
 end
 
 --- 9.7. Resolving Flexible Lengths: grows or shrinks the items of a line to fill the main size of the container.
@@ -1900,15 +2227,35 @@ const function flexbox(
 	const maxMain, maxCross = if isRow then maximum.x else maximum.y, if isRow then maximum.y else maximum.x
 	-- What to size content for: its min-content size only when the width of the container is measured for that.
 	const intrinsicSpace = if isRow and spaceX == -math.huge then -math.huge else math.huge
-	const availableCross = math.min(if isRow then spaceY else spaceX, math.max(maxCross - insetCross, 0))
 	const innerCross = if isRow then innerHeight else innerWidth
 	const percentMain = if isRow then innerWidth else percentHeight
 	const isCrossDefinite = (if isRow then percentHeight else innerWidth) ~= nil
 	const knownMain, knownInnerMain = if isRow then width else height, if isRow then innerWidth else innerHeight
 	-- 6. Flex Lines: a container that wraps is multi-line even if its items fit on one line. Its lines have the cross
 	-- sizes of their items, and only then stretch to fill it. https://www.w3.org/TR/css-flexbox-1/#flex-lines
-	const isWrap = container.flexWrap ~= "nowrap"
-	const isWrapReverse = container.flexWrap == "wrap-reverse"
+	const flexWrap = container.flexWrap
+	const isWrap = flexWrap ~= "nowrap"
+	const isWrapReverse = flexWrap == "wrap-reverse" or flexWrap == "wrap-reverse balance"
+	-- CSS Flexbox 2, 5.2: `balance` shares the items between the lines evenly.
+	-- https://drafts.csswg.org/css-flexbox-2/#valdef-flex-wrap-balance
+	const isBalance = isWrap and (flexWrap == "balance" or flexWrap == "wrap-reverse balance")
+	const lineCountStyle = container.flexLineCount
+
+	-- Gaps between lines resolve against the inner cross size, if it is definite.
+	const crossGap = Length.resolve(
+		if isRow then container.rowGap else container.columnGap,
+		if isRow then percentHeight else innerWidth
+	) or 0
+	-- The room for the items on the cross axis. CSS Flexbox 2, 9.2 step 2, and 6.1: room that is definite is shared between
+	-- `flexLineCount` lines, less the gaps between them, whatever the number of lines turns out to be. Percentages still
+	-- resolve against the inner cross size. The specification does this in every container that wraps. Chrome does it only
+	-- in one that balances, and so does Flow.
+	-- https://drafts.csswg.org/css-flexbox-2/#algo-available
+	-- https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
+	local availableCross = math.min(if isRow then spaceY else spaceX, math.max(maxCross - insetCross, 0))
+	if isBalance and lineCountStyle > 1 and math.isfinite(availableCross) then
+		availableCross = (availableCross - (lineCountStyle - 1) * crossGap) / lineCountStyle
+	end
 	-- Whether the height that items get theirs from is definite: see `isHeightDefinite`.
 	const isLineHeightDefinite = percentHeight ~= nil and not (isRow and isWrap)
 	-- Lines break against the inner main size. A column that is laid out breaks them against its height even where that
@@ -1993,7 +2340,34 @@ const function flexbox(
 		-- Percentages of an unknown width are 0 here, but count for the gaps once the width is known. A height that came
 		-- from the content is never known for percentages, so that the gaps cannot change the size they resolve against.
 		const knownGap = Length.resolve(gapStyle, if isRow then nil else percentMain) or 0
-		if isRow then
+		if isRow and isBalance and lineCountStyle > 1 and intrinsicSpace ~= -math.huge then
+			-- CSS Flexbox 2, 6.1: with nothing to break against, balanced lines are as many as `flexLineCount` asks
+			-- for, and the max-content width is that of the longest. The min-content width is that of the widest
+			-- item, as without balancing. https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
+			const lineCount = collectBalancedLines(items, count, knownGap, math.huge, lineCountStyle)
+			local widest, first = 0, 1
+			for line = 1, lineCount do
+				const last = items.lineLast[line]
+				widest = math.max(
+					widest,
+					intrinsicRowSize(
+						items,
+						first,
+						last,
+						isWrap,
+						knownGap,
+						innerWidth,
+						percentHeight,
+						knownLineCross,
+						isCrossDefinite,
+						intrinsicSpace,
+						availableCross
+					)
+				)
+				first = last + 1
+			end
+			outerMain = insetMain + widest
+		elseif isRow then
 			outerMain = insetMain
 				+ intrinsicRowSize(
 					items,
@@ -2016,9 +2390,11 @@ const function flexbox(
 				outerMain += items.hypotheticalMain[index] + items.marginMain[index]
 			end
 			-- Where a column wraps, Chrome makes it as tall as its longest line, within its limits. The specification keeps
-			-- the height that the limits allow.
-			if columnLimit then
-				const lineCount = collectLines(items, count, true, knownGap, columnLimit)
+			-- the height that the limits allow. Balanced lines without a limit are as many as `flexLineCount` asks for.
+			if columnLimit or (isBalance and lineCountStyle > 1) then
+				const lineCount = if isBalance
+					then collectBalancedLines(items, count, knownGap, columnLimit or math.huge, lineCountStyle)
+					else collectLines(items, count, true, knownGap, columnLimit or math.huge)
 				if lineCount > 1 then
 					local longest, first = 0, 1
 					for line = 1, lineCount do
@@ -2062,14 +2438,16 @@ const function flexbox(
 	const gap = Length.resolve(gapStyle, if isRow then innerMain else percentMain) or 0
 	const knownInnerWidth = if isRow then innerMain else innerWidth
 
-	-- Gaps between lines resolve against the inner cross size, if it is definite.
-	const crossGap = Length.resolve(
-		if isRow then container.rowGap else container.columnGap,
-		if isRow then percentHeight else innerWidth
-	) or 0
-
-	-- Step 5: collects the items into lines.
-	const lineCount = collectLines(items, count, canBreak, gap, columnLimit or innerMain)
+	-- Step 5: collects the items into lines. Lines that balance and have nothing to break against get even lengths.
+	const lineCount = if isBalance
+		then collectBalancedLines(
+			items,
+			count,
+			gap,
+			if canBreak then columnLimit or innerMain else math.huge,
+			lineCountStyle
+		)
+		else collectLines(items, count, canBreak, gap, columnLimit or innerMain)
 	const lineLast = items.lineLast
 
 	-- Step 6: resolves the flexible lengths of each line.
@@ -2327,7 +2705,8 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	-- `wrap-reverse` swaps the cross-start and cross-end of the container. `self-start` and `self-end` follow the
 	-- direction of the child, which only matters where the cross axis is horizontal.
 	const isCrossRtl = not isRow and isRtl
-	const isCrossReversed = (containerStyle.flexWrap == "wrap-reverse") ~= isCrossRtl
+	const flexWrap = containerStyle.flexWrap
+	const isCrossReversed = (flexWrap == "wrap-reverse" or flexWrap == "wrap-reverse balance") ~= isCrossRtl
 	-- Chrome takes `safe` only from the box's own `alignSelf`, and not from the `alignItems` that `auto` stands for,
 	-- although the specification makes `auto` behave as the parent's `align-items` here.
 	local align = alignmentOf(child._style, style)
@@ -2368,6 +2747,8 @@ return table.freeze({
 	compute = flexbox,
 	staticPosition = staticPosition,
 	scrollOrigin = scrollOrigin,
-	--- Only tests read this, to check what the pool keeps.
+	--- Only tests read these, to check what the pools keep and how lines are balanced.
 	pool = pool :: { read Items },
+	balancePool = balancePool :: { read Balance },
+	balanceSizes = balanceSizes,
 })
