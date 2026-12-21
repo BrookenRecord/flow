@@ -1662,12 +1662,13 @@ const function alignMainAxis(
 			return freeSpace / (count + 1), gap + freeSpace / (count + 1)
 		end
 	elseif keyword == "space-around" or keyword == "space-evenly" then
-		-- Without space to distribute between items, these act as `safe center`.
-		-- https://www.w3.org/TR/css-align-3/#distribution-values
-		-- `space-between` acts as `safe flex-start` in the specification, but Chrome lets it overflow at the end.
+		-- Without space to distribute between items, these act as `safe center`, and `space-between` as
+		-- `safe flex-start`. https://www.w3.org/TR/css-align-3/#distribution-values
+		-- Chrome 156 lets `space-between` overflow at the end instead. Flow follows the specification, which keeps
+		-- the start of the content reachable.
 		keyword, isSafe = "center", true
 	elseif keyword == "space-between" then
-		keyword, isSafe = "flex-start", false
+		keyword, isSafe = "flex-start", true
 	end
 	if isSafe and freeSpace < 0 then
 		keyword = "start"
@@ -1797,12 +1798,15 @@ const function alignLines(
 	elseif freeSpace > 0 and lineCount > 1 and keyword == "space-evenly" then
 		before, between = freeSpace / (lineCount + 1), between + freeSpace / (lineCount + 1)
 	else
-		-- Without space to distribute between lines, these act as `safe center`, and `stretch` as `flex-start`.
-		-- https://www.w3.org/TR/css-align-3/#distribution-values
-		-- `space-between` acts as `safe flex-start` in the specification, but Chrome lets it overflow at the end.
+		-- Without space to distribute between lines, these act as `safe center`, `space-between` as
+		-- `safe flex-start`, and `stretch` as `flex-start`. https://www.w3.org/TR/css-align-3/#distribution-values
+		-- Chrome 156 lets `space-between` overflow at the end instead. Flow follows the specification, which keeps
+		-- the start of the content reachable.
 		if keyword == "space-around" or keyword == "space-evenly" then
 			keyword, isSafe = "center", true
-		elseif keyword == "space-between" or keyword == "stretch" or keyword == "normal" then
+		elseif keyword == "space-between" then
+			keyword, isSafe = "flex-start", true
+		elseif keyword == "stretch" or keyword == "normal" then
 			keyword = "flex-start"
 		end
 		if isSafe and freeSpace < 0 then

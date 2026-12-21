@@ -486,14 +486,15 @@ test.suite("Flexbox details", function(suite)
 		)
 	end)
 
-	suite:case("let space-between overflow at the end when there is no space to distribute", function(assert)
-		-- The specification falls back to `safe flex-start`, which would keep the item at the start.
+	suite:case("keep space-between at the start when there is no space to distribute", function(assert)
+		-- `space-between` falls back to `safe flex-start`. Chrome 156 lets the item overflow at the end, which is the
+		-- left in row-reverse.
 		assert.eq(
 			layOut({
 				style = { flexDirection = "row-reverse", justifyContent = "space-between", width = 50, height = 10 },
 				children = { { style = { width = 80, height = 10, flexShrink = 0 } } },
 			})[2],
-			{ -30, 0, 80, 10 }
+			{ 0, 0, 80, 10 }
 		)
 	end)
 
@@ -871,8 +872,8 @@ test.suite("Flexbox lines", function(suite)
 			{ value = "flex-end", tops = { -10, 10, 20, 0 } },
 			{ value = "center", tops = { -5, 15, 15, -5 } },
 			{ value = "safe center", tops = { 0, 20, 20, 0 } },
-			-- The specification falls back to `safe flex-start`, which would keep the lines at the start.
-			{ value = "space-between", tops = { 0, 20, 10, -10 } },
+			-- `safe flex-start`. Chrome 156 lets the lines overflow at the end: { 0, 20, 10, -10 }.
+			{ value = "space-between", tops = { 0, 20, 20, 0 } },
 			{ value = "space-around", tops = { 0, 20, 20, 0 } },
 			{ value = "space-evenly", tops = { 0, 20, 20, 0 } },
 		}
