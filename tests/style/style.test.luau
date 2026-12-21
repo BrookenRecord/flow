@@ -173,6 +173,14 @@ const OFFSETS = {
 	"marginLeft",
 }
 const SIZES = { "width", "height", "minWidth", "minHeight", "flexBasis" }
+const PREFERRED_SIZES = { "width", "height", "flexBasis" }
+const LIMITS = { "minWidth", "minHeight", "maxWidth", "maxHeight" }
+const SIZING_KEYWORDS: { [string]: Length.Length } = {
+	["min-content"] = Length.MIN_CONTENT,
+	["max-content"] = Length.MAX_CONTENT,
+	["fit-content"] = Length.FIT_CONTENT,
+	stretch = Length.STRETCH,
+}
 const EXTENTS = {
 	"maxWidth",
 	"maxHeight",
@@ -275,6 +283,20 @@ test.suite("Style.parse", function(suite)
 		accepts(OFFSETS, { 0, "50%", "auto", -7, "-50%" })
 		accepts(SIZES, { 0, "50%", "auto" })
 		accepts(EXTENTS, { 0, "50%" })
+	end)
+
+	suite:case("reads sizing keywords in preferred sizes, and content in the flex basis", function(assert)
+		for _, property in PREFERRED_SIZES do
+			for input, keyword in SIZING_KEYWORDS do
+				assert.eq(parse({ [property] = input }), defaultsWith(property, keyword))
+			end
+		end
+		assert.eq(parse({ flexBasis = "content" }), defaultsWith("flexBasis", Length.CONTENT))
+		-- Keywords have no size of their own, so they act as `auto` wherever no parent resolves them.
+		assert.eq(Length.resolve(Length.CONTENT, 100), nil)
+		for _, keyword in SIZING_KEYWORDS do
+			assert.eq(Length.resolve(keyword, 100), nil)
+		end
 	end)
 
 	suite:case("reads numbers as they are", function(assert)
@@ -490,8 +512,17 @@ test.suite("Style.parse errors", function(suite)
 		rejects(OFFSETS, offset, malformed)
 
 		const size = 'a non-negative finite number, a non-negative finite percentage such as "50%", or "auto"'
-		rejects(SIZES, size, malformed)
-		rejects(SIZES, size, negative)
+		rejects({ "minWidth", "minHeight" }, size, malformed)
+		rejects({ "minWidth", "minHeight" }, size, negative)
+
+		const preferred = 'a non-negative finite number, a non-negative finite percentage such as "50%", "auto", '
+			.. '"min-content", "max-content", "fit-content" or "stretch"'
+		rejects({ "width", "height" }, preferred, malformed)
+		rejects({ "width", "height" }, preferred, negative)
+		const basis = 'a non-negative finite number, a non-negative finite percentage such as "50%", "auto", '
+			.. '"content", "min-content", "max-content", "fit-content" or "stretch"'
+		rejects({ "flexBasis" }, basis, malformed)
+		rejects({ "flexBasis" }, basis, negative)
 
 		const extent = 'a non-negative finite number or a non-negative finite percentage such as "50%"'
 		rejects(EXTENTS, extent, malformed)
@@ -501,6 +532,36 @@ test.suite("Style.parse errors", function(suite)
 		const amounts = { "scrollbarWidth", "flexGrow", "flexShrink", table.unpack(BORDERS) }
 		for _, inputs in { malformed, negative, auto, percent } do
 			rejects(amounts, "a non-negative finite number", inputs)
+		end
+	end)
+
+	suite:case("reject sizing keywords where CSS does, saying where they belong", function(assert)
+		const everywhere = { "inset", "top", "margin", "marginLeft", "padding", "paddingTop", "gap", "rowGap" }
+		for _, property in { table.unpack(LIMITS), table.unpack(everywhere) } do
+			for input in SIZING_KEYWORDS do
+				assert.throwsWith(
+					`, got "{input}". Only width, height and flexBasis accept sizing keywords`,
+					parse,
+					{ [property] = input }
+				)
+			end
+			assert.throwsWith(`, got "content". Only flexBasis accepts it`, parse, { [property] = "content" })
+		end
+		for _, property in { "width", "height" } do
+			assert.throwsWith(`, got "content". Only flexBasis accepts it`, parse, { [property] = "content" })
+		end
+		-- Keywords are whole and lower case, as for the other keywords. Sizing functions have no keyword to stand for.
+		for _, property in { table.unpack(PREFERRED_SIZES), table.unpack(LIMITS) } do
+			for _, input in { "Min-Content", " stretch", "stretch ", "fit-content ()", "max-content min-content" } do
+				assert.throwsWith(`, got "{input}"`, parse, { [property] = input })
+			end
+			for _, input in { "fit-content(50px)", "fit-content(50%)", "fit-content( 10px )" } do
+				assert.throwsWith(
+					`, got "{input}". Sizing functions are not accepted: use "fit-content", or a maximum`,
+					parse,
+					{ [property] = input }
+				)
+			end
 		end
 	end)
 
@@ -573,6 +634,17 @@ test.suite("Style.equals", function(suite)
 	suite:case("tells apart lengths of different kinds", function(assert)
 		assert.that(not equals(parse({ width = 0 }), parse({ width = "0%" })))
 		assert.that(not equals(parse({ width = 0 }), parse({ width = "auto" })))
+		const keywords = { "auto", "content", "min-content", "max-content", "fit-content", "stretch" }
+		for _, a in keywords do
+			for _, b in keywords do
+				assert.eq(equals(parse({ flexBasis = a }), parse({ flexBasis = b })), a == b)
+			end
+			if a ~= "content" then
+				assert.that(equals(parse({ width = a, height = a }), parse({ width = a, height = a })))
+				assert.that(not equals(parse({ width = a }), parse({ height = a })) or a == "auto")
+				assert.that(not equals(parse({ width = a }), parse({ width = 0 })))
+			end
+		end
 		assert.that(not equals(parse({ aspectRatio = 1 }), parse({ aspectRatio = 2 })))
 	end)
 end)

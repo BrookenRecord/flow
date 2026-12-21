@@ -20,6 +20,10 @@ type Node = Node.Node
 type Style = Style.Style
 
 const AUTO = Length.AUTO
+const MIN_CONTENT = Length.MIN_CONTENT
+const MAX_CONTENT = Length.MAX_CONTENT
+const FIT_CONTENT = Length.FIT_CONTENT
+const STRETCH = Length.STRETCH
 const KEYWORDS = Alignment.KEYWORDS
 const IS_SAFE = Alignment.IS_SAFE
 
@@ -56,6 +60,8 @@ type Items = {
 	--- The sizes in the style, or false for one that is `auto` or that nothing is known to resolve against.
 	read preferredMain: { number | false },
 	read preferredCross: { number | false },
+	--- The cross size in the style, which may be a sizing keyword that the content decides.
+	read crossSizing: { Length.Length },
 	read minMain: { number },
 	read maxMain: { number },
 	read minCross: { number },
@@ -124,6 +130,7 @@ const function createItems(): Items
 		insetCross = {},
 		preferredMain = {},
 		preferredCross = {},
+		crossSizing = {},
 		minMain = {},
 		maxMain = {},
 		minCross = {},
@@ -225,6 +232,18 @@ const function minimumOf(length: Length.Length): number?
 	return if length == AUTO then nil else 0
 end
 
+--- The room to measure a box in on an axis whose size in the style is `sizing`: none for `min-content`, any for
+--- `max-content`, and otherwise `room`, which is what `fit-content` and `auto` get.
+--- https://www.w3.org/TR/css-sizing-3/#sizing-values
+const function contentRoom(sizing: Length.Length, room: number): number
+	if sizing == MIN_CONTENT then
+		return -math.huge
+	elseif sizing == MAX_CONTENT then
+		return math.huge
+	end
+	return room
+end
+
 const function clamp(size: number, minimum: number, maximum: number): number
 	return math.max(minimum, math.min(size, maximum))
 end
@@ -299,7 +318,17 @@ const function generateItems(
 			+ style.borderEnd
 		const sizingInset = if style.boxSizing == "content-box" then inset else vector.zero
 
-		const width, height = Length.resolve(style.width, innerWidth), Length.resolve(style.height, percentHeight)
+		local width, height = Length.resolve(style.width, innerWidth), Length.resolve(style.height, percentHeight)
+		-- `stretch` makes the margin box as large as the inner size of the container where that is definite, which
+		-- makes the size definite too. Otherwise it acts as `auto`, also against a height that is known but not
+		-- definite, as in Chrome. https://www.w3.org/TR/css-sizing-4/#stretch-fit-sizing
+		-- https://www.w3.org/TR/css-flexbox-1/#definite-sizes
+		if style.width == STRETCH and innerWidth then
+			width = math.max(innerWidth - margin.x, 0) - sizingInset.x
+		end
+		if style.height == STRETCH and percentHeight then
+			height = math.max(percentHeight - margin.y, 0) - sizingInset.y
+		end
 		-- A percentage of an unknown size makes a minimum of 0, not `auto`.
 		const minWidth = Length.resolve(style.minWidth, innerWidth) or minimumOf(style.minWidth)
 		const minHeight = Length.resolve(style.minHeight, percentHeight) or minimumOf(style.minHeight)
@@ -353,9 +382,13 @@ const function generateItems(
 			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowY, transferredLowX
 			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighY, transferredHighX
 		end
+		items.crossSizing[index] = crossStyle
 		const alignment = alignmentOf(style, containerStyle)
 		const hasAutoCrossMargin = bit32.btest(autoMargins, CROSS_BOTH)
-		items.stretches[index] = crossStyle == AUTO and not hasAutoCrossMargin and alignment == "stretch"
+		-- A cross size of `stretch` fills the line as `alignSelf: stretch` does, whatever the alignment. Auto margins take
+		-- the room instead, as they do from that alignment.
+		items.stretches[index] = not hasAutoCrossMargin
+			and (crossStyle == STRETCH or (crossStyle == AUTO and alignment == "stretch"))
 		items.alignsBaseline[index] = alignment == "baseline" and not hasAutoCrossMargin
 		items.grow[index], items.shrink[index] = style.item.flexGrow, style.item.flexShrink
 	end
@@ -363,8 +396,8 @@ const function generateItems(
 end
 
 --- Returns the cross size that an item has before its line is known, or nil, whether that size is definite, and the room for
---- the item in the cross axis. A stretched item has the size of the container if that is known.
---- https://www.w3.org/TR/css-flexbox-1/#definite-sizes
+--- the item in the cross axis. A stretched item has the size of the container if that is known. The room is what a
+--- sizing keyword in the style asks for. https://www.w3.org/TR/css-flexbox-1/#definite-sizes
 const function crossSizeOf(
 	items: Items,
 	index: number,
@@ -373,7 +406,11 @@ const function crossSizeOf(
 	availableCross: number
 ): (number?, boolean, number)
 	const minimum, maximum = items.transferredMinCross[index], items.transferredMaxCross[index]
-	const room = clamp(withoutInset(availableCross, items.marginCross[index]), minimum, maximum)
+	const sizing = items.crossSizing[index]
+	const room = if sizing == MIN_CONTENT
+		then -math.huge
+		elseif sizing == MAX_CONTENT then math.huge
+		else clamp(withoutInset(availableCross, items.marginCross[index]), minimum, maximum)
 	const preferred = items.preferredCross[index]
 	if preferred then
 		-- Never smaller than the padding and border, which matters where the aspect ratio transfers it.
@@ -520,11 +557,18 @@ const function determineBaseSizes(
 		const ratio = if cross and hasDefiniteCross then style.aspectRatio else nil
 
 		const flexBasis = style.item.flexBasis
+		-- A sizing keyword in the flex basis, or in the main size that `auto` stands for, sizes the content of the item
+		-- as it would its main size, and `stretch` makes a flex basis definite where the main size of the container is.
+		-- https://www.w3.org/TR/css-sizing-3/#sizing-values
+		-- https://www.w3.org/TR/css-sizing-4/#stretch-fit-sizing
+		local contentConstraint = constraint
 		local base = 0
 		local isFromContent = false
 		if const basis = Length.resolve(flexBasis, percentMain) then
 			-- A. A definite flex basis is the base size.
 			base = if style.boxSizing == "content-box" then basis + insetMain else basis
+		elseif flexBasis == STRETCH and percentMain then
+			base = math.max(percentMain - items.marginMain[index], 0)
 		elseif preferredMain and (flexBasis == AUTO or (isRow and Length.isPercentage(flexBasis))) then
 			-- `auto` stands for the main size in the style. https://www.w3.org/TR/css-flexbox-1/#flex-basis-property
 			-- In Chrome, so does a percentage of an unknown width. The specification makes that `content`.
@@ -533,9 +577,18 @@ const function determineBaseSizes(
 			-- B. The aspect ratio gives the base size if the cross size is definite.
 			base = transfer(items, index, isRow, true, ratio, cross)
 		else
-			-- C and E. The content decides. D is about vertical text, which the measure function deals with.
+			-- C and E. The content decides, as `content` asks. D is about vertical text, which the measure function deals
+			-- with.
 			isFromContent = true
-			base = measureMain(node, isRow, cross, hasDefiniteCross, innerWidth, percentHeight, constraint, room)
+			const sizing = if flexBasis ~= AUTO then flexBasis elseif isRow then style.width else style.height
+			if sizing == FIT_CONTENT then
+				contentConstraint = if percentMain
+					then math.max(percentMain - items.marginMain[index], 0)
+					else constraint
+			else
+				contentConstraint = contentRoom(sizing, constraint)
+			end
+			base = measureMain(node, isRow, cross, hasDefiniteCross, innerWidth, percentHeight, contentConstraint, room)
 		end
 
 		-- 4.5. Automatic Minimum Size of Flex Items: content that cannot be scrolled keeps its min-content size, unless
@@ -543,7 +596,7 @@ const function determineBaseSizes(
 		-- https://www.w3.org/TR/css-flexbox-1/#min-size-auto
 		local minimum = items.minMain[index]
 		if minimum == -math.huge and not isScrollContainer(style) then
-			local content = if isFromContent and (not isRow or constraint == -math.huge)
+			local content = if isFromContent and (not isRow or contentConstraint == -math.huge)
 				then base
 				else measureMain(node, isRow, cross, hasDefiniteCross, innerWidth, percentHeight, -math.huge, room)
 			-- With a definite cross size, the aspect ratio gives a size that the content can only add to.
@@ -617,9 +670,15 @@ const function intrinsicRowSize(
 				const node = items.nodes[index]
 				const height, isDefinite, room =
 					crossSizeOf(items, index, lineHeight, isInnerHeightDefinite, availableHeight)
-				content = measureMain(node, true, height, isDefinite, innerWidth, percentHeight, constraint, room)
-				minContribution = if isWrap and constraint ~= -math.huge
-					then measureMain(node, true, height, isDefinite, innerWidth, percentHeight, -math.huge, room)
+				-- A sizing keyword in the width decides the constraint that the item is sized under, whatever the one
+				-- that the container is sized under. `fit-content` follows that of the container, as `auto` does.
+				const sizing = node._style.width
+				const contentConstraint = contentRoom(sizing, constraint)
+				const minConstraint = contentRoom(sizing, -math.huge)
+				content =
+					measureMain(node, true, height, isDefinite, innerWidth, percentHeight, contentConstraint, room)
+				minContribution = if isWrap and minConstraint ~= contentConstraint
+					then measureMain(node, true, height, isDefinite, innerWidth, percentHeight, minConstraint, room)
 					else content
 				const ratio = node._style.aspectRatio
 				if ratio and height then
@@ -803,8 +862,9 @@ const function determineHypotheticalCrossSizes(
 )
 	for index = 1, count do
 		-- A stretched item gets the cross size of the line. When that is known already, its content does not matter, but
-		-- its minimum still counts where the container can grow with its content, as one with an aspect ratio can.
-		if lineCross and items.stretches[index] then
+		-- its minimum still counts where the container can grow with its content, as one with an aspect ratio can. An item
+		-- that also takes part in baseline alignment, as one with a cross size of `stretch` can, needs its size for that.
+		if lineCross and items.stretches[index] and not items.alignsBaseline[index] then
 			items.targetCross[index] = math.max(items.transferredMinCross[index], items.insetCross[index])
 			continue
 		end
@@ -827,11 +887,15 @@ const function determineHypotheticalCrossSizes(
 			size = transfer(items, index, not isRow, false, ratio, main)
 		end
 		if not preferred and (isContentMinimum or not ratio) then
-			const room = clamp(
-				withoutInset(availableCross, items.marginCross[index]),
-				items.transferredMinCross[index],
-				items.transferredMaxCross[index]
-			)
+			const sizing = items.crossSizing[index]
+			const room = if sizing == MIN_CONTENT
+				then -math.huge
+				elseif sizing == MAX_CONTENT then math.huge
+				else clamp(
+					withoutInset(availableCross, items.marginCross[index]),
+					items.transferredMinCross[index],
+					items.transferredMaxCross[index]
+				)
 			const content = if isRow
 				then Dispatch.compute(
 					node,
@@ -998,8 +1062,9 @@ end
 --- https://www.w3.org/TR/css-flexbox-1/#algo-stretch
 ---
 --- The specification keeps the hypothetical cross size of the other items. In a column that wraps, Chrome fits the width of
---- an item that its content decides into its line instead, which can be wider than the room it was measured in.
---- `isFitToLine` asks for that, with `innerWidth` and `availableWidth` as for `determineColumnWidths`.
+--- an item that its content decides into its line instead, which can be wider than the room it was measured in. That
+--- leaves out widths of `min-content` and `max-content`, which do not depend on the room. `isFitToLine` asks for that,
+--- with `innerWidth` and `availableWidth` as for `determineColumnWidths`.
 const function determineUsedCrossSizes(
 	items: Items,
 	first: number,
@@ -1016,7 +1081,12 @@ const function determineUsedCrossSizes(
 				clamp(lineCross - items.marginCross[index], items.minCross[index], items.maxCross[index]),
 				items.insetCross[index]
 			)
-		elseif isFitToLine and not items.preferredCross[index] then
+		elseif
+			isFitToLine
+			and not items.preferredCross[index]
+			and items.crossSizing[index] ~= MIN_CONTENT
+			and items.crossSizing[index] ~= MAX_CONTENT
+		then
 			const node = items.nodes[index]
 			const margin = items.marginCross[index]
 			const minimum, maximum = items.transferredMinCross[index], items.transferredMaxCross[index]

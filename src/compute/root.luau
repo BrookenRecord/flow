@@ -67,6 +67,48 @@ const function withoutMargin(available: number, margin: number): number
 	return if math.isfinite(available) then math.max(available - margin, 0) else available
 end
 
+--- The sizes that the root's sizing keywords come to, which no parent decides for it: `stretch` fills the space for the
+--- tree on an axis where that is a number, and the other keywords size the width by the content, in the space they ask
+--- for. A height from content is the same under any constraint, so those keywords act as `auto` on that axis.
+--- https://www.w3.org/TR/css-sizing-3/#sizing-values https://www.w3.org/TR/css-sizing-4/#stretch-fit-sizing
+---
+--- `availableWidth` and `availableHeight` are the space for the root without its margins.
+const function keywordSizes(
+	root: Node,
+	parentWidth: number?,
+	parentHeight: number?,
+	availableWidth: number,
+	availableHeight: number
+): (number?, number?)
+	const style = root._style
+	const height = if style.height == Length.STRETCH and math.isfinite(availableHeight) then availableHeight else nil
+	const sizing = style.width
+	if sizing == Length.STRETCH then
+		return if math.isfinite(availableWidth) then availableWidth else nil, height
+	end
+	local space = availableWidth
+	if sizing == Length.MIN_CONTENT then
+		space = -math.huge
+	elseif sizing == Length.MAX_CONTENT then
+		space = math.huge
+	elseif sizing ~= Length.FIT_CONTENT then
+		return nil, height
+	end
+	const width = Dispatch.compute(
+		root,
+		"measureWidth",
+		false,
+		nil,
+		height,
+		true,
+		parentWidth,
+		parentHeight,
+		space,
+		availableHeight
+	).x
+	return width, height
+end
+
 --- The root's margin box sits at the origin, or against the right edge of a known width in a right-to-left root.
 const function place(root: Node, parentWidth: number?, parentHeight: number?, marginStart: vector, marginEnd: vector)
 	const style = root._style
@@ -187,17 +229,19 @@ const function computeLayout(root: Node, options: LayoutOptions?)
 		const marginStart = Length.resolvePair(style.marginLeft, style.marginTop, parentWidth)
 		const marginEnd = Length.resolvePair(style.marginRight, style.marginBottom, parentWidth)
 		const margin = marginStart + marginEnd
+		const availableWidth, availableHeight = withoutMargin(width, margin.x), withoutMargin(height, margin.y)
+		const knownWidth, knownHeight = keywordSizes(root, parentWidth, parentHeight, availableWidth, availableHeight)
 		Dispatch.compute(
 			root,
 			"layout",
 			false,
-			nil,
-			nil,
+			knownWidth,
+			knownHeight,
 			true,
 			parentWidth,
 			parentHeight,
-			withoutMargin(width, margin.x),
-			withoutMargin(height, margin.y)
+			availableWidth,
+			availableHeight
 		)
 		place(root, parentWidth, parentHeight, marginStart, marginEnd)
 	end

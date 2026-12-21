@@ -36,8 +36,12 @@ export type StyleInput = {
 	read bottom: LengthInput?,
 	read left: LengthInput?,
 
+	--- Also `"min-content"`, `"max-content"`, `"fit-content"` and `"stretch"`, which size the node by its content or by
+	--- the room it has: what its parent offers, the containing block of an out-of-flow box, or the window for the root.
+	--- https://www.w3.org/TR/css-sizing-3/#sizing-values
 	read width: LengthInput?,
 	read height: LengthInput?,
+	--- Minimums and maximums accept no sizing keywords.
 	read minWidth: LengthInput?,
 	read minHeight: LengthInput?,
 	--- Omit a maximum for no limit. As in CSS, maximums do not accept `"auto"`.
@@ -79,6 +83,7 @@ export type StyleInput = {
 	-- For a child of such a container.
 	read flexGrow: number?,
 	read flexShrink: number?,
+	--- Accepts what `width` does, and `"content"`.
 	read flexBasis: LengthInput?,
 	--- `"auto"`, the default, follows the `alignItems` of the parent.
 	read alignSelf: ("auto" | ItemAlignment)?,
@@ -180,10 +185,23 @@ const OFFSET: Rule = {
 		return Length.tryParse(value) ~= nil
 	end,
 }
---- Preferred and minimum sizes, and the flex basis.
+--- Minimum sizes.
 const SIZE: Rule = {
 	expected = 'a non-negative finite number, a non-negative finite percentage such as "50%", or "auto"',
 	accepts = isNonNegative,
+}
+--- Preferred sizes.
+const PREFERRED: Rule = {
+	expected = 'a non-negative finite number, a non-negative finite percentage such as "50%", "auto", "min-content", "max-content", "fit-content" or "stretch"',
+	accepts = function(value)
+		return (type(value) == "string" and Length.SIZING_KEYWORDS[value] ~= nil) or isNonNegative(value)
+	end,
+}
+const BASIS: Rule = {
+	expected = 'a non-negative finite number, a non-negative finite percentage such as "50%", "auto", "content", "min-content", "max-content", "fit-content" or "stretch"',
+	accepts = function(value)
+		return value == "content" or PREFERRED.accepts(value)
+	end,
 }
 --- Maximum sizes, padding and gaps.
 const EXTENT: Rule = {
@@ -235,7 +253,8 @@ addRule(oneOf<<Position>>({ "static", "relative", "absolute", "fixed", "sticky" 
 addRule(oneOf<<Overflow>>({ "visible", "clip", "hidden", "scroll" }), { "overflow", "overflowX", "overflowY" })
 addRule(OFFSET, { "inset", "top", "right", "bottom", "left" })
 addRule(OFFSET, { "margin", "marginTop", "marginRight", "marginBottom", "marginLeft" })
-addRule(SIZE, { "width", "height", "minWidth", "minHeight" })
+addRule(PREFERRED, { "width", "height" })
+addRule(SIZE, { "minWidth", "minHeight" })
 addRule(EXTENT, { "maxWidth", "maxHeight" })
 addRule(EXTENT, { "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft" })
 addRule(AMOUNT, { "border", "borderTop", "borderRight", "borderBottom", "borderLeft" })
@@ -248,12 +267,40 @@ addGroupedRule(oneOf(Alignment.ITEM_ALIGNMENTS), { "alignItems" })
 addGroupedRule(oneOf({ "auto", table.unpack(Alignment.ITEM_ALIGNMENTS) }), { "alignSelf" })
 addGroupedRule(oneOf(Alignment.CONTENT_ALIGNMENTS), { "alignContent", "justifyContent" })
 addGroupedRule(AMOUNT, { "flexGrow", "flexShrink" })
-addGroupedRule(SIZE, { "flexBasis" })
+addGroupedRule(BASIS, { "flexBasis" })
 
 const ZERO = Length.parse(0)
 
 const function lengthOr(value: LengthInput?, default: Length): Length
 	return if value == nil then default else Length.parse(value)
+end
+
+--- A preferred size or flex basis, which may be a keyword.
+const function sizeOr(value: LengthInput?, default: Length): Length
+	if value == nil then
+		return default
+	elseif value == "content" then
+		return Length.CONTENT
+	elseif type(value) == "string" then
+		if const keyword = Length.SIZING_KEYWORDS[value] then
+			return keyword
+		end
+	end
+	return Length.parse(value)
+end
+
+--- What to add to the message about a value that a rule rejected, for values that another property would accept.
+const function hintFor(value: unknown): string
+	if type(value) ~= "string" then
+		return ""
+	elseif Length.SIZING_KEYWORDS[value] then
+		return ". Only width, height and flexBasis accept sizing keywords"
+	elseif value == "content" then
+		return ". Only flexBasis accepts it"
+	elseif string.match(value, "^fit%-content%(") then
+		return '. Sizing functions are not accepted: use "fit-content", or a maximum'
+	end
+	return ""
 end
 
 const DEFAULT_CONTAINER: ContainerStyle = {
@@ -310,7 +357,7 @@ const function parseItem(input: StyleInput): ItemStyle
 	const item: ItemStyle = {
 		flexGrow = input.flexGrow or DEFAULT_ITEM.flexGrow,
 		flexShrink = input.flexShrink or DEFAULT_ITEM.flexShrink,
-		flexBasis = lengthOr(input.flexBasis, DEFAULT_ITEM.flexBasis),
+		flexBasis = sizeOr(input.flexBasis, DEFAULT_ITEM.flexBasis),
 		alignSelf = input.alignSelf or DEFAULT_ITEM.alignSelf,
 	}
 	return table.freeze(item)
@@ -340,7 +387,7 @@ const function parse(input: StyleInput, level: number?): Style
 		const rule, value = RULES[property], values[property]
 		if value ~= nil then
 			if not rule.accepts(value) then
-				error(`Expected {property} to be {rule.expected}, got {describe(value)}`, callerLevel)
+				error(`Expected {property} to be {rule.expected}, got {describe(value)}{hintFor(value)}`, callerLevel)
 			end
 			hasGrouped = hasGrouped or GROUPED[property] == true
 		end
@@ -367,8 +414,8 @@ const function parse(input: StyleInput, level: number?): Style
 		bottom = lengthOr(input.bottom, inset),
 		left = lengthOr(input.left, inset),
 
-		width = lengthOr(input.width, Length.AUTO),
-		height = lengthOr(input.height, Length.AUTO),
+		width = sizeOr(input.width, Length.AUTO),
+		height = sizeOr(input.height, Length.AUTO),
 		minWidth = lengthOr(input.minWidth, Length.AUTO),
 		minHeight = lengthOr(input.minHeight, Length.AUTO),
 		maxWidth = lengthOr(input.maxWidth, Length.AUTO),

@@ -1,8 +1,11 @@
---- CSS lengths: a number of pixels, a percentage, or `auto`.
+--- CSS lengths: a number of pixels, a percentage, `auto`, or a keyword that sizes a box by its content or its container.
 ---
 --- A parsed length is one `vector`, so it costs no allocation and two lengths compare with `==`.
 --- `x` is the percentage, `y` is the pixel offset and `z` is the kind. Percentages are stored as written
 --- (50, not 0.5) because whole numbers are exact in a vector's 32-bit parts and most fractions are not.
+---
+--- Keywords have neither a percentage nor pixels. Only the parent of a box knows what they come to, so `resolve` gives
+--- nothing for them, as for `auto`, and the box treats them as `auto` unless its parent decides its size.
 
 export type Length = vector
 
@@ -12,8 +15,34 @@ export type LengthInput = number | string
 const KIND_PIXELS = 0
 const KIND_PERCENT = 1
 const KIND_AUTO = 2
+const KIND_MIN_CONTENT = 3
+const KIND_MAX_CONTENT = 4
+const KIND_FIT_CONTENT = 5
+const KIND_STRETCH = 6
+const KIND_CONTENT = 7
 
 const AUTO: Length = vector.create(0, 0, KIND_AUTO)
+
+--- Sizing keywords: https://www.w3.org/TR/css-sizing-3/#sizing-values
+--- The smallest size that the content fits in, and the size that it takes without any limit.
+const MIN_CONTENT: Length = vector.create(0, 0, KIND_MIN_CONTENT)
+const MAX_CONTENT: Length = vector.create(0, 0, KIND_MAX_CONTENT)
+--- The max-content size, but no more than the room there is, unless the min-content size is more.
+const FIT_CONTENT: Length = vector.create(0, 0, KIND_FIT_CONTENT)
+--- As large as the room there is, margins included. https://www.w3.org/TR/css-sizing-4/#stretch-fit-sizing
+const STRETCH: Length = vector.create(0, 0, KIND_STRETCH)
+--- A flex basis from the size of the content, whatever the main size in the style.
+--- https://www.w3.org/TR/css-flexbox-1/#valdef-flex-basis-content
+const CONTENT: Length = vector.create(0, 0, KIND_CONTENT)
+
+--- The keywords that preferred sizes accept, by how a style writes them.
+const keywords: { [string]: Length } = {
+	["min-content"] = MIN_CONTENT,
+	["max-content"] = MAX_CONTENT,
+	["fit-content"] = FIT_CONTENT,
+	stretch = STRETCH,
+}
+const SIZING_KEYWORDS: { read [string]: Length } = table.freeze(keywords)
 
 const PERCENTAGE = "^([+-]?%d*%.?%d+)%%$"
 
@@ -53,13 +82,13 @@ const function isPercentage(length: Length): boolean
 	return length.z == KIND_PERCENT
 end
 
---- Returns the length in pixels, or nil when it has no definite size: `auto`, or a percentage (even 0%) of a basis
---- that is unknown (nil) or unbounded (infinite).
+--- Returns the length in pixels, or nil when it has no definite size: `auto`, a keyword, or a percentage (even 0%) of a
+--- basis that is unknown (nil) or unbounded (infinite).
 const function resolve(length: Length, basis: number?): number?
 	const kind = length.z
 	if kind == KIND_PIXELS then
 		return length.y
-	elseif kind == KIND_AUTO or basis == nil or math.abs(basis) == math.huge then
+	elseif kind ~= KIND_PERCENT or basis == nil or math.abs(basis) == math.huge then
 		return nil
 	end
 	return length.x * basis / 100 + length.y
@@ -78,6 +107,12 @@ end
 
 return table.freeze({
 	AUTO = AUTO,
+	MIN_CONTENT = MIN_CONTENT,
+	MAX_CONTENT = MAX_CONTENT,
+	FIT_CONTENT = FIT_CONTENT,
+	STRETCH = STRETCH,
+	CONTENT = CONTENT,
+	SIZING_KEYWORDS = SIZING_KEYWORDS,
 	parse = parse,
 	tryParse = tryParse,
 	isAuto = isAuto,
