@@ -11570,7 +11570,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	root_height_wide = { height = 20, width = 60, x = 0, y = 0 },
-	t02_sibling_equal = {
+	stretch_pct_sibling_as_tall = {
 		children = {
 			{ children = { { height = 15, width = 5, x = 0, y = 0 } }, height = 30, width = 30, x = 0, y = 0 },
 			{ height = 30, width = 10, x = 30, y = 0 },
@@ -11580,7 +11580,7 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
-	t03_grown_then_stretched = {
+	stretch_pct_grown_then_stretched = {
 		children = {
 			{
 				children = {
@@ -11599,7 +11599,7 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
-	t05_wrap_two_lines = {
+	stretch_pct_wrap_two_lines = {
 		children = {
 			{ children = { { height = 27.5, width = 5, x = 0, y = 0 } }, height = 55, width = 30, x = 0, y = 0 },
 			{ height = 20, width = 190, x = 0, y = 55 },
@@ -11609,7 +11609,7 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
-	t06_wrap_indef_sibling = {
+	stretch_pct_wrap_indefinite_sibling = {
 		children = {
 			{ children = { { height = 30, width = 5, x = 0, y = 0 } }, height = 60, width = 30, x = 0, y = 0 },
 			{ height = 60, width = 10, x = 30, y = 0 },
@@ -11619,7 +11619,7 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
-	t09_max_sibling = {
+	stretch_pct_max_height_sibling = {
 		children = {
 			{ children = { { height = 15, width = 5, x = 0, y = 0 } }, height = 30, width = 40, x = 0, y = 0 },
 			{ height = 60, width = 10, x = 40, y = 0 },
@@ -11629,7 +11629,7 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
-	t18_min_sibling = {
+	stretch_pct_min_height_sibling = {
 		children = {
 			{ children = { { height = 30, width = 5, x = 0, y = 0 } }, height = 60, width = 20, x = 0, y = 0 },
 			{ height = 60, width = 10, x = 20, y = 0 },
@@ -11639,7 +11639,7 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
-	t20_nested_middle_wrap = {
+	stretch_pct_nested_wrap_sibling = {
 		children = {
 			{
 				children = {

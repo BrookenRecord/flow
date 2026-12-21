@@ -99,7 +99,7 @@ type Items = {
 	--- The hypothetical cross size, and from step 11 on the used one.
 	read targetCross: { number },
 	--- In step 7, whether the hypothetical cross size was found, rather than left to the line. From step 11 on, whether
-	--- the line stretched the item past that size.
+	--- the line stretched a stretched item past that size.
 	read grewByLine: { boolean },
 	--- The distance from the start of the line to that of the item's margin box.
 	read offsetCross: { number },
@@ -947,10 +947,10 @@ const function isHeightDefinite(items: Items, index: number, isRow: boolean, isL
 	if items.preferredCross[index] ~= false then
 		return true
 	end
-	-- The line has its cross size by the time the item is laid out, so a stretched item does too. Chrome makes an
-	-- exception of an item with an aspect ratio: its stretched height is definite where the line is the definite inner
-	-- height of the container, and where the line made it taller than its hypothetical cross size, which 9.4 step 11
-	-- then treats as definite. https://www.w3.org/TR/css-flexbox-1/#algo-stretch
+	-- The line has its cross size by the time the item is laid out, so a stretched item does too: 9.4 step 11 treats
+	-- every stretched size as definite. https://www.w3.org/TR/css-flexbox-1/#algo-stretch
+	-- Chrome departs from that for an item with an aspect ratio. Its stretched height is definite only where the line is
+	-- the definite inner height of the container, or where the line made it taller than its hypothetical cross size.
 	const isStretched = items.crossSizing[index] == STRETCHED
 	if isStretched and (isLineHeightDefinite or items.grewByLine[index]) then
 		return true
