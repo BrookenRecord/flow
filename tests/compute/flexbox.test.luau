@@ -2437,9 +2437,9 @@ test.suite("Flexbox balanced lines", function(suite)
 		assert.eq(boxOf(row), { 0, 0, 55, 20 })
 	end)
 
-	suite:case("measure items in a share of the cross space only where lines balance", function(assert)
-		-- (110 - 10) / 2 leaves the text 50 pixels, where it takes two lines. Without balancing, as in Chrome, it has all
-		-- 110 and takes one line of 80. Percentages resolve against all 110.
+	suite:case("measure items in a share of the cross space wherever lines wrap", function(assert)
+		-- (110 - 10) / 2 leaves the text 50 pixels, where it takes two lines, also without balancing. Chrome 156 divides
+		-- only where lines balance. Percentages resolve against all 110.
 		for _, wrap in { "wrap", "balance" } :: { index<Flow.StyleInput, "flexWrap"> } do
 			const style: Flow.StyleInput = {
 				flexDirection = "column",
@@ -2452,7 +2452,7 @@ test.suite("Flexbox balanced lines", function(suite)
 			}
 			const words = label(nil, "HHHH HHHH")
 			Flow.computeLayout(Node.new(style, { words }))
-			assert.eq(boxOf(words), if wrap == "balance" then { 0, 0, 50, 20 } else { 0, 0, 80, 10 }, wrap)
+			assert.eq(boxOf(words), { 0, 0, 50, 20 }, wrap)
 			const half = Node.new({ width = "50%", height = 10 })
 			Flow.computeLayout(Node.new(style, { half }))
 			assert.eq(boxOf(half), { 0, 0, 55, 10 }, wrap)

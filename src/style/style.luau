@@ -74,10 +74,10 @@ export type StyleInput = {
 	--- `"balance"` and `"wrap-reverse balance"` wrap as `"wrap"` and `"wrap-reverse"` do, then share the items between
 	--- the lines so that their lengths are as even as possible. https://drafts.csswg.org/css-flexbox-2/#valdef-flex-wrap-balance
 	read flexWrap: FlexWrap?,
-	--- For a container that balances its lines: a whole number, at least 1 and 1 by default. The container makes at least
-	--- this many lines, or one for each item if it has fewer, and measures its items in this share of the room on the cross
-	--- axis, less the gaps between the lines. The specification applies the property to any container that wraps, but
-	--- Chrome only to one that balances, and so does Flow. https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
+	--- For a container that wraps: a whole number, at least 1 and 1 by default. The container measures its items in this
+	--- share of the room on the cross axis, less the gaps between the lines, if that room is definite. One that balances
+	--- also makes at least this many lines, or one for each item if it has fewer. Chrome 156 applies the property only to
+	--- a container that balances; Flow follows the specification. https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
 	read flexLineCount: number?,
 	--- The space between children and between lines: `rowGap` and `columnGap`.
 	read gap: LengthInput?,

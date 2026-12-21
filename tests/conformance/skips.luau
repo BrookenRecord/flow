@@ -1,4 +1,5 @@
---- Cases that Flow is known to fail, by suite, and what each one needs. Never add a case to hide a wrong result.
+--- Cases that Flow is known to fail, by suite, and what each one needs. Never add a case to hide a wrong result. Where
+--- Flow follows a specification that Chrome departs from, the reason says so instead.
 ---
 --- A name without an ending such as `__border_box_ltr` stands for a whole group: the same tree recorded with both box
 --- sizings and both directions. A case that needs several things is listed under the last of these reasons that applies.
@@ -16,6 +17,10 @@ const TEXT_ITEM = "Needs the text node to be a flex container, whose text stretc
 const RATIO_PERCENTAGE = "Needs percentages to resolve against the height from the aspect ratio of a box that grew"
 const RATIO_STRETCH = "Needs a line height from a stretch that did not change the container's size to count as indefinite "
 	.. "for items with an aspect ratio, so that percentages resolve against the height from the ratio"
+-- CSS Flexbox 2, 6.1: `flexLineCount` shares the definite cross space between the lines of any container that wraps.
+-- https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
+const LINE_COUNT_WRAP = "Flow follows CSS Flexbox 2 and divides the cross space by flexLineCount under any wrap, while "
+	.. "Chrome 156 does so only under balance"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
@@ -58,6 +63,10 @@ const skips: { [string]: { [string]: string } } = {
 		row_pct_in_ratio_item_tall = RATIO_PERCENTAGE,
 
 		random_2103_2 = RATIO_STRETCH,
+	},
+	balance = {
+		line_count_cross_space_wrap = LINE_COUNT_WRAP,
+		line_count_cross_space_wrap_reverse = LINE_COUNT_WRAP,
 	},
 }
 

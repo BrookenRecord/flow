@@ -2248,12 +2248,12 @@ const function flexbox(
 	) or 0
 	-- The room for the items on the cross axis. CSS Flexbox 2, 9.2 step 2, and 6.1: room that is definite is shared between
 	-- `flexLineCount` lines, less the gaps between them, whatever the number of lines turns out to be. Percentages still
-	-- resolve against the inner cross size. The specification does this in every container that wraps. Chrome does it only
-	-- in one that balances, and so does Flow.
+	-- resolve against the inner cross size. This applies to every container that wraps, and is all that the property does
+	-- where lines do not balance. Chrome 156 does it only where they balance.
 	-- https://drafts.csswg.org/css-flexbox-2/#algo-available
 	-- https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
 	local availableCross = math.min(if isRow then spaceY else spaceX, math.max(maxCross - insetCross, 0))
-	if isBalance and lineCountStyle > 1 and math.isfinite(availableCross) then
+	if isWrap and lineCountStyle > 1 and math.isfinite(availableCross) then
 		availableCross = (availableCross - (lineCountStyle - 1) * crossGap) / lineCountStyle
 	end
 	-- Whether the height that items get theirs from is definite: see `isHeightDefinite`.
