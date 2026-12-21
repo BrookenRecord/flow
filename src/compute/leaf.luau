@@ -139,9 +139,12 @@ const function leaf(
 			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
 			const canGrow = not isScrollContainer(style)
 			if height then
-				-- Chrome takes the width to be the ratio-dependent axis wherever the height is definite, also where the
-				-- width has a size of its own, and lets the content make it wider.
-				growsX = canGrow and style.minWidth == AUTO
+				-- A width of its own leaves no ratio-dependent axis, so the content cannot make it wider (4.2).
+				-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic
+				-- Chrome 156 takes the width to be ratio-dependent wherever the height is definite, and widens it.
+				-- Flow follows the specification, so that a box keeps its own width. The guard is on any known width,
+				-- also one from the parent, because a known size is the size the node gets.
+				growsX = canGrow and style.minWidth == AUTO and not width
 				if not width then
 					width = (clamp(height, minimum.y, maximum.y) - sizingInset.y) * ratio + sizingInset.x
 				end

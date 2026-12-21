@@ -393,16 +393,19 @@ test.suite("Leaf sizing", function(suite)
 	end)
 
 	-- The cases below are Chrome's results for a `<div>` with the same style and Ahem text.
-	suite:case("lets content widen a box with a definite height, even past a width of its own", function(assert)
+	suite:case("lets content widen a box with a definite height and no width of its own", function(assert)
 		const function sized(style: Flow.StyleInput, words: string?): { number }
 			return sizeOf(leaf(style, text(words or "HHHHHH")))
 		end
-		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1 }), { 60, 10 })
-		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1, maxWidth = 40 }), { 40, 10 })
+		assert.eq(sized({ height = 10, aspectRatio = 1 }), { 60, 10 })
+		assert.eq(sized({ height = 10, aspectRatio = 1, maxWidth = 40 }), { 40, 10 })
 		-- Not where the style sets a minimum width, or the content scrolls.
-		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1, minWidth = 0 }), { 30, 10 })
-		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1, overflow = "hidden" }), { 30, 10 })
-		-- The height has a size of its own, so the content does not make the box taller.
+		assert.eq(sized({ height = 10, aspectRatio = 1, minWidth = 0 }), { 10, 10 })
+		assert.eq(sized({ height = 10, aspectRatio = 1, overflow = "hidden" }), { 10, 10 })
+		-- With a width of its own, neither side depends on the ratio (CSS Sizing 4, 4.2), so the content does not widen
+		-- the box. Chrome 156 makes it 60 wide.
+		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1 }), { 30, 10 })
+		-- Nor does it make the box taller.
 		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1 }, "HH HH HH HH"), { 30, 10 })
 	end)
 

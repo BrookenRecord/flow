@@ -2140,14 +2140,17 @@ const function flexbox(
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
 		--
 		-- 4.3. Automatic Content-based Minimum Sizes: unless the style sets a minimum, or the content can be scrolled, the
-		-- content can make the box larger than the aspect ratio does. As in `leaf.luau`, Chrome takes the width to be the
-		-- axis that the ratio decides wherever the height is definite, also where the width has a size of its own. Items
-		-- see the height from the aspect ratio. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+		-- content can make the box larger than the aspect ratio does, on the ratio-dependent axis. A width of its own
+		-- leaves none (4.2). Items see the height from the aspect ratio.
+		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+		-- As in `leaf.luau`, Chrome 156 takes the width to be ratio-dependent wherever the height is definite, and
+		-- widens it. Flow follows the specification, so that a box keeps its own width. The guard is on any known
+		-- width, also one from the parent, because a known size is the size the node gets.
 		if const ratio = style.aspectRatio then
 			const canGrow = not isScrollContainer(style)
 			if height and hasDefiniteHeight then
 				local decided = width or (clamp(height, minimum.y, maximum.y) - sizingInset.y) * ratio + sizingInset.x
-				if canGrow and style.minWidth == AUTO then
+				if canGrow and style.minWidth == AUTO and not width then
 					const content = Dispatch.compute(
 						node,
 						"measureWidth",

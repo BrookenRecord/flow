@@ -158,8 +158,10 @@ test.suite("Out-of-flow boxes", function(suite)
 		-- Insets that stretch one side give the other through the ratio, also past the containing block.
 		assert.eq(sized({ position = "absolute", aspectRatio = 2, left = 0, right = 0 }, "H"), { 200, 100 })
 		assert.eq(sized({ position = "absolute", aspectRatio = 2, top = 0, bottom = 0 }, "H"), { 400, 200 })
-		-- With a definite height, the content can widen the box past its width, as in flow layout.
-		assert.eq(sized({ position = "absolute", aspectRatio = 1, width = 30, height = 10 }, "HHHHHH"), { 60, 10 })
+		-- With a definite height, the content can widen the box, but not past a width of its own (CSS Sizing 4, 4.2).
+		-- Chrome 156 makes the second box 60 wide.
+		assert.eq(sized({ position = "absolute", aspectRatio = 1, height = 10 }, "HHHHHH"), { 60, 10 })
+		assert.eq(sized({ position = "absolute", aspectRatio = 1, width = 30, height = 10 }, "HHHHHH"), { 30, 10 })
 	end)
 
 	suite:case("leave percentages unresolved in a box whose content made it taller than its ratio", function(assert)

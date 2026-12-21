@@ -725,15 +725,23 @@ test.suite("Flexbox aspect ratios", function(suite)
 		)
 	end)
 
-	suite:case("let content widen a container with a definite height through its minimum width", function(assert)
-		-- CSS Sizing 4, 4.3: with a definite height, Chrome takes the width to be the side that the ratio decides, also
-		-- where it has a size of its own.
+	suite:case("let content widen a container with a definite height only where it has no width", function(assert)
+		-- CSS Sizing 4, 4.3: with a definite height, the width is the side that the ratio decides, which the content
+		-- can make larger. A width of its own leaves no such side (4.2), so the item shrinks. Chrome 156 makes the
+		-- second container 60 wide, and the item with it.
+		assert.eq(
+			layOut({
+				style = { height = 10, aspectRatio = 1 },
+				children = { { style = { width = 60, height = 5 } } },
+			}),
+			{ { 0, 0, 60, 10 }, { 0, 0, 60, 5 } }
+		)
 		assert.eq(
 			layOut({
 				style = { width = 30, height = 10, aspectRatio = 1 },
 				children = { { style = { width = 60, height = 5 } } },
 			}),
-			{ { 0, 0, 60, 10 }, { 0, 0, 60, 5 } }
+			{ { 0, 0, 30, 10 }, { 0, 0, 30, 5 } }
 		)
 	end)
 

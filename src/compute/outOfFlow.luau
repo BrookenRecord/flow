@@ -321,6 +321,7 @@ const function layOutBox(
 
 	-- The sizes in the style, of the border box. A box is never smaller than its padding and border.
 	local width, height = Length.resolve(style.width, areaWidth), Length.resolve(style.height, areaHeight)
+	const hasOwnWidth = width ~= nil
 	const minWidth, minHeight = Length.resolve(style.minWidth, areaWidth), Length.resolve(style.minHeight, areaHeight)
 	const maxWidth, maxHeight = Length.resolve(style.maxWidth, areaWidth), Length.resolve(style.maxHeight, areaHeight)
 	const minimumX = math.max(if minWidth then minWidth + sizingInset.x else 0, paddingBorder.x)
@@ -403,8 +404,11 @@ const function layOutBox(
 	-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
 	--
 	-- 4.3. Automatic Content-based Minimum Sizes: content that cannot be scrolled may make the side that comes from the
-	-- ratio larger, up to its maximum, unless the style sets a minimum there. As in `leaf.luau`, Chrome takes the width to
-	-- be that side wherever the height is definite. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+	-- ratio larger, up to its maximum, unless the style sets a minimum there. A width of its own leaves no such side
+	-- (4.2). https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+	-- As in `leaf.luau`, Chrome 156 takes the width to be that side wherever the height is definite, and widens it.
+	-- Flow follows the specification, so that a box keeps its own width. A width from the insets is automatic, so it
+	-- does not count.
 	if ratio then
 		const canGrow = not isScrollContainer(style)
 		if not width and not height then
@@ -421,7 +425,7 @@ const function layOutBox(
 		end
 		if height then
 			local fromRatio = width or clamp(toWidth(height, ratio, sizingInset), minimumX, maximumX)
-			if canGrow and style.minWidth == AUTO then
+			if canGrow and style.minWidth == AUTO and not hasOwnWidth then
 				const measured = compute(
 					box,
 					"measureWidth",
