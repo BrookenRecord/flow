@@ -37,6 +37,16 @@ const function rejectMeasured(measure: MeasureFunction, width: unknown, height: 
 	)
 end
 
+--- Rejects a baseline that layout cannot use. A baseline may lie anywhere, but it has to be a number.
+const function rejectBaseline(measure: MeasureFunction, baseline: unknown): never
+	const source, line = debug.info(measure, "sl")
+	const got = describe(baseline)
+	error(
+		`{source}:{line}: Expected the measure function to return a baseline that is a finite number, or none, got {got}`,
+		0
+	)
+end
+
 --- Raises when the node's tree was laid out while its measure function ran, or is still being laid out in another
 --- coroutine. Both layouts store their sizes on the same nodes, so this one, which has the number `layout`, has to stop
 --- before it stores any more.
@@ -115,8 +125,10 @@ const function leaf(
 	width = width and clamp(width, minimum.x, maximum.x)
 	height = height and clamp(height, minimum.y, maximum.y)
 
-	if width and height and request ~= "layout" then
-		return vector.create(width, height)
+	-- Only a measure function knows where a baseline is.
+	const needsContent = request == "layout" or (request == "measureBaseline" and node._measure ~= nil)
+	if width and height and not needsContent then
+		return vector.create(width, height, height)
 	end
 
 	-- A vertical scrollbar takes up width, and a horizontal one takes up height.
@@ -127,12 +139,13 @@ const function leaf(
 	const contentInset = paddingBorder + scrollbarSize
 
 	local contentWidth, contentHeight = 0, 0
+	local contentBaseline: number? = nil
 	if const measure = node._measure then
 		const layout, editsAtStart = Counters.running, Counters.editsAtStart
 		const space = vector.create(width or availableWidth, height or availableHeight)
 		const limited = vector.max(minimum, vector.min(space, maximum))
 		const insideWidth, insideHeight = Content.sizeInside(limited, contentInset)
-		const measuredWidth, measuredHeight = measure(
+		const measuredWidth, measuredHeight, measuredBaseline = measure(
 			-- A known size is within its limits already.
 			width and insideWidth,
 			height and insideHeight,
@@ -155,6 +168,12 @@ const function leaf(
 		if not (Length.isPixels(measuredWidth) and Length.isPixels(measuredHeight)) then
 			rejectMeasured(measure, measuredWidth, measuredHeight)
 		end
+		if measuredBaseline ~= nil then
+			if not (type(measuredBaseline) == "number" and math.isfinite(measuredBaseline)) then
+				rejectBaseline(measure, measuredBaseline)
+			end
+			contentBaseline = Content.roundNearest(measuredBaseline)
+		end
 		contentWidth = Content.roundUp(measuredWidth)
 		contentHeight = Content.roundUp(measuredHeight)
 	end
@@ -165,12 +184,17 @@ const function leaf(
 		naturalHeight = math.max(naturalHeight, (usedWidth - sizingInset.x) / ratio + sizingInset.y)
 	end
 	const usedHeight = height or clamp(naturalHeight, minimum.y, maximum.y)
-	const size = vector.create(usedWidth, usedHeight)
+	-- Without a baseline from the content, the bottom of the border box stands in for it.
+	const baseline = if contentBaseline then contentBaseline + paddingStart.y + borderStart.y else usedHeight
+	const result = vector.create(usedWidth, usedHeight, baseline)
 	if request ~= "layout" then
-		return size
+		return result
 	end
 
+	const size = vector.create(usedWidth, usedHeight)
 	node._size = size
+	-- With the precision of a result, so that it is the baseline that a measurement gives.
+	node._baseline = result.z
 	node._paddingStart = paddingStart
 	node._paddingEnd = paddingEnd
 	node._borderStart = borderStart
@@ -199,7 +223,7 @@ const function leaf(
 		node._overflowStart = vector.zero
 		node._overflowEnd = vector.create(extentX, extentY)
 	end
-	return size
+	return result
 end
 
 return leaf

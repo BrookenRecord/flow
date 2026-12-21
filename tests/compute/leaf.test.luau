@@ -242,6 +242,84 @@ test.suite("Leaf measuring", function(suite)
 	end)
 end)
 
+test.suite("Leaf baselines", function(suite)
+	--- The baseline of a leaf whose measure function gives `baseline`, from the top of its border box.
+	const function baselineOf(style: Flow.StyleInput, baseline: number?): number
+		const node = leaf(style, function()
+			return 20, 10, baseline
+		end)
+		const huge = math.huge
+		const measured = Dispatch.compute(node, "measureBaseline", false, nil, nil, true, nil, nil, huge, huge).z
+		Dispatch.compute(node, "layout", false, nil, nil, true, nil, nil, huge, huge)
+		assert(node._baseline == measured, "a full layout and a measurement differ")
+		return measured
+	end
+
+	suite:case("adds the padding and border above the content to the baseline", function(assert)
+		assert.eq(baselineOf({}, 8), 8)
+		assert.eq(baselineOf({ paddingTop = 3, borderTop = 2, padding = 1 }, 8), 8 + 3 + 2)
+		-- Below the content, and the sides, do not count.
+		assert.eq(baselineOf({ paddingBottom = 30, paddingLeft = 30, borderBottom = 4 }, 8), 8)
+	end)
+
+	suite:case("uses the bottom of the border box without a baseline", function(assert)
+		-- CSS synthesizes the baseline of a flex item there.
+		assert.eq(baselineOf({ padding = 2, border = 1 }, nil), 16)
+		assert.eq(baselineOf({ height = 40, paddingBottom = 5 }, nil), 40)
+		const empty = Node.new({ height = 7, width = 3 })
+		const size = Dispatch.compute(empty, "measureBaseline", false, nil, nil, true, nil, nil, 50, 50)
+		assert.eq(size.z, 7)
+	end)
+
+	suite:case("keeps a baseline outside the box", function(assert)
+		-- Such as that of text above or below a box too small for it.
+		assert.eq(baselineOf({ height = 4 }, 8), 8)
+		assert.eq(baselineOf({ paddingTop = 2 }, -5), -3)
+	end)
+
+	suite:case("rounds the baseline to the nearest 1/64", function(assert)
+		assert.eq(baselineOf({}, 8.3), math.floor(8.3 * 64 + 0.5) / 64)
+		assert.eq(baselineOf({}, 1 / 128 - 1e-9), 0)
+	end)
+
+	suite:case("calls the measure function for a baseline even when both sides are known", function(assert)
+		local calls = 0
+		const node = leaf({ width = 30, height = 20 }, function()
+			calls += 1
+			return 5, 5, 4
+		end)
+		const huge = math.huge
+		assert.eq(Dispatch.compute(node, "measureBoth", false, nil, nil, true, nil, nil, huge, huge).y, 20)
+		assert.eq(calls, 0)
+		assert.eq(Dispatch.compute(node, "measureBaseline", false, nil, nil, true, nil, nil, huge, huge).z, 4)
+		assert.eq(calls, 1)
+	end)
+
+	suite:case("rejects a baseline that is not a finite number, and points at the measure function", function(assert)
+		for _, baseline in { math.nan, math.huge, -math.huge, "8", true } :: { unknown } do
+			const function measure(): (number, number, number?)
+				-- The signature rejects the mistake that this test makes on purpose.
+				return 10, 10, baseline :: number
+			end
+			const node = leaf({}, measure)
+			const succeeded, message = pcall(function()
+				Flow.computeLayout(node)
+			end)
+			assert.that(not succeeded)
+			const source, line = debug.info(measure, "sl")
+			const got = if type(baseline) == "boolean"
+				then "boolean"
+				elseif type(baseline) == "string" then `"{baseline}"`
+				else tostring(baseline)
+			assert.eq(
+				tostring(message),
+				`{source}:{line}: Expected the measure function to return a baseline that is a finite number, or none, got {got}`
+			)
+			assert.that(node:isDirty())
+		end
+	end)
+end)
+
 test.suite("Leaf sizing", function(suite)
 	suite:case("applies sizes to the border box or the content box", function(assert)
 		const function sized(boxSizing: "border-box" | "content-box"): { number }
@@ -317,7 +395,8 @@ test.suite("Leaf requests", function(suite)
 	suite:case("prefer known sizes to the style, within the minimum and maximum", function(assert)
 		const function sized(style: Flow.StyleInput, width: number?, height: number?): vector
 			const huge = math.huge
-			return Dispatch.compute(leaf(style), "measureBoth", false, width, height, true, nil, nil, huge, huge)
+			const size = Dispatch.compute(leaf(style), "measureBoth", false, width, height, true, nil, nil, huge, huge)
+			return vector.create(size.x, size.y)
 		end
 		assert.that(sized({ width = 100, height = 20, aspectRatio = 2 }, 120) == vector.create(120, 20))
 		assert.that(sized({ width = 100, aspectRatio = 2 }, 120) == vector.create(120, 60))
@@ -328,9 +407,9 @@ test.suite("Leaf requests", function(suite)
 	suite:case("let content outgrow the aspect ratio when only the parent knows a side", function(assert)
 		const node = leaf({ aspectRatio = 2 }, fixed(120, 80))
 		const size = Dispatch.compute(node, "measureBoth", false, 100, nil, true, nil, nil, math.huge, math.huge)
-		assert.that(size == vector.create(100, 80))
+		assert.eq({ size.x, size.y }, { 100, 80 })
 		const tall = Dispatch.compute(node, "measureBoth", false, nil, 20, true, nil, nil, math.huge, math.huge)
-		assert.that(tall == vector.create(120, 20))
+		assert.eq({ tall.x, tall.y }, { 120, 20 })
 	end)
 
 	suite:case("can ignore the size styles, but not padding, border and scrollbars", function(assert)
@@ -346,7 +425,7 @@ test.suite("Leaf requests", function(suite)
 			scrollbarWidth = 4,
 		}, measure)
 		const size = Dispatch.compute(node, "measureBoth", true, nil, nil, true, nil, nil, 40, math.huge)
-		assert.that(size == vector.create(17, 15))
+		assert.eq({ size.x, size.y }, { 17, 15 })
 		assert.eq(calls, { "nil nil 30 max-content" })
 	end)
 

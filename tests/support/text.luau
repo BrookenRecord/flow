@@ -1,10 +1,16 @@
 --- A measure function for text in a font whose every letter is 10 by 10 pixels. Follows Taffy's measurer for the recorded
 --- Chrome cases: text with more than one line is as wide as the space it wrapped in. Lines of vertical text run from top
 --- to bottom, so there the height takes that role, and every line makes the text wider.
+---
+--- Horizontal text has its first baseline 8 pixels below the top, where that of the first line is in the font. Vertical
+--- text returns no baseline, as in Taffy's measurer: a row cannot line up its horizontal baselines, so Chrome aligns
+--- it by the bottom of its border box.
 
 const Flow = require("../../src")
 
 const LINE_HEIGHT = 10
+--- The ascent of the font: how far the baseline of a line is below its top.
+const ASCENT = 8
 
 --- `words` are separated by spaces, which are where lines may break. The spaces themselves take no room.
 const function text(words: string, letterWidth: number?, writingMode: "vertical-lr"?): Flow.MeasureFunction
@@ -36,7 +42,7 @@ const function text(words: string, letterWidth: number?, writingMode: "vertical-
 		if isVertical then
 			return thickness, length
 		end
-		return length, thickness
+		return length, thickness, ASCENT
 	end
 end
 

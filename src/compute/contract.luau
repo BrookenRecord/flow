@@ -5,14 +5,21 @@ const Node = require("../tree/node")
 
 --- What a parent asks for. `"layout"` computes the final layout of the node and its descendants, and stores it on them.
 --- The others only compute a size and store nothing. `"measureWidth"` and `"measureHeight"` say that the caller will
---- read one side of the result, so the other need not be correct.
-export type Request = "layout" | "measureWidth" | "measureHeight" | "measureBoth"
-
---- Sizes a node, and for `"layout"` places its children. Returns the size of the node's border box. All sizes are in
---- pixels, and those that concern the node itself are of its border box.
+--- read one side of the result, so the other need not be correct. `"measureBaseline"` measures both sides, and also gives
+--- the node's first baseline in `z` of the result, as `"layout"` does. In the results of the other requests, `z` means
+--- nothing.
 ---
---- In a full layout a node stores its own size, padding, border, scrollbars and overflow. Its parent then stores its
---- position and margin, except for a node with `display = "none"`, which has neither.
+--- A baseline is measured from the top of the border box, and may lie outside it. A node without a baseline reports the
+--- bottom of its border box, which is where a flex item's baseline is synthesized:
+--- https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-baseline
+export type Request = "layout" | "measureWidth" | "measureHeight" | "measureBoth" | "measureBaseline"
+
+--- Sizes a node, and for `"layout"` places its children. Returns the size of the node's border box, with the baseline
+--- in `z` as `Request` says. All sizes are in pixels, and those that concern the node itself are of its border box.
+---
+--- In a full layout a node stores its own size, padding, border, scrollbars, overflow and first baseline. The baseline is
+--- the one that `"measureBaseline"` gives with the same parameters, to the last bit. Its parent then stores its position
+--- and margin, except for a node with `display = "none"`, which has neither.
 ---
 --- Only a node's own algorithm may write the position and margin of its children. Nodes in between do not notice a write
 --- to a deeper descendant: they would reuse layouts that no longer hold, and the descendant might not be published again.

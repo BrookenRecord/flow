@@ -12,7 +12,12 @@ type StyleInput = Style.StyleInput
 --- size the content can take without overflowing; or `"max-content"`, which asks for its size with unlimited room.
 export type AvailableSpace = number | "min-content" | "max-content"
 
---- Sizes content that Flow cannot see, such as text or an image. Returns the content's width and height in pixels.
+--- Sizes content that Flow cannot see, such as text or an image. Returns the content's width and height in pixels, and
+--- optionally its first baseline: the distance from the top of the content box to the line that the first line of text
+--- sits on. Flexbox aligns items with `alignItems = "baseline"` by it. Content without text, such as an image, returns no
+--- baseline, and the node then aligns by the bottom of its border box, as CSS does for flex items. The baseline may be
+--- negative or lie below the content box, as for text that overflows it. Results after the third are ignored; the type
+--- allows them only so that a function returning two results fits it.
 ---
 --- Every size, passed or returned, is of the content box: the area inside the node's padding, border and scrollbars.
 --- Pixel amounts are never negative.
@@ -26,7 +31,8 @@ export type AvailableSpace = number | "min-content" | "max-content"
 --- only on the arguments and the content. Call `markDirty` when the content changes.
 ---
 --- Fractions are rounded to 1/64 of a pixel, as in Chrome: the sizes passed to the nearest one and the sizes returned up
---- to the next one. This keeps text from wrapping again at the width it asked for.
+--- to the next one. This keeps text from wrapping again at the width it asked for. The baseline is rounded to the nearest
+--- one.
 ---
 --- Do not change nodes from here or while this function yields, in this tree or another. The layout in progress may
 --- miss the change, so it leaves its own tree dirty for the next one to include it. Laying out the node's own tree,
@@ -38,7 +44,7 @@ export type MeasureFunction = (
 	knownHeight: number?,
 	availableWidth: AvailableSpace,
 	availableHeight: AvailableSpace
-) -> (number, number)
+) -> (number, number, ...number?)
 
 --- Where the last layout put a node, in pixels. All zero before the first one. Every number is whole, except for
 --- the `unrounded` ones, unless that layout had rounding turned off.
@@ -128,6 +134,8 @@ type NodeData = {
 	--- The start is never positive and the end is never negative.
 	_overflowStart: vector,
 	_overflowEnd: vector,
+	--- The distance from the top of the border box to the first baseline. See `Contract.Request`.
+	_baseline: number,
 
 	-- Earlier results, which belong to `cache.luau`.
 	--- `Counters.running` of the newest layout that used the cache, or 0 if none has.
@@ -275,6 +283,7 @@ function Node.new(style: StyleInput?, children: { read Node }?): Node
 		_scrollbarSize = vector.zero,
 		_overflowStart = vector.zero,
 		_overflowEnd = vector.zero,
+		_baseline = 0,
 		_cacheOwner = 0,
 		_layoutSpace = vector.zero,
 		_layoutParentSize = vector.zero,

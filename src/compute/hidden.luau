@@ -18,6 +18,7 @@ const function hidden(node: Node.Node)
 	node._scrollbarSize = vector.zero
 	node._overflowStart = vector.zero
 	node._overflowEnd = vector.zero
+	node._baseline = 0
 	for _, child in node._children do
 		hidden(child)
 	end

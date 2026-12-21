@@ -149,15 +149,16 @@ test.suite("Flexbox children", function(suite)
 			const child = label({ margin = 1, flexGrow = 1 }, "HH HH")
 			const other = label({ padding = 2, alignSelf = "center" }, "HHH")
 			const last = label({ alignSelf = "flex-start" }, "HH")
+			const baseline = label({ alignSelf = "baseline", paddingTop = 3 }, "H")
 			-- A container that wraps gets several lines from the room for 30 pixels, or a height of 30.
 			const root = Node.new(
 				{ flexDirection = direction, flexWrap = wrap, padding = 1, maxHeight = 30, alignContent = "center" },
-				{ child, other, last }
+				{ child, other, last, baseline }
 			)
 			Flow.computeLayout(root, { width = 100 })
 			const function fields(): { vector }
 				const result: { vector } = {}
-				for _, node in { root, child, other, last } do
+				for _, node in { root, child, other, last, baseline } do
 					for _, value in { node._size, node._position, node._marginStart, node._marginEnd, node._paddingEnd } do
 						table.insert(result, value)
 					end
@@ -165,7 +166,7 @@ test.suite("Flexbox children", function(suite)
 				return result
 			end
 			const before = fields()
-			for _, request in { "measureWidth" :: Contract.Request, "measureHeight", "measureBoth" } do
+			for _, request in { "measureWidth" :: Contract.Request, "measureHeight", "measureBoth", "measureBaseline" } do
 				compute(root, request, false, nil, nil, true, nil, nil, 30, math.huge)
 				assert.eq(fields(), before, `{direction}, {wrap}, {request}`)
 			end
@@ -1220,5 +1221,199 @@ test.suite("Flexbox lines", function(suite)
 			}),
 			{ { 0, 0, 50, 100 }, { 0, 0, 20, 10 }, { 20, 0, 20, 10 }, { 0, 50, 20, 10 } }
 		)
+	end)
+end)
+
+-- Each expected position is Chrome's, with text in a font whose letters are 10 by 10 pixels and whose baseline is 8
+-- pixels below the top of a line.
+test.suite("Flexbox baselines", function(suite)
+	--- The positions of the children of `root` after a layout, each as `{ x, y }`.
+	const function positionsIn(root: Node, options: Flow.LayoutOptions?): { { number } }
+		Flow.computeLayout(root, options)
+		const positions: { { number } } = {}
+		for _, child in root._children do
+			table.insert(positions, { child.layout.x, child.layout.y })
+		end
+		return positions
+	end
+
+	suite:case("line up the baselines of the items of a row, and size the line to fit them", function(assert)
+		const root = Node.new(
+			{ alignItems = "baseline", width = 100 },
+			{ label({ paddingTop = 10 }, "H"), label(nil, "H"), Node.new({ width = 5, height = 4 }) }
+		)
+		-- The box without a baseline sits on it with its bottom edge.
+		assert.eq(positionsIn(root), { { 0, 0 }, { 10, 10 }, { 20, 14 } })
+		assert.eq(root.layout.height, 20)
+	end)
+
+	suite:case("put the baselines at the bottom with wrap-reverse", function(assert)
+		const root = Node.new(
+			{ alignItems = "baseline", flexWrap = "wrap-reverse", width = 100, height = 50 },
+			{ label({ height = 0 }, "HH"), label({ height = 5 }, "H") }
+		)
+		-- Both baselines are 8 below the top of the item, so the taller one decides.
+		assert.eq(positionsIn(root), { { 0, 45 }, { 20, 45 } })
+	end)
+
+	suite:case("let baselines lie above the items", function(assert)
+		-- The specification lines up negative baselines like any others, and so does Chrome.
+		const root = Node.new({ alignItems = "baseline", width = 100 }, {
+			Node.new({ marginTop = -20, width = 10, height = 10 }),
+			Node.new({ marginTop = -25, width = 10, height = 10 }),
+		})
+		assert.eq(positionsIn(root), { { 0, -20 }, { 10, -20 } })
+		assert.eq(root.layout.height, 0)
+	end)
+
+	suite:case("keep the baseline of a scroll container within its border box, as Chrome does", function(assert)
+		const root = Node.new(
+			{ alignItems = "baseline", width = 100 },
+			{ label({ height = 4, overflow = "hidden" }, "HH"), label({ height = 20 }, "H") }
+		)
+		assert.eq(positionsIn(root), { { 0, 4 }, { 20, 0 } })
+		assert.eq(root.layout.height, 20)
+	end)
+
+	suite:case("take the baseline of a container from the items that align by it", function(assert)
+		const inner = Node.new({ alignItems = "baseline" }, { label({ paddingTop = 6 }, "H"), label(nil, "HH") })
+		const root = Node.new({ alignItems = "baseline", width = 100 }, { inner, label({ paddingTop = 2 }, "H") })
+		assert.eq(positionsIn(root), { { 0, 0 }, { 30, 4 } })
+	end)
+
+	suite:case("take the baseline of a reversed row from its item at the inline-start", function(assert)
+		-- That is the last item, on the left. The first item would give the bottom edge of its margin box, at 12.
+		local inner = Node.new({ flexDirection = "row-reverse" }, { Node.new({ margin = 6 }), Node.new() })
+		local root = Node.new({ alignItems = "baseline", width = 333, height = 80 }, { inner, Node.new() })
+		assert.eq(positionsIn(root)[2][2], 12)
+		inner = Node.new({ flexDirection = "row-reverse" }, { Node.new(), label(nil, "HH HHH H") })
+		root = Node.new({ alignItems = "baseline", width = 333, height = 150 }, { inner, Node.new() })
+		assert.eq(positionsIn(root)[2][2], 8)
+	end)
+
+	suite:case("take the baseline of a container from the top of its items, without relative offsets", function(assert)
+		const shifted = Node.new({ position = "relative", top = 7 }, { label(nil, "H") })
+		local root = Node.new({ alignItems = "baseline", width = 100 }, { shifted, label({ marginTop = 3 }, "H") })
+		assert.eq(positionsIn(root), { { 0, 10 }, { 10, 3 } })
+		assert.eq(root.layout.height, 13)
+
+		const column = Node.new(
+			{ flexDirection = "column" },
+			{ label({ position = "relative", top = 7, padding = 2 }, "H") }
+		)
+		root = Node.new({ alignItems = "baseline", width = 100 }, { column, label({ marginTop = 3 }, "H") })
+		assert.eq(positionsIn(root), { { 0, 1 }, { 14, 3 } })
+		assert.eq(root.layout.height, 15)
+	end)
+
+	suite:case("give a container without items the bottom of its border box as its baseline", function(assert)
+		const empty = Node.new({ width = 10, height = 30 }, { Node.new({ display = "none" }) })
+		const root = Node.new({ alignItems = "baseline", width = 100 }, { empty, label(nil, "H") })
+		assert.eq(positionsIn(root), { { 0, 0 }, { 10, 22 } })
+	end)
+
+	--- A column 200 wide, whose first item has a margin on the left.
+	const function column(style: Flow.StyleInput, extra: Node?): Node
+		const container: { [string]: unknown } = { flexDirection = "column", alignItems = "baseline", width = 200 }
+		for name, value in style :: { [string]: unknown } do
+			container[name] = value
+		end
+		const children =
+			{ Node.new({ marginLeft = 6, width = 10, height = 10 }), Node.new({ width = 20, height = 10 }) }
+		if extra then
+			table.insert(children, extra)
+		end
+		return Node.new(container :: Flow.StyleInput, children)
+	end
+
+	suite:case("line up the items of a column by their left edges, as Chrome does", function(assert)
+		-- The specification lines up only items whose text runs along the main axis. Chrome lines up those of a column
+		-- too, by baselines that it synthesizes on the left edges of their border boxes.
+		assert.eq(positionsIn(column({})), { { 6, 0 }, { 6, 10 } })
+		assert.eq(positionsIn(column({ direction = "rtl" })), { { 180, 0 }, { 180, 10 } })
+		assert.eq(positionsIn(column({ flexWrap = "wrap" })), { { 6, 0 }, { 6, 10 } })
+		assert.eq(positionsIn(column({ flexWrap = "wrap", direction = "rtl" })), { { 180, 0 }, { 180, 10 } })
+		assert.eq(positionsIn(column({ flexWrap = "wrap-reverse" })), { { 180, 0 }, { 180, 10 } })
+		assert.eq(positionsIn(column({ flexWrap = "wrap-reverse", direction = "rtl" })), { { 6, 0 }, { 6, 10 } })
+		-- A single item goes to the cross-start of its line.
+		const single = Node.new(
+			{ flexDirection = "column", alignItems = "baseline", width = 200, direction = "rtl", flexWrap = "wrap" },
+			{ Node.new({ width = 10, height = 10 }) }
+		)
+		assert.eq(positionsIn(single), { { 190, 0 } })
+	end)
+
+	suite:case("size the lines of a wrapping column by baselines, but not a column that does not wrap", function(assert)
+		local root = column({ width = "auto" })
+		positionsIn(root, { width = "max-content" })
+		-- Chrome makes the column only as wide as its widest item, which the other then overflows.
+		assert.eq({ root.layout.width, root._children[2].layout.x }, { 20, 6 })
+
+		root = column({ width = "auto", flexWrap = "wrap", height = 20 }, Node.new({ width = 5, height = 10 }))
+		assert.eq(positionsIn(root, { width = "max-content" }), { { 6, 0 }, { 6, 10 }, { 26, 0 } })
+		assert.eq(root.layout.width, 31)
+		-- Its min-content width is still that of its widest item.
+		root = column({ width = "auto", flexWrap = "wrap", height = 100 })
+		assert.eq(compute(root, "measureWidth", false, nil, nil, true, nil, nil, -math.huge, math.huge).x, 20)
+		positionsIn(root, { width = "max-content" })
+		assert.eq(root.layout.width, 26)
+	end)
+
+	suite:case(
+		"line up the items of a wrapping column at the sizes they had before they fit their line",
+		function(assert)
+			-- Chrome fits the first item into its line, but lines it up as it was before.
+			const wrapping = Node.new(
+				{ flexDirection = "column", flexWrap = "wrap-reverse", width = 33 },
+				{ label({ alignSelf = "baseline" }, "HHH HH"), label(nil, "HHHHHH") }
+			)
+			const root = Node.new({ width = 50, height = 300 }, { wrapping })
+			Flow.computeLayout(root)
+			assert.eq(boxesOf(wrapping), { { 0, 0, 33, 300 }, { 0, 0, 50, 20 }, { -27, 20, 60, 10 } })
+		end
+	)
+
+	suite:case("lay out an item that aligns by its baseline only once", function(assert)
+		const function callsFor(alignment: index<Flow.StyleInput, "alignItems">): number
+			local calls = 0
+			const measure = text("HH")
+			const counted = Node.new()
+			counted:setMeasure(function(...)
+				calls += 1
+				return measure(...)
+			end)
+			Flow.computeLayout(Node.new({ alignItems = alignment, width = 100 }, { counted, label(nil, "H") }))
+			return calls
+		end
+		-- Its baseline comes from the layout that places it, not from a measurement of its own.
+		assert.eq(callsFor("baseline"), callsFor("flex-start"))
+	end)
+
+	suite:case("measure a container for its baseline without writing to any node", function(assert)
+		const inner = Node.new(
+			{ alignItems = "baseline", flexWrap = "wrap" },
+			{ label({ paddingTop = 4 }, "HH HH"), label(nil, "HHH"), label({ margin = 2 }, "H") }
+		)
+		const root = Node.new({ alignItems = "baseline" }, { inner, label({ paddingTop = 1 }, "H") })
+		Flow.computeLayout(root, { width = 100 })
+		const function fields(): { unknown }
+			const result: { unknown } = {}
+			for _, node in { root, inner, inner._children[1], inner._children[2], inner._children[3] } do
+				for _, value in { node._size, node._position, node._marginStart, node._overflowEnd, node._baseline } do
+					table.insert(result, value)
+				end
+			end
+			return result
+		end
+		const before = fields()
+		const expected = boxesOf(root)
+		-- At another width, which wraps the lines differently.
+		const measured = compute(root, "measureBaseline", false, 30, nil, true, nil, nil, 30, math.huge)
+		assert.eq(fields(), before)
+		assert.eq(measured.x, 30)
+		-- The old width, which the cache still has a layout for. The rounding changes so that every node is published.
+		Flow.computeLayout(root, { width = 100, rounding = false })
+		assert.eq(boxesOf(root), expected)
+		assert.eq(fields(), before)
 	end)
 end)

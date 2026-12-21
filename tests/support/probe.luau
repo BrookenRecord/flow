@@ -1,6 +1,7 @@
 --- An algorithm that asks its children for sizes in every way the contract allows, so that a wrong cached answer changes
 --- the result. It stacks them from top to bottom, but its layout means nothing otherwise. Being so thorough, it takes
---- time exponential in the depth of the tree when nothing is cached.
+--- time exponential in the depth of the tree when nothing is cached. Its baseline is that of its first child, measured,
+--- and the result of each of its children's layouts moves the next child.
 
 const Contract = require("../../src/compute/contract")
 const Dispatch = require("../../src/compute/dispatch")
@@ -33,6 +34,7 @@ const function probe(
 	const roomY = inHeight or availableHeight
 
 	local widest, y = 0, start.y
+	local baseline: number? = nil
 	for index, child in node._children do
 		const variant = index % 4
 		const narrow =
@@ -52,9 +54,12 @@ const function probe(
 			roomX,
 			-math.huge
 		)
+		const measured =
+			Dispatch.compute(child, "measureBaseline", variant == 2, nil, both.y, true, inWidth, inHeight, roomX, roomY)
+		baseline = baseline or y + measured.z
 		widest = math.max(widest, narrow.x, wide.x, both.x)
 		if request == "layout" then
-			Dispatch.compute(
+			const result = Dispatch.compute(
 				child,
 				"layout",
 				variant == 3,
@@ -67,7 +72,7 @@ const function probe(
 				roomY
 			)
 			if child._style.display ~= "none" then
-				child._position = vector.create(start.x + both.x, y)
+				child._position = vector.create(start.x + both.x, y + result.z - child._baseline)
 				child._marginStart = vector.create(wide.x, tall.y)
 				child._marginEnd = vector.create(both.y, narrow.x)
 			end
@@ -82,16 +87,17 @@ const function probe(
 	elseif request == "measureHeight" then
 		return vector.create(usedHeight + 1000, usedHeight)
 	end
-	const size = vector.create(usedWidth, usedHeight)
+	const size = vector.create(usedWidth, usedHeight, baseline or usedHeight)
 	if request == "layout" then
-		node._size = size
+		node._size = vector.create(size.x, size.y)
 		node._paddingStart = start
 		node._paddingEnd = finish
 		node._borderStart = vector.zero
 		node._borderEnd = vector.zero
 		node._scrollbarSize = vector.zero
 		node._overflowStart = vector.zero
-		node._overflowEnd = size
+		node._overflowEnd = vector.create(size.x, size.y)
+		node._baseline = size.z
 	end
 	return size
 end

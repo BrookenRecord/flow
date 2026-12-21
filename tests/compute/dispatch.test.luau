@@ -98,7 +98,9 @@ test.suite("Nested layout", function(suite)
 	suite:case("leaves position and margin to the parent", function(assert)
 		const node = label({ padding = 1, border = 2, margin = 3, position = "relative", left = 4 }, "HH")
 		const size = Dispatch.compute(node, "layout", false, nil, nil, true, nil, nil, math.huge, math.huge)
-		assert.that(node._size == size and size == vector.create(26, 16))
+		-- The result has the baseline of the text in `z`, below the padding and border.
+		assert.that(node._size == vector.create(26, 16) and size == vector.create(26, 16, 11))
+		assert.eq(node._baseline, 11)
 		assert.that(node._paddingEnd == vector.create(1, 1) and node._borderStart == vector.create(2, 2))
 		for _, value in { node._position, node._marginStart, node._marginEnd } do
 			assert.that(value == vector.zero)

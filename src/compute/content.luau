@@ -12,6 +12,11 @@ const function roundUp(size: number): number
 	return math.ceil(size * UNITS_PER_PIXEL) / UNITS_PER_PIXEL
 end
 
+--- Rounds a measured baseline to the nearest unit.
+const function roundNearest(length: number): number
+	return math.floor(length * UNITS_PER_PIXEL + 0.5) / UNITS_PER_PIXEL
+end
+
 --- Converts the size of the border box to the width and height of the content box, each rounded to the nearest 1/64 and
 --- never negative. `inset` is what surrounds the content: the start and end of each axis added up. The results are never
 --- -0, which `math.round` could give.
@@ -25,6 +30,7 @@ const function sizeInside(size: vector, inset: vector): (number, number)
 end
 
 return table.freeze({
+	roundNearest = roundNearest,
 	roundUp = roundUp,
 	sizeInside = sizeInside,
 })

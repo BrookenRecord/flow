@@ -55,7 +55,7 @@ const FAILURE = "failed on purpose"
 
 const SPACES: { Flow.AvailableSpace } = { 0, 33.3, 80, 80.00000001, 200, "min-content", "max-content" }
 const ROOMS = { 0, -0, 33.3, 33.30000001, 80, math.huge, -math.huge }
-const REQUESTS: { Request } = { "measureWidth", "measureHeight", "measureBoth" }
+const REQUESTS: { Request } = { "measureWidth", "measureHeight", "measureBoth", "measureBaseline" }
 const CONTENTS = { text("HH HHH H"), text("HHHHHH"), text("H H H H H", 7.3) }
 
 --- Private vectors that are not part of a layout.
@@ -101,12 +101,12 @@ const function randomStyle(): Flow.StyleInput
 			pick({ "flex-start", "center", "stretch", "space-between", "space-around", "safe end" })
 		),
 		gap = maybe(0.2, pick(edges)),
-		alignItems = maybe(0.3, pick({ "flex-start", "center", "flex-end", "stretch", "safe end" })),
+		alignItems = maybe(0.3, pick({ "flex-start", "center", "flex-end", "stretch", "safe end", "baseline" })),
 		justifyContent = maybe(0.3, pick({ "center", "flex-end", "space-between", "space-evenly", "safe center" })),
 		flexGrow = maybe(0.4, pick({ 0.5, 1, 2 })),
 		flexShrink = maybe(0.3, pick({ 0, 0.5, 3 })),
 		flexBasis = maybe(0.3, pick(lengths)),
-		alignSelf = maybe(0.2, pick({ "auto", "center", "stretch", "flex-end" })),
+		alignSelf = maybe(0.2, pick({ "auto", "center", "stretch", "flex-end", "baseline" })),
 		marginLeft = maybe(0.1, "auto"),
 		marginTop = maybe(0.1, "auto"),
 	}
@@ -186,6 +186,9 @@ const function run(seed: number, steps: number): Counts
 					error(`seed {seed}: {path}{name} is {value}, expected {fields[name]}`, 0)
 				end
 			end
+		end
+		if actual._baseline ~= expected._baseline then
+			error(`seed {seed}: {path}_baseline is {actual._baseline}, expected {expected._baseline}`, 0)
 		end
 		for name, value in expected.layout :: { read [string]: number } do
 			const got = (actual.layout :: { read [string]: number })[name]
@@ -282,6 +285,7 @@ const function run(seed: number, steps: number): Counts
 				if
 					(request ~= "measureHeight" and size.x ~= expected.x)
 					or (request ~= "measureWidth" and size.y ~= expected.y)
+					or (request == "measureBaseline" and size.z ~= expected.z)
 				then
 					error(`seed {seed}: {request} gave {size}, expected {expected}`, 0)
 				end
