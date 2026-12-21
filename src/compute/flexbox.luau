@@ -709,9 +709,11 @@ const function determineBaseSizes(
 		if const basis = Length.resolve(flexBasis, percentMain) then
 			-- A. A definite flex basis is the base size.
 			base = if style.boxSizing == "content-box" then basis + insetMain else basis
-		elseif preferredMain and (flexBasis == AUTO or (isRow and Length.isPercentage(flexBasis))) then
-			-- `auto` stands for the main size in the style. https://www.w3.org/TR/css-flexbox-1/#flex-basis-property
-			-- In Chrome, so does a percentage of an unknown width. The specification makes that `content`.
+		elseif preferredMain and flexBasis == AUTO then
+			-- `auto` stands for the main size in the style. A percentage of an unknown main size acts as `content`.
+			-- https://www.w3.org/TR/css-flexbox-1/#flex-basis-property
+			-- Chrome 156 uses the main size in the style for a percentage of an unknown width. Flow follows the
+			-- specification, which treats both axes alike.
 			base = preferredMain
 		elseif percentMain and style.hasSizingKeyword and flexBasis == STRETCH then
 			base = math.max(percentMain - items.marginMain[index], 0)
