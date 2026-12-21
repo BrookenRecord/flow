@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<!-- Served by `lute run recordChrome`: lays out every tree in Chrome and sends back where each node went. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Flow: record Chrome's layouts</title>
+<style>
+/* Ahem: every glyph is a square as large as the font. https://www.w3.org/Style/CSS/Test/Fonts/Ahem/ */
+@font-face {
+    font-family: ahem;
+    src: url(data:application/font-woff2;charset=utf-8;base64,d09GMgABAAAAAAXYAA0AAAAAKjgAAAWAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP0ZGVE0cGh4GYACEUhEQCrUAlzALg3AAATYCJAOHVgQgBYZQB4RFG5AYFeOYFbBxgM3u/5P9f53AyfVjdayDrHio6Mo1sl6KByXlCXnIVzSV5fT5TQ6ZXYT2USiITV79J77MWg5EBsol7qDhyo33x8P3c+Gf+142my1jCuTYlRUqFhJYETii8Z2qKkDFIPmzBIAMunuOxJGJPs+89lYS9Ec0RfnM0Mq1cEQnuxeTQGhm4JhuxBMZ4EBHEV1vjc4Fu7x5fMIF6JSO/8U5lc0B0A3VCXQhbYfk///VdNbjMwXYa1vASnF+7bd0/afj0z/RstqGAQUSRwFlCwcaZ1maalGAqYWaZhAIp0HbGFGhQp8R+fesEPDRAacNrm2GQQH4Yj1KJ9ANA5CE8LtQICHlL+OkliLdSodxIjppPDY1MknRAfZzqZd6AcCqaTlzdf8x5brZybVnteg9V2ZJ49QC2eMMgyGWIKTLKGIyFpirpdLdeHud1wBDLIvtcTo9TZ/me3U/MBAgQ0eIFMUoWdJlcnQ5uufoPjIjC7IjN6Mfo7/jfuP+/TE16K420VkXY0osJTGepPeBfUGBAxKT+N7qR/I7o/n99ma5sMfNpdn8778f/+vxxa27wV3/rnfXvivdpe6Ct5PbIVzANRzDEWzDBsxAAoyguwJ99HOvD8EOipKwViRk7A2KVtmuOl107da9R8/bQOaB8A+ceQBEmFDGhVTaWOdDnOZl3fbjvO7n/X4ty4uyqpu264dxmhfL1Xqz3e0Px9P5cr3dH09CoxWTnllYVtPY0NTS3Nre2dHV3dvT1z84PDQyNjo1OT1zxkBjCEe8OM274BCfdYFX5surkXt1+7j7ZhMBcoN4bXi/9v5gFx8jFerSxZW9/eOTg8Pxt/kyIJ/cIA5DO/tXSabE7IzcvPyc4hLEFaquXFjfdpW8vrEZ3tlaQ8gqSS/RyOAPiO/xC/kVxV1ADRIIhPayEkwZPFmF/VHetd2z3NS91a3du+zl1aO36LEDX4L21P96y+5f+qv+8ss34XX05bPtoNb3U1j23Ox8QHjXnz+Jjeh7z5m/VV3zl6+r2zXg/GWuUUk90q+Y/EuCia9U+V/Hi3vKH2k91NA5kbZXA39cAiZjp55uyKLoEGfIKFRxhpIecY6yOq5TYVC8ppYB8S2VqpTkXnoX6q1H6pPvU6bX9MyANJGem5xm0wtV2uR6qUxbj/iQDUm7DXkVyeQAoxApohs55BkYMxBARTYKQGkjUUiYlrTXGBSTjPdZNEwhsv5GiIu2WLutqCjOzBiNUCJVG2QEcri6wGFxMxBSkWAxQFvbyOdIvmgOfP2RUPAtqClwBVkbyNVkJIhXG06ZEQlFppEZcsCo8Jgh54qFAIdogE8JK7bbCCWduZxmZpdZQNvw9obxRlBsXOEYyGiQrvayDC6imNOoxRAvSK5Oi0j9dkxmgftX5lagZSZaGPpMFCeJmRL5zynRq5RLsUtvhRAgXnS+tgl8l86WDo2N/RgrP+RBKOZDEZsI70NJdph0Qz+iBDQi/djb/kBEiiz/cnqnqnR01U13PfTUS299vCeRyuQKpUqt0er0BiMAQjCCYjhBUjTDcrwgmswWq83ucLrcHq/PDw0DCwePgIiEjIKKho6BiYWNg4uHT0BIRExCSkZOQUlFrVuKmsaE1yMtK5OIgjTrjY4lcfn2w8JHbwX4F1X059e/pIota3ohaeVD26K3btOebTt2vTM4su9AH5w/DvuOnTD59C0DkZmVnY1DPRo3Fw8vP5+AoA8hEWFRYkQblyATK57Cqx+TDvRrGMk6dO/KtRt3Ltyq0tTS1bNqWMeaREtpStbNmhkzi/HLCwr40MIpLMfGzWOQwrZ5C2lFGe2oolOu9ndsWTO1zQnXTp7cFzWnznij+LuUYlVenjzayBbkk89aAgA=) format('woff2');
+    font-weight: normal;
+    font-style: normal;
+}
+
+/* Flow's defaults, which differ from those of a browser. */
+#trees div {
+	display: flex;
+	box-sizing: border-box;
+	position: static;
+	margin: 0;
+	padding: 0;
+	border: 0 solid;
+	min-width: auto;
+	min-height: auto;
+	direction: ltr;
+}
+
+/* Text is a block, so that it does not become an anonymous flex item. */
+#trees div.text {
+	display: block;
+}
+
+#trees {
+	font-family: ahem;
+	font-size: 10px;
+	line-height: 1;
+}
+
+/* The room that a tree is laid out in, and the containing block of its root. */
+#trees div.window {
+	display: block;
+	position: relative;
+	overflow: hidden;
+}
+
+::-webkit-scrollbar {
+	width: 15px;
+	height: 15px;
+}
+
+body {
+	margin: 0;
+}
+</style>
+</head>
+<body>
+<p id="status">Waiting for the font</p>
+<div id="trees"></div>
+<script>
+"use strict";
+
+const UNITLESS = new Set(["aspectRatio", "flexGrow", "flexShrink", "order"]);
+
+function build(input) {
+	const element = document.createElement("div");
+	for (const [property, value] of Object.entries(input.style || {})) {
+		const name = property.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
+		const text = typeof value === "number" && !UNITLESS.has(property) ? value + "px" : String(value);
+		element.style.setProperty(name, text);
+		if (element.style.getPropertyValue(name) === "") {
+			throw new Error(`Chrome does not accept ${property}: ${text}`);
+		}
+	}
+	if (input.text !== undefined) {
+		element.className = "text";
+		// Each H is a square of Ahem, and each space a place where the line may break, which takes no room.
+		element.textContent = input.text.replace(/H/g, "X").replace(/ /g, "\u200b");
+	}
+	for (const child of input.children || []) {
+		element.appendChild(build(child));
+	}
+	return element;
+}
+
+// Positions are from the parent, except that those of absolutely positioned nodes are from their containing block: the
+// nearest ancestor that is positioned, or the window.
+function containingBlock(element, window) {
+	if (getComputedStyle(element).position === "absolute") {
+		for (let ancestor = element.parentElement; ancestor !== window; ancestor = ancestor.parentElement) {
+			if (getComputedStyle(ancestor).position !== "static") {
+				return ancestor;
+			}
+		}
+		return window;
+	}
+	return element.parentElement;
+}
+
+function describe(element, window) {
+	const box = element.getBoundingClientRect();
+	const origin = containingBlock(element, window).getBoundingClientRect();
+	const layout = { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };
+	if (element.children.length > 0) {
+		layout.children = Array.from(element.children, (child) => describe(child, window));
+	}
+	return layout;
+}
+
+function record(tree) {
+	const window = document.createElement("div");
+	window.className = "window";
+	window.style.width = tree.viewport.width + "px";
+	window.style.height = tree.viewport.height + "px";
+	const root = build(tree.input);
+	// The root is placed at the corner of the window, which is the room that it is laid out in.
+	root.style.position = "absolute";
+	root.style.left = "0";
+	root.style.top = "0";
+	window.appendChild(root);
+	document.getElementById("trees").appendChild(window);
+	const layout = describe(root, window);
+	layout.x = 0;
+	layout.y = 0;
+	window.remove();
+	return { name: tree.name, layout };
+}
+
+(async () => {
+	const status = document.getElementById("status");
+	try {
+		await document.fonts.load("10px ahem");
+		const suites = await (await fetch("/trees")).json();
+		const results = {};
+		let count = 0;
+		for (const [suite, trees] of Object.entries(suites)) {
+			results[suite] = trees.map(record);
+			count += trees.length;
+		}
+		const answer = await fetch("/results", { method: "POST", body: JSON.stringify(results) });
+		status.textContent = `Recorded ${count} trees. ${await answer.text()}`;
+	} catch (error) {
+		status.textContent = String(error);
+		await fetch("/failed", { method: "POST", body: String(error) });
+	}
+})();
+</script>
+</body>
+</html>

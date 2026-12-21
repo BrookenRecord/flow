@@ -39,6 +39,13 @@ export type Case = {
 	read expected: Expected,
 }
 
+--- A tree for `lute run recordChrome` to lay out in Chrome, in a window of the given size, which becomes a case.
+export type Tree = {
+	read name: string,
+	read viewport: { read width: number, read height: number },
+	read input: Input,
+}
+
 --- The test of one case. `run` returns what went wrong, or nil.
 export type Check = { read name: string, read isSkipped: boolean, read run: () -> string? }
 

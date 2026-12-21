@@ -6,6 +6,9 @@
 const BALANCE = "Needs balanced wrapping"
 const BLOCK = "Needs block layout"
 const GRID = "Needs grid layout"
+-- Chrome recorded the text of these cases in a flex container, where it is an anonymous item that stretches to the height
+-- from the aspect ratio. A leaf with an aspect ratio grows with its content instead, as a block does.
+const TEXT_ITEM = "Needs text with an aspect ratio to stretch to it as an anonymous flex item"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
@@ -72,6 +75,9 @@ const skips: { [string]: { [string]: string } } = {
 		flex_column_align_start_shrink_to_fit_excludes_margin = GRID,
 		flex_container_baseline_column_scroll_container_clamped = GRID,
 		flex_percent_child_of_stretched_grid_item_in_auto_height_row_resolves = GRID,
+
+		absolute_aspect_ratio_fill_max_height = TEXT_ITEM,
+		aspect_ratio_flex_row_fill_max_height = TEXT_ITEM,
 	},
 }
 

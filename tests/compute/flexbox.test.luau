@@ -647,6 +647,108 @@ test.suite("Flexbox aspect ratios", function(suite)
 		)
 	end)
 
+	suite:case(
+		"give an item a width of a sizing keyword from the content, or through the ratio in a row",
+		function(assert)
+			-- In a row with a definite height, `max-content` acts as the width that the ratio gives, as for a replaced element
+			-- without a natural size. A flex basis of `content` still takes the content.
+			const function row(style: Flow.StyleInput, direction: index<Flow.StyleInput, "flexDirection">?): number
+				return layOut({
+					style = { width = 200, alignItems = "flex-start", flexDirection = direction },
+					children = { { style = style, words = "HHHHHH" } },
+				})[2][3]
+			end
+			assert.eq(row({ height = 10, width = "max-content", aspectRatio = 1 }), 10)
+			assert.eq(row({ height = 10, flexBasis = "content", aspectRatio = 1 }), 60)
+			assert.eq(row({ height = 10, width = "max-content", aspectRatio = 1 }, "column"), 60)
+		end
+	)
+
+	suite:case("size an item of a column from its content, not from its flex basis through the ratio", function(assert)
+		const function nested(style: Flow.StyleInput): { { number } }
+			return layOut({
+				style = { width = 200, alignItems = "flex-start" },
+				children = { { style = { flexDirection = "column" }, children = { { style = style, words = "H" } } } },
+			})
+		end
+		assert.eq(
+			nested({ flexBasis = 30, aspectRatio = 2 }),
+			{ { 0, 0, 200, 30 }, { 0, 0, 10, 30 }, { 0, 0, 10, 30 } }
+		)
+		assert.eq(nested({ aspectRatio = 1.5 }), { { 0, 0, 200, 10 }, { 0, 0, 10, 10 }, { 0, 0, 10, 10 } })
+	end)
+
+	suite:case("stretch the items of a container into the height that its ratio gives", function(assert)
+		-- Stretched text does not make the container taller. An item that is not stretched, or has a height, does.
+		const function container(style: Flow.StyleInput, child: Spec): { { number } }
+			return layOut({
+				style = { width = 200, alignItems = "flex-start" },
+				children = { { style = style, children = { child } } },
+			})
+		end
+		const words: Spec = { words = "H" }
+		assert.eq(container({ aspectRatio = 2 }, words), { { 0, 0, 200, 5 }, { 0, 0, 10, 5 }, { 0, 0, 10, 5 } })
+		assert.eq(
+			container({ aspectRatio = 2, alignItems = "flex-start" }, words),
+			{ { 0, 0, 200, 10 }, { 0, 0, 10, 10 }, { 0, 0, 10, 10 } }
+		)
+		assert.eq(
+			container({ aspectRatio = 2 }, { style = { width = 10, height = 20 } }),
+			{ { 0, 0, 200, 20 }, { 0, 0, 10, 20 }, { 0, 0, 10, 20 } }
+		)
+		-- A stretched container takes its width from its parent and its height from that.
+		assert.eq(
+			layOut({
+				style = { width = 200, height = 50 },
+				children = { { style = { aspectRatio = 2 }, children = { words } } },
+			}),
+			{ { 0, 0, 200, 50 }, { 0, 0, 100, 50 }, { 0, 0, 10, 50 } }
+		)
+	end)
+
+	suite:case("resolve percentages of items against a height from the ratio", function(assert)
+		assert.eq(
+			layOut({ style = { aspectRatio = 2 }, children = { { style = { width = 100, height = "50%" } } } }),
+			{ { 0, 0, 100, 50 }, { 0, 0, 100, 25 } }
+		)
+	end)
+
+	suite:case("let content widen a container with a definite height through its minimum width", function(assert)
+		-- CSS Sizing 4, 4.3: with a definite height, Chrome takes the width to be the side that the ratio decides, also
+		-- where it has a size of its own.
+		assert.eq(
+			layOut({
+				style = { width = 30, height = 10, aspectRatio = 1 },
+				children = { { style = { width = 60, height = 5 } } },
+			}),
+			{ { 0, 0, 60, 10 }, { 0, 0, 60, 5 } }
+		)
+	end)
+
+	suite:case("let content grow an item past a maximum that passes through the ratio", function(assert)
+		assert.eq(
+			layOut({
+				style = { width = 300 },
+				children = { { style = { aspectRatio = 2, maxWidth = 30 }, words = "HH HHH H" } },
+			}),
+			{ { 0, 0, 300, 30 }, { 0, 0, 30, 30 } }
+		)
+	end)
+
+	suite:case("clamp the content size suggestion by limits of the cross axis through the ratio", function(assert)
+		-- The minimum height of 50 makes the suggestion 100, so the specified width of 60 is the automatic minimum.
+		assert.eq(
+			layOut({
+				style = { width = 120 },
+				children = {
+					{ style = { width = 60, minHeight = 50, aspectRatio = 2 } },
+					{ style = { width = "100%" } },
+				},
+			}),
+			{ { 0, 0, 120, 50 }, { 0, 0, 60, 50 }, { 60, 0, 60, 50 } }
+		)
+	end)
+
 	suite:case("measure the width of a column from the heights of its items before they grow", function(assert)
 		const item: Spec = { style = { aspectRatio = 1, flexGrow = 1 } }
 		const column: Spec = { style = { height = 220, flexDirection = "column" }, children = { item } }
