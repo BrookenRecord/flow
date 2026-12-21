@@ -150,6 +150,10 @@ export type Style = {
 	-- Most nodes set nothing in these groups. They then share the table with the defaults, which takes no memory.
 	read container: ContainerStyle,
 	read item: ItemStyle,
+
+	--- Whether `width`, `height` or `flexBasis` is a sizing keyword, which the parent resolves. Layout reads this rather
+	--- than those, which is cheaper for the many styles that have none.
+	read hasSizingKeyword: boolean,
 }
 
 type Rule = {
@@ -289,8 +293,9 @@ const function sizeOr(value: LengthInput?, default: Length): Length
 	return Length.parse(value)
 end
 
---- What to add to the message about a value that a rule rejected, for values that another property would accept.
-const function hintFor(value: unknown): string
+--- What to add to the message about a value of `property` that a rule rejected, for values that another property would
+--- accept or that CSS has.
+const function hintFor(property: string, value: unknown): string
 	if type(value) ~= "string" then
 		return ""
 	elseif Length.SIZING_KEYWORDS[value] then
@@ -298,7 +303,10 @@ const function hintFor(value: unknown): string
 	elseif value == "content" then
 		return ". Only flexBasis accepts it"
 	elseif string.match(value, "^fit%-content%(") then
-		return '. Sizing functions are not accepted: use "fit-content", or a maximum'
+		if property == "width" or property == "height" or property == "flexBasis" then
+			return '. Sizing functions are not accepted: use "fit-content", or a maximum'
+		end
+		return ". Sizing functions are not accepted"
 	end
 	return ""
 end
@@ -387,7 +395,10 @@ const function parse(input: StyleInput, level: number?): Style
 		const rule, value = RULES[property], values[property]
 		if value ~= nil then
 			if not rule.accepts(value) then
-				error(`Expected {property} to be {rule.expected}, got {describe(value)}{hintFor(value)}`, callerLevel)
+				error(
+					`Expected {property} to be {rule.expected}, got {describe(value)}{hintFor(property, value)}`,
+					callerLevel
+				)
 			end
 			hasGrouped = hasGrouped or GROUPED[property] == true
 		end
@@ -400,6 +411,11 @@ const function parse(input: StyleInput, level: number?): Style
 	const padding = lengthOr(input.padding, ZERO)
 	const border = input.border or 0
 
+	const width, height = sizeOr(input.width, Length.AUTO), sizeOr(input.height, Length.AUTO)
+	const item = if hasGrouped then parseItem(input) else DEFAULT_ITEM
+	const hasSizingKeyword = Length.isSizingKeyword(width)
+		or Length.isSizingKeyword(height)
+		or Length.isSizingKeyword(item.flexBasis)
 	const style: Style = {
 		display = input.display or "flex",
 		boxSizing = input.boxSizing or "border-box",
@@ -414,8 +430,8 @@ const function parse(input: StyleInput, level: number?): Style
 		bottom = lengthOr(input.bottom, inset),
 		left = lengthOr(input.left, inset),
 
-		width = sizeOr(input.width, Length.AUTO),
-		height = sizeOr(input.height, Length.AUTO),
+		width = width,
+		height = height,
 		minWidth = lengthOr(input.minWidth, Length.AUTO),
 		minHeight = lengthOr(input.minHeight, Length.AUTO),
 		maxWidth = lengthOr(input.maxWidth, Length.AUTO),
@@ -436,7 +452,9 @@ const function parse(input: StyleInput, level: number?): Style
 		borderEnd = vector.create(input.borderRight or border, input.borderBottom or border),
 
 		container = if hasGrouped then parseContainer(input) else DEFAULT_CONTAINER,
-		item = if hasGrouped then parseItem(input) else DEFAULT_ITEM,
+		item = item,
+
+		hasSizingKeyword = hasSizingKeyword,
 	}
 	return table.freeze(style)
 end

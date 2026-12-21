@@ -357,24 +357,27 @@ const function layOutBox(
 	-- that a keyword decides passes through the aspect ratio to the other. The height of content is the same under any
 	-- constraint, so there the other keywords act as `auto`, except that they do not stretch the box: the width comes
 	-- first, as in Chrome, and the height of content is not definite. https://www.w3.org/TR/css-sizing-3/#sizing-values
-	const sizingX, sizingY = style.width, style.height
-	if not width and (sizingX == STRETCH or isContentSized(sizingX)) then
-		local decided = availableWidth
-		if sizingX ~= STRETCH then
-			const room = contentRoom(sizingX, availableWidth)
-			const measured =
-				compute(box, "measureWidth", true, nil, height, true, areaWidth, areaHeight, room, availableHeight)
-			decided = clamp(measured.x, minimumX, maximumX)
+	const hasSizingKeyword = style.hasSizingKeyword
+	if hasSizingKeyword then
+		const sizingX = style.width
+		if not width and (sizingX == STRETCH or isContentSized(sizingX)) then
+			local decided = availableWidth
+			if sizingX ~= STRETCH then
+				const room = contentRoom(sizingX, availableWidth)
+				const measured =
+					compute(box, "measureWidth", true, nil, height, true, areaWidth, areaHeight, room, availableHeight)
+				decided = clamp(measured.x, minimumX, maximumX)
+			end
+			width = decided
+			if ratio and not height then
+				height = clamp((decided - sizingInset.x) / ratio + sizingInset.y, minimumY, maximumY)
+			end
 		end
-		width = decided
-		if ratio and not height then
-			height = clamp((decided - sizingInset.x) / ratio + sizingInset.y, minimumY, maximumY)
-		end
-	end
-	if not height and sizingY == STRETCH then
-		height = availableHeight
-		if ratio and not width then
-			width = clamp((availableHeight - sizingInset.y) * ratio + sizingInset.x, minimumX, maximumX)
+		if not height and style.height == STRETCH then
+			height = availableHeight
+			if ratio and not width then
+				width = clamp((availableHeight - sizingInset.y) * ratio + sizingInset.x, minimumX, maximumX)
+			end
 		end
 	end
 
@@ -386,7 +389,7 @@ const function layOutBox(
 	const stretchesX = left ~= nil and right ~= nil and (alignmentX == "normal" or alignmentX == "stretch")
 	const stretchesY = top ~= nil
 		and bottom ~= nil
-		and sizingY == AUTO
+		and not (hasSizingKeyword and isContentSized(style.height))
 		and (alignmentY == "normal" or alignmentY == "stretch")
 	const stretchRatio = if alignmentX == "stretch" and alignmentY == "stretch" then nil else ratio
 	if not width and stretchesX then

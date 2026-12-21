@@ -230,7 +230,10 @@ const function computeLayout(root: Node, options: LayoutOptions?)
 		const marginEnd = Length.resolvePair(style.marginRight, style.marginBottom, parentWidth)
 		const margin = marginStart + marginEnd
 		const availableWidth, availableHeight = withoutMargin(width, margin.x), withoutMargin(height, margin.y)
-		const knownWidth, knownHeight = keywordSizes(root, parentWidth, parentHeight, availableWidth, availableHeight)
+		local knownWidth, knownHeight = nil, nil
+		if style.hasSizingKeyword then
+			knownWidth, knownHeight = keywordSizes(root, parentWidth, parentHeight, availableWidth, availableHeight)
+		end
 		Dispatch.compute(
 			root,
 			"layout",

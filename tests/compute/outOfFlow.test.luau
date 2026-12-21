@@ -809,4 +809,27 @@ test.suite("Out-of-flow boxes with sizing keywords", function(suite)
 		Flow.computeLayout(root, { rounding = false })
 		assert.eq(boxesOf(root), { { 0, 0, 120, 120 }, { 0, 10, 55, 110 } })
 	end)
+
+	suite:case(
+		"size out-of-flow boxes by their width keywords also where the content is wider than the containing block",
+		function(assert)
+			const root = Node.new({ width = 50, height = 50 }, {
+				label({ position = "absolute", width = "max-content" }, "HHHH HHHH"),
+				label({ position = "absolute", top = 20, width = "min-content" }, "HHHH HHHH"),
+				label({ position = "absolute", top = 30, width = "fit-content" }, "HHHH HHHH"),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 50, 50 }, { 0, 0, 80, 10 }, { 0, 20, 40, 20 }, { 0, 30, 50, 20 } })
+		end
+	)
+
+	suite:case("keep the width that a keyword gives an out-of-flow box within its limits", function(assert)
+		const root = Node.new({ width = 200, height = 50 }, {
+			label({ position = "absolute", width = "min-content", minWidth = 60 }, "HH HH"),
+			label({ position = "absolute", top = 20, width = "max-content", maxWidth = 30 }, "HH HH"),
+			label({ position = "absolute", top = 40, width = "fit-content", maxWidth = 25, minWidth = 5 }, "HHHH"),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 200, 50 }, { 0, 0, 60, 10 }, { 0, 20, 30, 20 }, { 0, 40, 25, 10 } })
+	end)
 end)

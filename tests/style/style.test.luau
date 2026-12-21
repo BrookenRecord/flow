@@ -46,6 +46,7 @@ const DEFAULTS: Fields = {
 	paddingLeft = ZERO,
 	borderStart = vector.zero,
 	borderEnd = vector.zero,
+	hasSizingKeyword = false,
 	container = {
 		flexDirection = "row",
 		flexWrap = "nowrap",
@@ -207,10 +208,16 @@ const function setParsed(fields: Fields, longhand: string, value: unknown)
 			const group = table.clone(fields[name] :: Fields)
 			group[longhand] = value
 			fields[name] = group
+			if longhand == "flexBasis" then
+				fields.hasSizingKeyword = Length.isSizingKeyword(value :: vector)
+			end
 			return
 		end
 	end
 	fields[longhand] = value
+	if longhand == "width" or longhand == "height" then
+		fields.hasSizingKeyword = Length.isSizingKeyword(value :: vector)
+	end
 end
 
 --- The defaults, with a property (or everything a shorthand covers) changed.
@@ -256,7 +263,7 @@ test.suite("Style.parse", function(suite)
 			for field, value in fields do
 				if type(value) == "table" then
 					checkCovered(value :: Fields)
-				elseif field ~= "borderStart" and field ~= "borderEnd" then
+				elseif field ~= "borderStart" and field ~= "borderEnd" and field ~= "hasSizingKeyword" then
 					assert.that(covered[field] == true, `{field} has no case`)
 				end
 			end
@@ -555,12 +562,18 @@ test.suite("Style.parse errors", function(suite)
 			for _, input in { "Min-Content", " stretch", "stretch ", "fit-content ()", "max-content min-content" } do
 				assert.throwsWith(`, got "{input}"`, parse, { [property] = input })
 			end
-			for _, input in { "fit-content(50px)", "fit-content(50%)", "fit-content( 10px )" } do
+		end
+		-- Only a preferred size has a keyword that comes close.
+		for _, input in { "fit-content(50px)", "fit-content(50%)", "fit-content( 10px )" } do
+			for _, property in PREFERRED_SIZES do
 				assert.throwsWith(
 					`, got "{input}". Sizing functions are not accepted: use "fit-content", or a maximum`,
 					parse,
 					{ [property] = input }
 				)
+			end
+			for _, property in { table.unpack(LIMITS), "margin" } do
+				assert.throwsWith(`, got "{input}". Sizing functions are not accepted`, parse, { [property] = input })
 			end
 		end
 	end)

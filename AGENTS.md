@@ -223,6 +223,10 @@ Put results in the pull request, not in docs or comments.
 - **A known size is the size the node gets.** A known width is always definite. A known height may come from the node's
   content, and then the parent says that it is not definite: the node takes it, but its children's percentages do not
   resolve against it (CSS Sizing, definite sizes). The cache keys that flag only where it can matter.
+- **Sizing keywords are resolved by the parent.** `Length.resolve` returns nil for `min-content`, `max-content`,
+  `fit-content`, `stretch` and `content`, so they act as `auto` wherever nothing resolves them. The parent turns them
+  into a known size, or into the available space that it measures the child in: flexbox for its items, the out-of-flow
+  pass for its boxes, the root pass for the root.
 - **A full layout writes, measuring never does.** In a full layout a node writes its own size, padding, border, scrollbar,
   overflow and first baseline. Its parent writes its position and margin, unless the node is hidden. A parent that needs
   baselines while it is only measured asks for `"measureBaseline"`, never for a full layout: that would overwrite children

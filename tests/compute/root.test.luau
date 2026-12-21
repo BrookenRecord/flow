@@ -601,4 +601,13 @@ test.suite("Root sizing keywords", function(suite)
 		Flow.computeLayout(root, { width = 40, height = 40, rounding = false })
 		assert.eq(boxesOf(root), { { 0, 0, 40, 40 }, { 4, 4, 32, 32 } })
 	end)
+
+	suite:case("resolve percentages against a root whose width is fit-content", function(assert)
+		const root = Node.new(
+			{ width = "fit-content", height = 20 },
+			{ label({}, "HHHH"), Node.new({ width = "50%", height = 10, flexShrink = 0 }) }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 40, 20 }, { 0, 0, 40, 20 }, { 40, 0, 20, 10 } })
+	end)
 end)

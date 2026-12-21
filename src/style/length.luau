@@ -82,6 +82,11 @@ const function isPercentage(length: Length): boolean
 	return length.z == KIND_PERCENT
 end
 
+--- Whether the length is one of the sizing keywords, which the parent of a box resolves.
+const function isSizingKeyword(length: Length): boolean
+	return length.z >= KIND_MIN_CONTENT
+end
+
 --- Returns the length in pixels, or nil when it has no definite size: `auto`, a keyword, or a percentage (even 0%) of a
 --- basis that is unknown (nil) or unbounded (infinite).
 const function resolve(length: Length, basis: number?): number?
@@ -117,6 +122,7 @@ return table.freeze({
 	tryParse = tryParse,
 	isAuto = isAuto,
 	isPercentage = isPercentage,
+	isSizingKeyword = isSizingKeyword,
 	resolve = resolve,
 	resolvePair = resolvePair,
 	isPixels = isPixels,
