@@ -8,6 +8,7 @@
 --- A start is always the left or the top, also when items are placed from the other side.
 
 const Alignment = require("../style/alignment")
+const Content = require("./content")
 const Contract = require("./contract")
 const Counters = require("../tree/counters")
 const Dispatch = require("./dispatch")
@@ -1964,6 +1965,17 @@ const function firstBaseline(
 	return top + itemBaseline(node, result.z, result.y)
 end
 
+--- Whether a scroll container is scrolled from its right edge, and whether from its bottom edge: from the main-start and
+--- the cross-start, where its content starts. `wrap-reverse` swaps the cross-start and the cross-end.
+--- https://www.w3.org/TR/css-overflow-3/#scroll-origin https://www.w3.org/TR/css-flexbox-1/#flex-wrap-property
+const function originOf(isRow: boolean, isReverse: boolean, isWrapReverse: boolean, isRtl: boolean): (boolean, boolean)
+	const isMainFromEnd = isReverse ~= (isRow and isRtl)
+	if isRow then
+		return isMainFromEnd, isWrapReverse
+	end
+	return isWrapReverse ~= isRtl, isMainFromEnd
+end
+
 --- The area that the items and their own overflow cover, for `_overflowStart` and `_overflowEnd`.
 --- https://www.w3.org/TR/css-overflow-3/#scrollable
 ---
@@ -1974,6 +1986,7 @@ const function scrollableOverflow(
 	container: Style,
 	isRow: boolean,
 	isReverse: boolean,
+	isWrapReverse: boolean,
 	origin: vector,
 	clientSize: vector,
 	paddingStart: vector,
@@ -1981,9 +1994,7 @@ const function scrollableOverflow(
 ): (vector, vector)
 	const isScroller = isScrollContainer(container)
 	const isRtl = container.direction == "rtl"
-	-- A container is scrolled from the corner where its first item is placed.
-	const isFromRight = (isRow and isReverse) ~= isRtl
-	const isFromBottom = not isRow and isReverse
+	const isFromRight, isFromBottom = originOf(isRow, isReverse, isWrapReverse, isRtl)
 	local overflowStart: vector, overflowEnd: vector = vector.zero, vector.zero
 	if isScroller then
 		const padding = paddingStart + paddingEnd
@@ -2007,19 +2018,15 @@ const function scrollableOverflow(
 			itemStart = vector.min((node._overflowStart + node._borderStart) * visible, vector.zero)
 			itemEnd = vector.max((node._overflowEnd + node._borderStart) * visible, size)
 		end
-		if itemEnd.x <= 0 or itemEnd.y <= 0 then
+		-- CSS Overflow 3 counts the margin area of every flex item, and ignores border boxes with zero area. Chrome 156
+		-- counts margin areas only in scroll containers, so that elsewhere an empty item makes no overflow. Flow follows
+		-- Chrome here.
+		if not isScroller and (itemEnd.x <= 0 or itemEnd.y <= 0) then
 			continue
 		end
 		itemStart += position
 		itemEnd += position
 		if isScroller then
-			-- No one can scroll to a box that is entirely before the corner.
-			if
-				(if isFromRight then itemStart.x >= clientSize.x else itemEnd.x <= 0)
-				or (if isFromBottom then itemStart.y >= clientSize.y else itemEnd.y <= 0)
-			then
-				continue
-			end
 			-- The margin of an item and the padding after it can be scrolled to as well.
 			const outerStart = position - vector.max(paddingStart + items.marginStart[index], vector.zero)
 			const outerEnd = position + size + vector.max(paddingEnd + items.marginEnd[index], vector.zero)
@@ -2042,7 +2049,7 @@ const function scrollableOverflow(
 		overflowEnd = vector.max(overflowEnd, itemEnd)
 	end
 	if isScroller then
-		-- Nor can one scroll past the corner.
+		-- No one can scroll past the corner, so what lies beyond it does not count.
 		overflowStart =
 			vector.create(if isFromRight then overflowStart.x else 0, if isFromBottom then overflowStart.y else 0)
 		overflowEnd = vector.create(
@@ -2206,7 +2213,6 @@ const function flexbox(
 	if isRtl then
 		insetStart += vector.create(scrollbarSize.x, 0)
 	end
-	const paddingBoxStart = insetStart
 	insetStart += paddingStart
 	const inset = paddingBorder + scrollbarSize
 	const insetEnd = inset - insetStart
@@ -2625,8 +2631,20 @@ const function flexbox(
 	node._borderEnd = borderEnd
 	node._scrollbarSize = scrollbarSize
 	const clientSize = vector.max(size - borderStart - borderEnd - scrollbarSize, vector.zero)
-	node._overflowStart, node._overflowEnd =
-		scrollableOverflow(items, count, style, isRow, isReverse, paddingBoxStart, clientSize, paddingStart, paddingEnd)
+	-- The corner inside the border and scrollbars.
+	const origin = borderStart + vector.create(Content.scrollbarOnLeft(node), 0)
+	node._overflowStart, node._overflowEnd = scrollableOverflow(
+		items,
+		count,
+		style,
+		isRow,
+		isReverse,
+		isWrapReverse,
+		origin,
+		clientSize,
+		paddingStart,
+		paddingEnd
+	)
 	const result = vector.create(
 		size.x,
 		size.y,
@@ -2682,7 +2700,7 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	-- Never negative, as for the items in flow, even where the scrollbar is wider than the box.
 	local finish = vector.max(container._size - container._borderEnd - container._paddingEnd - scrollbar, start)
 	if isRtl then
-		const shift = vector.create(scrollbar.x, 0)
+		const shift = vector.create(Content.scrollbarOnLeft(container), 0)
 		start += shift
 		finish += shift
 	end
@@ -2734,13 +2752,18 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	return start, finish, vector.create(cross, main), vector.create(safe, 0)
 end
 
---- A container is scrolled from the corner where its first item is placed. See `OutOfFlow.ScrollOrigin`.
+--- See `Content.ScrollOrigin`.
 const function scrollOrigin(container: Node): (boolean, boolean)
 	const style = container._style
-	const direction = style.container.flexDirection
-	const isRow = direction == "row" or direction == "row-reverse"
-	const isReverse = direction == "row-reverse" or direction == "column-reverse"
-	return (isRow and isReverse) ~= (style.direction == "rtl"), not isRow and isReverse
+	const containerStyle = style.container
+	const direction = containerStyle.flexDirection
+	const flexWrap = containerStyle.flexWrap
+	return originOf(
+		direction == "row" or direction == "row-reverse",
+		direction == "row-reverse" or direction == "column-reverse",
+		flexWrap == "wrap-reverse" or flexWrap == "wrap-reverse balance",
+		style.direction == "rtl"
+	)
 end
 
 return table.freeze({

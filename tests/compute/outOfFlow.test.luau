@@ -514,6 +514,7 @@ test.suite("Out-of-flow boxes", function(suite)
 					overflow = "scroll",
 					flexDirection = "column-reverse",
 				},
+				{ position = "relative", width = 50, height = 50, overflow = "hidden", flexWrap = "wrap-reverse" },
 			} :: { Flow.StyleInput }
 		do
 			const function tree(childStyle: Flow.StyleInput): Node

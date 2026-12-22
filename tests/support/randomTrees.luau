@@ -10,6 +10,7 @@ const Counters = require("../../src/tree/counters")
 const Flow = require("../../src")
 const compute = require("./compute")
 const flexbox = require("../../src/compute/flexbox").compute
+const Content = require("../../src/compute/content")
 const probe = require("./probe")
 const round = require("../../src/compute/round")
 const text = require("./text")
@@ -237,6 +238,9 @@ const function run(seed: number, steps: number, keywords: boolean?, balance: boo
 			layout.width, layout.height = node._size.x, node._size.y
 			layout.paddingLeft, layout.paddingTop = node._paddingStart.x, node._paddingStart.y
 			layout.borderRight, layout.borderBottom = node._borderEnd.x, node._borderEnd.y
+			const scrollStart, scrollEnd = Content.scrollEdges(node, vector.zero, node._size)
+			const scrollSize = scrollEnd - scrollStart + vector.zero
+			layout.scrollWidth, layout.scrollHeight = scrollSize.x, scrollSize.y
 		end
 		for name, value in node._layout :: { read [string]: unknown } do
 			const got = (published :: { read [string]: unknown })[name]

@@ -22,7 +22,7 @@ export type Expected = {
 	read y: number,
 	read width: number,
 	read height: number,
-	--- How far the node can be scrolled. Only recorded for scroll containers.
+	--- How far the node can be scrolled: `scrollWidth - clientWidth` in a browser, and the same for the height.
 	read scrollWidth: number?,
 	read scrollHeight: number?,
 	--- The sizes of a grid's tracks, such as `"40px 12.5px"`. Nothing compares them, so a case that has them always fails.
@@ -37,6 +37,10 @@ export type Case = {
 	read viewport: { read width: Flow.AvailableSpace, read height: Flow.AvailableSpace },
 	read input: Input,
 	read expected: Expected,
+	--- Whether `expected` gives the scroll sizes of every node, leaving out only those that are 0 on both axes. Chrome
+	--- gives them in whole pixels, so they are compared with a layout that rounds. Taffy records them only for scroll
+	--- containers.
+	read hasEveryScrollSize: boolean?,
 }
 
 --- A tree for `lute run recordChrome` to lay out in Chrome, in a window of the given size, which becomes a case.
@@ -47,7 +51,13 @@ export type Tree = {
 }
 
 --- The test of one case. `run` returns what went wrong, or nil.
-export type Check = { read name: string, read isSkipped: boolean, read run: () -> string? }
+--- `isScrollSkipped` says that only the scroll sizes of the case are expected to differ.
+export type Check = {
+	read name: string,
+	read isSkipped: boolean,
+	read isScrollSkipped: boolean,
+	read run: () -> string?,
+}
 
 const TOLERANCE = 0.1
 
@@ -84,13 +94,22 @@ const function build(input: Input): Node
 	return node
 end
 
---- The size of the content beyond the area it can be seen through, as `scrollWidth - clientWidth` in a browser.
-const function scrollRange(node: Node): vector
-	const client = vector.max(node._size - node._borderStart - node._borderEnd - node._scrollbarSize, vector.zero)
-	const range = if node._style.direction == "rtl"
-		then vector.create(-node._overflowStart.x, node._overflowEnd.y - client.y)
-		else node._overflowEnd - client
-	return vector.max(range, vector.zero)
+--- The size of the content beyond the area it can be seen through, as `scrollWidth - clientWidth` in a browser: what
+--- Taffy records. The area is the box inside its border and scrollbars, which hosts know from the style.
+const function scrollRange(layout: Flow.Layout, style: { read [string]: unknown }): vector
+	const scrollbarWidth = style.scrollbarWidth
+	const thickness = if type(scrollbarWidth) == "number" then scrollbarWidth else 0
+	const function scrolls(axis: unknown): boolean
+		return (axis or style.overflow) == "scroll"
+	end
+	-- A vertical scrollbar takes up width, and a horizontal one takes up height.
+	const scrollbar = vector.create(
+		if scrolls(style.overflowY) then thickness else 0,
+		if scrolls(style.overflowX) then thickness else 0
+	)
+	const border = vector.create(layout.borderLeft + layout.borderRight, layout.borderTop + layout.borderBottom)
+	const client = vector.max(vector.create(layout.width, layout.height) - border - scrollbar, vector.zero)
+	return vector.create(layout.scrollWidth, layout.scrollHeight) - client
 end
 
 --- Chrome's position of a node on the page, from its recorded positions, by the node. Recorded positions of out-of-flow
@@ -119,12 +138,20 @@ const function findPositions(
 	end
 end
 
+--- What a comparison checks: positions and sizes, scroll sizes, or both.
+type Part = "boxes" | "scroll sizes" | "both"
+
+--- Compares the layout below `node` with what was expected. `missing` is the scroll size of a node that records none,
+--- or nil where such a node is not compared.
 const function compare(
 	node: Node,
+	input: Input,
 	expected: Expected,
 	path: string,
 	problems: { string },
-	positions: { [Node]: vector }
+	positions: { [Node]: vector },
+	part: Part,
+	missing: number?
 )
 	const function check(name: string, expectedValue: number, actual: number)
 		-- Written so that NaN is a mismatch.
@@ -133,21 +160,25 @@ const function compare(
 		end
 	end
 	const layout = node.layout
-	const parent = node._parent
-	const position = if parent then positions[node] - positions[parent] else vector.create(expected.x, expected.y)
-	check("x", position.x, layout.x)
-	check("y", position.y, layout.y)
-	check("width", expected.width, layout.width)
-	check("height", expected.height, layout.height)
-	const scroll = scrollRange(node)
-	if const scrollWidth = expected.scrollWidth then
-		check("scrollWidth", scrollWidth, scroll.x)
+	if part ~= "scroll sizes" then
+		const parent = node._parent
+		const position = if parent then positions[node] - positions[parent] else vector.create(expected.x, expected.y)
+		check("x", position.x, layout.x)
+		check("y", position.y, layout.y)
+		check("width", expected.width, layout.width)
+		check("height", expected.height, layout.height)
+		if expected.resolvedRows or expected.resolvedColumns then
+			table.insert(problems, `{path}: expected grid track sizes, which the harness does not compare`)
+		end
 	end
-	if const scrollHeight = expected.scrollHeight then
-		check("scrollHeight", scrollHeight, scroll.y)
-	end
-	if expected.resolvedRows or expected.resolvedColumns then
-		table.insert(problems, `{path}: expected grid track sizes, which the harness does not compare`)
+	if part ~= "boxes" then
+		const scroll = scrollRange(layout, input.style)
+		if const scrollWidth = expected.scrollWidth or missing then
+			check("scrollWidth", scrollWidth, scroll.x)
+		end
+		if const scrollHeight = expected.scrollHeight or missing then
+			check("scrollHeight", scrollHeight, scroll.y)
+		end
 	end
 
 	const expectedChildren = expected.children or {}
@@ -155,22 +186,39 @@ const function compare(
 		table.insert(problems, `{path}: expected {#expectedChildren} children, got {#node._children}`)
 	end
 	for index = 1, math.min(#node._children, #expectedChildren) do
-		compare(node._children[index], expectedChildren[index], `{path}.children[{index}]`, problems, positions)
+		compare(
+			node._children[index],
+			(input.children or {})[index],
+			expectedChildren[index],
+			`{path}.children[{index}]`,
+			problems,
+			positions,
+			part,
+			missing
+		)
 	end
 end
 
-const function run(case: Case): string?
+const function run(case: Case, part: Part): string?
 	const problems: { string } = {}
 	const succeeded, problem = pcall(function()
 		const root = build(case.input)
-		Flow.computeLayout(root, {
-			width = case.viewport.width,
-			height = case.viewport.height,
-			rounding = case.rounding,
-		})
+		const options = { width = case.viewport.width, height = case.viewport.height, rounding = case.rounding }
+		Flow.computeLayout(root, options)
 		const positions: { [Node]: vector } = {}
 		findPositions(root, case.expected, vector.zero, vector.zero, vector.zero, positions)
-		compare(root, case.expected, "root", problems, positions)
+		if not case.hasEveryScrollSize then
+			compare(root, case.input, case.expected, "root", problems, positions, part, nil)
+			return
+		end
+		if part ~= "scroll sizes" then
+			compare(root, case.input, case.expected, "root", problems, positions, "boxes", nil)
+		end
+		if part ~= "boxes" then
+			Flow.computeLayout(root, { width = options.width, height = options.height, rounding = true })
+			-- Every scroll size is recorded, so a missing one is 0.
+			compare(root, case.input, case.expected, "root", problems, positions, "scroll sizes", 0)
+		end
 	end)
 	if not succeeded then
 		return `Error: {tostring(problem)}`
@@ -186,17 +234,36 @@ end
 
 --- Returns one check for each case. `skips` maps the names of cases that should fail to the reason, or the name of a
 --- group when all of its cases should. A skipped case still runs, and its check fails when the case passes.
-const function createChecks(cases: { read Case }, skips: { read [string]: string }): { Check }
+---
+--- `scrollSkips` is the same for cases whose scroll sizes alone should differ. Everything else about them is compared
+--- as usual, and their check fails when the scroll sizes match too.
+const function createChecks(
+	cases: { read Case },
+	skips: { read [string]: string },
+	scrollSkips: { read [string]: string }?
+): { Check }
 	const checks: { Check } = {}
+	const scrollReasons = scrollSkips or {}
 	for _, case in cases do
 		const group = groupOf(case.name)
 		const isGroupSkipped = group ~= nil and skips[group] ~= nil
 		const isSkipped = isGroupSkipped or skips[case.name] ~= nil
+		const isScrollSkipped = not isSkipped
+			and ((group ~= nil and scrollReasons[group] ~= nil) or scrollReasons[case.name] ~= nil)
 		table.insert(checks, {
 			name = case.name,
 			isSkipped = isSkipped,
-			run = function()
-				const problem = run(case)
+			isScrollSkipped = isScrollSkipped,
+			run = function(): string?
+				if isScrollSkipped then
+					if const problem = run(case, "boxes") then
+						return problem
+					end
+					return if run(case, "scroll sizes")
+						then nil
+						else "Its scroll sizes match Chrome's: remove it from the scroll skips"
+				end
+				const problem = run(case, "both")
 				if not isSkipped then
 					return problem
 				end
@@ -212,11 +279,12 @@ const function createChecks(cases: { read Case }, skips: { read [string]: string
 	return checks
 end
 
---- Returns the skips that do nothing, as `suite.name`: those that name neither a case nor a group, and cases whose group
---- is skipped too. Both tables are by suite.
+--- Returns the skips that do nothing, as `suite.name`: those that name neither a case nor a group, cases whose group
+--- is skipped too, and those that `others` skip already, by name or group. The tables are by suite.
 const function findUselessSkips(
 	suites: { read [string]: { read Case } },
-	skips: { read [string]: { read [string]: string } }
+	skips: { read [string]: { read [string]: string } },
+	others: { read [string]: { read [string]: string } }?
 ): { string }
 	const useless: { string } = {}
 	for suite, reasons in skips do
@@ -227,9 +295,10 @@ const function findUselessSkips(
 				names[group] = true
 			end
 		end
+		const other: { read [string]: string } = if others then others[suite] or {} else {}
 		for name in reasons do
 			const group = groupOf(name)
-			if not names[name] or (group and reasons[group]) then
+			if not names[name] or (group and (reasons[group] or other[group])) or other[name] then
 				table.insert(useless, `{suite}.{name}`)
 			end
 		end
@@ -257,6 +326,7 @@ const function fromRecording(trees: { read Tree }, layouts: { read [string]: Exp
 			viewport = tree.viewport,
 			input = tree.input,
 			expected = expected,
+			hasEveryScrollSize = true,
 		})
 	end
 	for name in layouts do

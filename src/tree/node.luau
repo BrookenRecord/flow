@@ -79,6 +79,24 @@ export type Layout = {
 	read unroundedContentWidth: number,
 	--- The height of the same box.
 	read unroundedContentHeight: number,
+
+	--- The width of what can be scrolled to, as `scrollWidth` in a browser: the content, with whatever sticks out of
+	--- it, and never less than the box it is seen through, inside the border and scrollbars. A box is scrolled from the
+	--- corner where its content starts, and what lies beyond that corner does not count: on the left, or on the right in
+	--- a right-to-left box or where a reversed flex direction or `wrap-reverse` starts the content. A scroll container
+	--- can also be scrolled to the padding after its content.
+	--- https://drafts.csswg.org/cssom-view/#dom-element-scrollwidth
+	---
+	--- Chrome 156 takes the corner from `direction` alone in boxes that are not scroll containers. Flow follows the flex
+	--- direction in every box, so that hosts have one rule, and so that a box keeps its scroll size when it becomes a
+	--- scroll container.
+	---
+	--- Rounded by its edges, so that the area ends where the rounded box of its last content does. Chrome 156 rounds
+	--- the size instead, which can differ by a pixel.
+	read scrollWidth: number,
+	--- The height of the same area. Content above the top does not count, except where the content starts at the bottom,
+	--- as with `flexDirection = "column-reverse"`, or in a row with `flexWrap = "wrap-reverse"`.
+	read scrollHeight: number,
 }
 
 --- The same table, as Flow itself sees it.
@@ -97,6 +115,8 @@ type MutableLayout = {
 	borderLeft: number,
 	unroundedContentWidth: number,
 	unroundedContentHeight: number,
+	scrollWidth: number,
+	scrollHeight: number,
 }
 
 const Node = {}
@@ -281,6 +301,8 @@ function Node.new(style: StyleInput?, children: { read Node }?): Node
 		borderLeft = 0,
 		unroundedContentWidth = 0,
 		unroundedContentHeight = 0,
+		scrollWidth = 0,
+		scrollHeight = 0,
 	}
 	const node: Node = setmetatable({
 		layout = layout,

@@ -183,6 +183,74 @@ test.suite("Conformance harness", function(suite)
 		assert.eq(harness.createChecks({ right }, {})[1].isSkipped, false)
 	end)
 
+	suite:case(
+		"compares everything but the scroll sizes of a scroll skip, and expects those to differ",
+		function(assert)
+			-- A box of 30 by 20 whose child sticks out by 50 pixels on the right.
+			const input: harness.Input = {
+				style = { width = 30, height = 20 },
+				children = { { style = { width = 80, height = 10, flexShrink = 0 } } },
+			}
+			const function expect(x: number, scrollWidth: number): harness.Case
+				return createCase(input, {
+					x = 0,
+					y = 0,
+					width = 30,
+					height = 20,
+					scrollWidth = scrollWidth,
+					scrollHeight = 0,
+					children = { { x = x, y = 0, width = 80, height = 10 } },
+				})
+			end
+			const scrollSkips = { example = "reason" }
+			const function checkScroll(case: harness.Case): string?
+				return harness.createChecks({ case }, {}, scrollSkips)[1].run()
+			end
+			assert.eq(checkScroll(expect(0, 0)), nil)
+			assert.eq(checkScroll(expect(0, 50)), "Its scroll sizes match Chrome's: remove it from the scroll skips")
+			assert.eq(checkScroll(expect(1, 0)), "root.children[1]: expected x 1, got 0")
+			const checks = harness.createChecks({ expect(0, 0) }, {}, scrollSkips)
+			assert.eq({ checks[1].isSkipped, checks[1].isScrollSkipped }, { false, true })
+			-- A case that is skipped entirely is not also scroll skipped.
+			const both = harness.createChecks({ expect(1, 0) }, scrollSkips, scrollSkips)
+			assert.eq({ both[1].isSkipped, both[1].isScrollSkipped }, { true, false })
+
+			-- Where scroll sizes are recorded only for some nodes, a missing one is not compared, so it cannot differ.
+			const partial = expect(0, 0)
+			const unrecorded = createCase(input, {
+				x = 0,
+				y = 0,
+				width = 30,
+				height = 20,
+				scrollHeight = 0,
+				children = partial.expected.children,
+			})
+			assert.eq(checkScroll(unrecorded), "Its scroll sizes match Chrome's: remove it from the scroll skips")
+
+			-- Where every scroll size is recorded, only zeros are left out, so a missing one is 0.
+			const function recorded(x: number, scrollWidth: number?): harness.Case
+				return {
+					name = "example",
+					rounding = true,
+					viewport = { width = 100, height = 200 },
+					input = input,
+					expected = {
+						x = 0,
+						y = 0,
+						width = 30,
+						height = 20,
+						scrollWidth = scrollWidth,
+						children = { { x = x, y = 0, width = 80, height = 10 } },
+					},
+					hasEveryScrollSize = true,
+				}
+			end
+			assert.eq(checkScroll(recorded(0, nil)), nil)
+			assert.eq(checkScroll(recorded(0, 50)), "Its scroll sizes match Chrome's: remove it from the scroll skips")
+			assert.eq(checkScroll(recorded(1, nil)), "root.children[1]: expected x 1, got 0")
+		end
+	)
+
 	suite:case("skips every case of a group, and fails those that pass", function(assert)
 		const function variant(name: string, x: number): harness.Case
 			return {
@@ -227,5 +295,18 @@ test.suite("Conformance harness", function(suite)
 		)
 		assert.eq(find({ box__border_box_rtl = "reason" }), { "leaf.box__border_box_rtl" })
 		assert.eq(find({ box = "reason", box__border_box_ltr = "other reason" }), { "leaf.box__border_box_ltr" })
+		-- Scroll skips of cases that are skipped already, by name or by group.
+		assert.eq(
+			harness.findUselessSkips(
+				suites,
+				{ leaf = { example = "r", box__border_box_ltr = "r" } },
+				{ leaf = { box = "r" } }
+			),
+			{ "leaf.box__border_box_ltr" }
+		)
+		assert.eq(
+			harness.findUselessSkips(suites, { leaf = { example = "r" } }, { leaf = { example = "r" } }),
+			{ "leaf.example" }
+		)
 	end)
 end)

@@ -35,6 +35,8 @@ test.suite("Flow.computeLayout", function(suite)
 			borderLeft = 0,
 			unroundedContentWidth = 0,
 			unroundedContentHeight = 0,
+			scrollWidth = 0,
+			scrollHeight = 0,
 		}
 		const node = Node.new({ width = 10, padding = 1 })
 		assert.eq(node.layout, expected)
@@ -73,6 +75,8 @@ test.suite("Flow.computeLayout", function(suite)
 			borderLeft = 8,
 			unroundedContentWidth = 78,
 			unroundedContentHeight = 24,
+			scrollWidth = 86,
+			scrollHeight = 28,
 		})
 		assert.that(node._marginStart == vector.create(3, 2) and node._marginEnd == vector.zero)
 		node:setStyle({ width = 30 })

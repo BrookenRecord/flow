@@ -1,6 +1,7 @@
 --- Rounding to whole pixels. Rounds the edges of boxes rather than their sizes, so that boxes that touch leave no gap.
 --- Half a pixel rounds up, and so does an edge that is just below it.
 
+const Content = require("./content")
 const Node = require("../tree/node")
 
 --- Two ways to work out the same edge, such as the bottom of one box and the top of the next, differ by a tiny 32-bit
@@ -45,6 +46,12 @@ const function round(node: Node.Node, parentFraction: vector): vector
 	const borderEnd = roundedEnd - roundEdges(exactEnd - node._borderEnd)
 	layout.borderLeft, layout.borderTop = borderStart.x, borderStart.y
 	layout.borderRight, layout.borderBottom = borderEnd.x, borderEnd.y
+
+	-- By its edges too, so that the area ends where the rounded box of the content does. Chrome 156 rounds the size, which
+	-- can leave a pixel of the last box out of reach, or let scrolling go a pixel past it.
+	const scrollStart, scrollEnd = Content.scrollEdges(node, exactStart, exactEnd)
+	const scrollSize = roundEdges(scrollEnd) - roundEdges(scrollStart)
+	layout.scrollWidth, layout.scrollHeight = scrollSize.x, scrollSize.y
 
 	return exactStart - roundedStart
 end

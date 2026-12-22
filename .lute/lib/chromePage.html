@@ -62,10 +62,21 @@ body {
 
 const UNITLESS = new Set(["aspectRatio", "flexGrow", "flexShrink", "flexLineCount", "order"]);
 
+// The size that `::-webkit-scrollbar` gives scrollbars above. CSS has no property that sets it.
+const SCROLLBAR_WIDTH = 15;
+
 function build(input) {
 	const element = document.createElement("div");
 	for (const [property, value] of Object.entries(input.style || {})) {
-		const name = property.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
+		if (property === "scrollbarWidth") {
+			if (value !== SCROLLBAR_WIDTH) {
+				throw new Error(`Chrome's scrollbars here are ${SCROLLBAR_WIDTH} pixels wide, not ${value}`);
+			}
+			continue;
+		}
+		// Flow's border properties are widths. CSS's `border` would also set the style to `none`.
+		const css = /^border(Top|Right|Bottom|Left)?$/.test(property) ? property + "Width" : property;
+		const name = css.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
 		const text = typeof value === "number" && !UNITLESS.has(property) ? value + "px" : String(value);
 		element.style.setProperty(name, text);
 		if (element.style.getPropertyValue(name) === "") {
@@ -101,6 +112,13 @@ function describe(element, window) {
 	const box = element.getBoundingClientRect();
 	const origin = containingBlock(element, window).getBoundingClientRect();
 	const layout = { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };
+	// How far the node can be scrolled, as Taffy records it, in whole pixels. Left out where it is 0 on both axes.
+	const scrollWidth = element.scrollWidth - element.clientWidth;
+	const scrollHeight = element.scrollHeight - element.clientHeight;
+	if (scrollWidth !== 0 || scrollHeight !== 0) {
+		layout.scrollWidth = scrollWidth;
+		layout.scrollHeight = scrollHeight;
+	}
 	if (element.children.length > 0) {
 		layout.children = Array.from(element.children, (child) => describe(child, window));
 	}
@@ -137,7 +155,8 @@ function record(tree) {
 			results[suite] = trees.map(record);
 			count += trees.length;
 		}
-		const answer = await fetch("/results", { method: "POST", body: JSON.stringify(results) });
+		const body = JSON.stringify({ devicePixelRatio: window.devicePixelRatio, suites: results });
+		const answer = await fetch("/results", { method: "POST", body });
 		status.textContent = `Recorded ${count} trees. ${await answer.text()}`;
 	} catch (error) {
 		status.textContent = String(error);

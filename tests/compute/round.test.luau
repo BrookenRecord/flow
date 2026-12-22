@@ -116,6 +116,9 @@ test.suite("Rounding", function(suite)
 					borderLeft = round(left + own.borderLeft) - round(left),
 					unroundedContentWidth = own.unroundedContentWidth,
 					unroundedContentHeight = own.unroundedContentHeight,
+					-- Scrolled from the corner inside the border, in these trees.
+					scrollWidth = round(left + own.borderLeft + own.scrollWidth) - round(left + own.borderLeft),
+					scrollHeight = round(top + own.borderTop + own.scrollHeight) - round(top + own.borderTop),
 				})
 				for _, child in node._children do
 					visit(child, left, top)
@@ -213,6 +216,8 @@ test.suite("Rounding", function(suite)
 			borderLeft = 1,
 			unroundedContentWidth = 14.5,
 			unroundedContentHeight = 14.5,
+			scrollWidth = 19,
+			scrollHeight = 19,
 		})
 	end)
 
