@@ -219,9 +219,14 @@ Put results in the pull request, not in docs or comments.
   copies them to `node.layout` and marks the nodes clean. It skips the descendants of a node when they are clean and their
   `node.layout` is already what the walk would write.
 - **A registry maps `display` to a function.** Algorithms do not require each other.
+- **An algorithm is one module,** and its helpers are local functions in it. Luau inlines only functions of the same module.
+- **Comments outline an algorithm by its specification.** Each stage starts with the section, the step and a link. Code in
+  `src/` refers to specifications, and where Chrome departs from them says so. It never refers to Taffy or Yoga.
 - **Shared passes** surround the algorithms: root, leaf, hidden, cached, out-of-flow and rounding.
 - **Node objects are the public API,** and the node table is itself the handle. There are no IDs.
 - **Styles are parsed and validated once, when set.** Layout compares keywords but never parses a string.
+- **Style properties that most nodes leave alone are in groups:** tables inside the style, such as `container` and `item`.
+  Styles that set none of a group's properties share one table with the defaults, so they spend no memory on them.
 - **Each node caches** one final layout and a few measurements. Algorithms do not know about it, but rely on its rule: a
   result may depend only on the contract's parameters, the style, the children and the measure function. A new parameter
   goes into the key in `src/tree/cache.luau`, and a new output has to be stored with the result.

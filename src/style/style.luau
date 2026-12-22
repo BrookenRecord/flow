@@ -1,16 +1,21 @@
 --- Styles: the properties a host sets on a node, and the validated form that layout reads.
 
+const Alignment = require("./alignment")
 const Length = require("./length")
 const describe = require("../describe")
 
 type Length = Length.Length
 type LengthInput = Length.LengthInput
+type ContentAlignment = Alignment.ContentAlignment
+type ItemAlignment = Alignment.ItemAlignment
 
 type Display = "flex" | "none"
 type BoxSizing = "border-box" | "content-box"
 type Direction = "ltr" | "rtl"
 type Position = "static" | "relative" | "absolute" | "fixed" | "sticky"
 type Overflow = "visible" | "clip" | "hidden" | "scroll"
+type FlexDirection = "row" | "row-reverse" | "column" | "column-reverse"
+type FlexWrap = "nowrap" | "wrap" | "wrap-reverse"
 
 --- What a host writes. Omitted properties take their defaults. A longhand such as `paddingLeft` overrides its
 --- shorthand.
@@ -59,6 +64,43 @@ export type StyleInput = {
 	read borderRight: number?,
 	read borderBottom: number?,
 	read borderLeft: number?,
+
+	-- For the container: how it lays out its children.
+	read flexDirection: FlexDirection?,
+	read flexWrap: FlexWrap?,
+	--- The space between children and between lines: `rowGap` and `columnGap`.
+	read gap: LengthInput?,
+	read rowGap: LengthInput?,
+	read columnGap: LengthInput?,
+	read alignItems: ItemAlignment?,
+	read alignContent: ContentAlignment?,
+	read justifyContent: ContentAlignment?,
+
+	-- For a child of such a container.
+	read flexGrow: number?,
+	read flexShrink: number?,
+	read flexBasis: LengthInput?,
+	--- `"auto"`, the default, follows the `alignItems` of the parent.
+	read alignSelf: ("auto" | ItemAlignment)?,
+}
+
+--- The part of a parsed style that only matters to a node with children.
+type ContainerStyle = {
+	read flexDirection: FlexDirection,
+	read flexWrap: FlexWrap,
+	read rowGap: Length,
+	read columnGap: Length,
+	read alignItems: ItemAlignment,
+	read alignContent: ContentAlignment,
+	read justifyContent: ContentAlignment,
+}
+
+--- The part of a parsed style that only matters to the algorithm of the parent.
+type ItemStyle = {
+	read flexGrow: number,
+	read flexShrink: number,
+	read flexBasis: Length,
+	read alignSelf: "auto" | ItemAlignment,
 }
 
 --- A parsed style: frozen, with shorthands expanded and defaults filled in. Lengths still need `Length.resolve`.
@@ -95,10 +137,14 @@ export type Style = {
 	read paddingBottom: Length,
 	read paddingLeft: Length,
 
-	read borderTop: Length,
-	read borderRight: Length,
-	read borderBottom: Length,
-	read borderLeft: Length,
+	--- Pixels on the left (x) and at the top (y).
+	read borderStart: vector,
+	--- Pixels on the right (x) and at the bottom (y).
+	read borderEnd: vector,
+
+	-- Most nodes set nothing in these groups. They then share the table with the defaults, which takes no memory.
+	read container: ContainerStyle,
+	read item: ItemStyle,
 }
 
 type Rule = {
@@ -134,20 +180,20 @@ const OFFSET: Rule = {
 		return Length.tryParse(value) ~= nil
 	end,
 }
---- Preferred and minimum sizes.
+--- Preferred and minimum sizes, and the flex basis.
 const SIZE: Rule = {
 	expected = 'a non-negative finite number, a non-negative finite percentage such as "50%", or "auto"',
 	accepts = isNonNegative,
 }
---- Maximum sizes and padding.
+--- Maximum sizes, padding and gaps.
 const EXTENT: Rule = {
 	expected = 'a non-negative finite number or a non-negative finite percentage such as "50%"',
 	accepts = function(value)
 		return value ~= "auto" and isNonNegative(value)
 	end,
 }
---- Borders and scrollbars. Layout reads their pixels directly, so they must not accept percentages.
-const PIXELS: Rule = {
+--- Borders, scrollbars and flex factors. Layout reads these numbers directly, so they must not accept percentages.
+const AMOUNT: Rule = {
 	expected = "a non-negative finite number",
 	accepts = Length.isPixels,
 }
@@ -172,6 +218,16 @@ const function addRule(rule: Rule, properties: { keyof<StyleInput> })
 	end
 end
 
+--- The properties that belong to a group of the parsed style.
+const GROUPED: { [string]: boolean } = {}
+
+const function addGroupedRule(rule: Rule, properties: { keyof<StyleInput> })
+	addRule(rule, properties)
+	for _, property in properties do
+		GROUPED[property] = true
+	end
+end
+
 addRule(oneOf<<Display>>({ "flex", "none" }), { "display" })
 addRule(oneOf<<BoxSizing>>({ "border-box", "content-box" }), { "boxSizing" })
 addRule(oneOf<<Direction>>({ "ltr", "rtl" }), { "direction" })
@@ -182,14 +238,82 @@ addRule(OFFSET, { "margin", "marginTop", "marginRight", "marginBottom", "marginL
 addRule(SIZE, { "width", "height", "minWidth", "minHeight" })
 addRule(EXTENT, { "maxWidth", "maxHeight" })
 addRule(EXTENT, { "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft" })
-addRule(PIXELS, { "border", "borderTop", "borderRight", "borderBottom", "borderLeft" })
-addRule(PIXELS, { "scrollbarWidth" })
+addRule(AMOUNT, { "border", "borderTop", "borderRight", "borderBottom", "borderLeft" })
+addRule(AMOUNT, { "scrollbarWidth" })
 addRule(RATIO, { "aspectRatio" })
+addGroupedRule(oneOf<<FlexDirection>>({ "row", "row-reverse", "column", "column-reverse" }), { "flexDirection" })
+addGroupedRule(oneOf<<FlexWrap>>({ "nowrap", "wrap", "wrap-reverse" }), { "flexWrap" })
+addGroupedRule(EXTENT, { "gap", "rowGap", "columnGap" })
+addGroupedRule(oneOf(Alignment.ITEM_ALIGNMENTS), { "alignItems" })
+addGroupedRule(oneOf({ "auto", table.unpack(Alignment.ITEM_ALIGNMENTS) }), { "alignSelf" })
+addGroupedRule(oneOf(Alignment.CONTENT_ALIGNMENTS), { "alignContent", "justifyContent" })
+addGroupedRule(AMOUNT, { "flexGrow", "flexShrink" })
+addGroupedRule(SIZE, { "flexBasis" })
 
 const ZERO = Length.parse(0)
 
 const function lengthOr(value: LengthInput?, default: Length): Length
 	return if value == nil then default else Length.parse(value)
+end
+
+const DEFAULT_CONTAINER: ContainerStyle = {
+	flexDirection = "row",
+	flexWrap = "nowrap",
+	rowGap = ZERO,
+	columnGap = ZERO,
+	alignItems = "normal",
+	alignContent = "normal",
+	justifyContent = "normal",
+}
+table.freeze(DEFAULT_CONTAINER)
+const DEFAULT_ITEM: ItemStyle = {
+	flexGrow = 0,
+	flexShrink = 1,
+	flexBasis = Length.AUTO,
+	alignSelf = "auto",
+}
+table.freeze(DEFAULT_ITEM)
+
+--- Reads the container group of a style whose values are valid.
+const function parseContainer(input: StyleInput): ContainerStyle
+	-- Read by name, because the values may come through a metatable. No valid value is false.
+	const anySet = input.flexDirection
+		or input.flexWrap
+		or input.gap
+		or input.rowGap
+		or input.columnGap
+		or input.alignItems
+		or input.alignContent
+		or input.justifyContent
+	if anySet == nil then
+		return DEFAULT_CONTAINER
+	end
+	const gap = lengthOr(input.gap, DEFAULT_CONTAINER.rowGap)
+	const container: ContainerStyle = {
+		flexDirection = input.flexDirection or DEFAULT_CONTAINER.flexDirection,
+		flexWrap = input.flexWrap or DEFAULT_CONTAINER.flexWrap,
+		rowGap = lengthOr(input.rowGap, gap),
+		columnGap = lengthOr(input.columnGap, gap),
+		alignItems = input.alignItems or DEFAULT_CONTAINER.alignItems,
+		alignContent = input.alignContent or DEFAULT_CONTAINER.alignContent,
+		justifyContent = input.justifyContent or DEFAULT_CONTAINER.justifyContent,
+	}
+	return table.freeze(container)
+end
+
+--- Reads the item group of a style whose values are valid.
+const function parseItem(input: StyleInput): ItemStyle
+	const anySet = input.flexGrow or input.flexShrink or input.flexBasis or input.alignSelf
+	if anySet == nil then
+		return DEFAULT_ITEM
+	end
+	const item: ItemStyle = {
+		flexGrow = input.flexGrow or DEFAULT_ITEM.flexGrow,
+		flexShrink = input.flexShrink or DEFAULT_ITEM.flexShrink,
+		flexBasis = lengthOr(input.flexBasis, DEFAULT_ITEM.flexBasis),
+		alignSelf = input.alignSelf or DEFAULT_ITEM.alignSelf,
+	}
+	return table.freeze(item)
 end
 
 --- Validates a host's style and converts it to the form layout reads. The input is neither kept nor changed.
@@ -210,10 +334,15 @@ const function parse(input: StyleInput, level: number?): Style
 	end
 	-- Only the properties that were given need checking, unless a metatable can supply more through `__index`.
 	const checked: { read [string]: unknown } = if getmetatable(input) == nil then values else RULES
+	-- Most styles set nothing in the groups, and then need not read all the properties in them.
+	local hasGrouped = false
 	for property in checked do
 		const rule, value = RULES[property], values[property]
-		if value ~= nil and not rule.accepts(value) then
-			error(`Expected {property} to be {rule.expected}, got {describe(value)}`, callerLevel)
+		if value ~= nil then
+			if not rule.accepts(value) then
+				error(`Expected {property} to be {rule.expected}, got {describe(value)}`, callerLevel)
+			end
+			hasGrouped = hasGrouped or GROUPED[property] == true
 		end
 	end
 
@@ -222,7 +351,7 @@ const function parse(input: StyleInput, level: number?): Style
 	const inset = lengthOr(input.inset, Length.AUTO)
 	const margin = lengthOr(input.margin, ZERO)
 	const padding = lengthOr(input.padding, ZERO)
-	const border = lengthOr(input.border, ZERO)
+	const border = input.border or 0
 
 	const style: Style = {
 		display = input.display or "flex",
@@ -256,32 +385,42 @@ const function parse(input: StyleInput, level: number?): Style
 		paddingBottom = lengthOr(input.paddingBottom, padding),
 		paddingLeft = lengthOr(input.paddingLeft, padding),
 
-		borderTop = lengthOr(input.borderTop, border),
-		borderRight = lengthOr(input.borderRight, border),
-		borderBottom = lengthOr(input.borderBottom, border),
-		borderLeft = lengthOr(input.borderLeft, border),
+		borderStart = vector.create(input.borderLeft or border, input.borderTop or border),
+		borderEnd = vector.create(input.borderRight or border, input.borderBottom or border),
+
+		container = if hasGrouped then parseContainer(input) else DEFAULT_CONTAINER,
+		item = if hasGrouped then parseItem(input) else DEFAULT_ITEM,
 	}
 	return table.freeze(style)
+end
+
+--- Whether two tables have equal fields. Fields that are tables, such as the groups of a style, count as equal when
+--- their own fields are.
+const function haveEqualFields(a: { read [string]: unknown }, b: { read [string]: unknown }): boolean
+	for field, value in a do
+		const other = b[field]
+		if value ~= other then
+			if type(value) ~= "table" or type(other) ~= "table" then
+				return false
+			elseif not haveEqualFields(value :: { read [string]: unknown }, other :: { read [string]: unknown }) then
+				return false
+			end
+		end
+	end
+	-- Optional fields that only `b` has.
+	for field in b do
+		if a[field] == nil then
+			return false
+		end
+	end
+	return true
 end
 
 --- Whether two parsed styles give the same layout. Compares every field without naming any, so a new property cannot
 --- be left out.
 const function equals(a: Style, b: Style): boolean
 	-- The checker iterates over maps only, not over tables with named fields.
-	const left = a :: { read [string]: unknown }
-	const right = b :: { read [string]: unknown }
-	for property, value in left do
-		if right[property] ~= value then
-			return false
-		end
-	end
-	-- Optional fields that only `right` has.
-	for property in right do
-		if left[property] == nil then
-			return false
-		end
-	end
-	return true
+	return haveEqualFields(a :: { read [string]: unknown }, b :: { read [string]: unknown })
 end
 
 return table.freeze({

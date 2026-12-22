@@ -16,8 +16,8 @@ const function clamp(size: number, minimum: number, maximum: number): number
 end
 
 --- Converts available space to the form a measure function takes. `limited` is that space within the node's minimum and
---- maximum, and `content` is what `inset` leaves of it. As in Chrome, but not Taffy, a maximum limits unlimited space and
---- a minimum limits min-content, so that text wraps at the size its box will have.
+--- maximum, and `content` is what `inset` leaves of it. As in Chrome, a maximum limits unlimited space and a minimum limits
+--- min-content, so that text wraps at the size its box will have.
 const function contentSpace(available: number, limited: number, inset: number, content: number): AvailableSpace
 	if limited == math.huge then
 		return "max-content"
@@ -72,9 +72,7 @@ const function leaf(
 	const style = node._style
 	const paddingStart = Length.resolvePair(style.paddingLeft, style.paddingTop, parentWidth)
 	const paddingEnd = Length.resolvePair(style.paddingRight, style.paddingBottom, parentWidth)
-	-- Styles accept only pixels for borders, so there is no percentage to resolve.
-	const borderStart = vector.create(style.borderLeft.y, style.borderTop.y)
-	const borderEnd = vector.create(style.borderRight.y, style.borderBottom.y)
+	const borderStart, borderEnd = style.borderStart, style.borderEnd
 	const borderSum = borderStart + borderEnd
 	const paddingBorder = paddingStart + paddingEnd + borderSum
 

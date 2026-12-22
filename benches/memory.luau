@@ -14,8 +14,15 @@ const COUNT = 20000
 --- Many, because the size of the heap is only known in whole kilobytes.
 const RELAYOUTS = 100
 
+const STYLES: { { read name: string, read style: Flow.StyleInput } } = {
+	{ name = "node with a style", style = { padding = 2 } },
+	{ name = "node with container properties", style = { padding = 2, gap = 4 } },
+	{ name = "node with item properties", style = { padding = 2, flexGrow = 1 } },
+	{ name = "node with container and item properties", style = { padding = 2, gap = 4, flexGrow = 1 } },
+}
+
 --- Every node made here, so that none is collected.
-const kept: { Node } = table.create<<Node>>(COUNT * 2 + 1)
+const kept: { Node } = table.create<<Node>>(COUNT * (#STYLES + 1) + 1)
 
 --- Prints how many bytes `work` adds to the heap for each of `count` nodes.
 const function report(name: string, count: number, work: () -> ())
@@ -39,18 +46,18 @@ const function build(): Node
 	return root
 end
 
-const STYLE: Flow.StyleInput = { padding = 2 }
-
 report("node without a style", COUNT, function()
 	for _ = 1, COUNT do
 		table.insert(kept, Flow.Node.new())
 	end
 end)
-report("node with a style", COUNT, function()
-	for _ = 1, COUNT do
-		table.insert(kept, Flow.Node.new(STYLE))
-	end
-end)
+for _, case in STYLES do
+	report(case.name, COUNT, function()
+		for _ = 1, COUNT do
+			table.insert(kept, Flow.Node.new(case.style))
+		end
+	end)
+end
 const root = build()
 report("added to each child by the first layout", COUNT, function()
 	Flow.computeLayout(root, { width = 100 })

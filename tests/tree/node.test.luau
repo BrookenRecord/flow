@@ -221,6 +221,37 @@ test.suite("Node:setStyle", function(suite)
 		assert.that(node:isDirty())
 	end)
 
+	suite:case("compares the flexbox properties by value", function(assert)
+		const function style(): { [string]: unknown }
+			return {
+				flexDirection = "column",
+				flexWrap = "wrap",
+				rowGap = 4,
+				columnGap = "5%",
+				alignItems = "safe center",
+				alignContent = "end",
+				justifyContent = "space-between",
+				flexGrow = 2,
+				flexShrink = 3,
+				flexBasis = 10,
+				alignSelf = "baseline",
+			}
+		end
+		const node = Node.new(untyped<<Flow.StyleInput>>(style()))
+		clean(node)
+		node:setStyle(untyped<<Flow.StyleInput>>(style()))
+		assert.that(not node:isDirty())
+
+		for property in style() do
+			const changed = style()
+			changed[property] = nil
+			node:setStyle(untyped<<Flow.StyleInput>>(changed))
+			assert.that(node:isDirty(), property)
+			node:setStyle(untyped<<Flow.StyleInput>>(style()))
+			clean(node)
+		end
+	end)
+
 	suite:case("returns omitted properties to their defaults", function(assert)
 		const node = Node.new({ width = 10, display = "none" })
 		clean(node)

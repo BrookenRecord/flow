@@ -1,4 +1,5 @@
---- Rounding to whole pixels. Follows Taffy's `round_layout`, except that edges just below half a pixel also round up.
+--- Rounding to whole pixels. Rounds the edges of boxes rather than their sizes, so that boxes that touch leave no gap.
+--- Half a pixel rounds up, and so does an edge that is just below it.
 
 const Node = require("../tree/node")
 
