@@ -7,6 +7,7 @@ const Node = require("../tree/node")
 const Style = require("../style/style")
 const hidden = require("./hidden")
 const leaf = require("./leaf")
+const outOfFlow = require("./outOfFlow")
 
 type Algorithm = Contract.Algorithm
 type Display = index<Style.Style, "display">
@@ -17,7 +18,8 @@ type Request = Contract.Request
 --- each one requires this module to reach its children.
 const algorithms: { [Display]: Algorithm } = {}
 
---- Sizes or lays out a node. See `Contract.Algorithm` for the parameters.
+--- Sizes or lays out a node. See `Contract.Algorithm` for the parameters. A full layout of a node with children ends with
+--- the out-of-flow pass, which places the boxes that the node is the containing block for.
 const function compute(
 	node: Node,
 	request: Request,
@@ -74,6 +76,15 @@ const function compute(
 		space.x,
 		space.y
 	)
+	if request == "layout" then
+		if hasChildren then
+			-- The pass gets this function rather than requiring this module, which would be a cyclic require.
+			outOfFlow.place(node, compute)
+		elseif const boxes = node._outOfFlow then
+			-- Left from when the node had children.
+			table.clear(boxes)
+		end
+	end
 	Cache.store(node, request, space, parentSize, size)
 	return size
 end

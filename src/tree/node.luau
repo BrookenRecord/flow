@@ -136,6 +136,10 @@ type NodeData = {
 	_overflowEnd: vector,
 	--- The distance from the top of the border box to the first baseline. See `Contract.Request`.
 	_baseline: number,
+	--- The out-of-flow descendants that the node's last full layout found and did not place, because their containing
+	--- block is further up: see `outOfFlow.luau`. In tree order, and in places from 1 on, with nothing after them. Nil until
+	--- a full layout first finds one, because most nodes never do.
+	_outOfFlow: { Node }?,
 
 	-- Earlier results, which belong to `cache.luau`.
 	--- `Counters.running` of the newest layout that used the cache, or 0 if none has.
@@ -221,13 +225,21 @@ const function readChildren(node: Node, children: { read Node }): ({ Node }, str
 	return copy, nil
 end
 
+--- For a node that leaves its parent. Its stored layout can hold positions below it that a containing block above it
+--- wrote, which no longer holds anywhere else. Its measurements stay, because such writes never change a size.
+const function orphan(child: Node)
+	child._parent = nil
+	child._layoutStoredBy = 0
+	child._publishedWith = nil
+end
+
 --- Takes a node out of its parent, if it has one.
 const function detach(child: Node)
 	if const parent = child._parent then
 		if const index = table.find(parent._children, child) then
 			table.remove(parent._children, index)
 		end
-		child._parent = nil
+		orphan(child)
 		parent:markDirty()
 	end
 end
@@ -235,7 +247,8 @@ end
 const function replaceChildren(node: Node, children: { Node })
 	-- Dirtied first so that dirty children never sit under a clean parent.
 	node:markDirty()
-	for _, child in node._children do
+	const old = node._children
+	for _, child in old do
 		child._parent = nil
 	end
 	for _, child in children do
@@ -243,6 +256,12 @@ const function replaceChildren(node: Node, children: { Node })
 		child._parent = node
 	end
 	node._children = children
+	-- Children that stay keep their stored layouts.
+	for _, child in old do
+		if child._parent == nil then
+			orphan(child)
+		end
+	end
 end
 
 --- Creates a node. Children that already have a parent move to the new node.
@@ -284,6 +303,7 @@ function Node.new(style: StyleInput?, children: { read Node }?): Node
 		_overflowStart = vector.zero,
 		_overflowEnd = vector.zero,
 		_baseline = 0,
+		_outOfFlow = nil,
 		_cacheOwner = 0,
 		_layoutSpace = vector.zero,
 		_layoutParentSize = vector.zero,

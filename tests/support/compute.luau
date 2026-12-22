@@ -20,6 +20,10 @@ const function compute(
 ): vector
 	Counters.layouts += 1
 	Counters.running = Counters.layouts
+	if node._parent == nil then
+		-- As `computeLayout` marks its root, whose full layouts are then stored.
+		node._layoutNumber = Counters.layouts
+	end
 	return Dispatch.compute(
 		node,
 		request,

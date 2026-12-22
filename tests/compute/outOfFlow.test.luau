@@ -1,0 +1,726 @@
+const Contract = require("../../src/compute/contract")
+const Dispatch = require("../../src/compute/dispatch")
+const Flow = require("../../src")
+const compute = require("../support/compute")
+const flexbox = require("../../src/compute/flexbox").compute
+const test = require("@std/test")
+const text = require("../support/text")
+
+const Node = Flow.Node
+
+type Node = Flow.Node
+
+const UNROUNDED: Flow.LayoutOptions = { rounding = false }
+
+const function label(style: Flow.StyleInput?, words: string): Node
+	const node = Node.new(style)
+	node:setMeasure(text(words))
+	return node
+end
+
+const function boxOf(node: Node): { number }
+	const layout = node.layout
+	return { layout.x, layout.y, layout.width, layout.height }
+end
+
+--- A copy of a tree that shares no node with it.
+const function copy(node: Node): Node
+	const children: { Node } = {}
+	for index, child in node._children do
+		children[index] = copy(child)
+	end
+	const result = Node.new(nil, children)
+	result._style = node._style
+	result._measure = node._measure
+	return result
+end
+
+--- The layout of every node in a tree, parents first.
+const function boxesOf(root: Node): { { number } }
+	const boxes: { { number } } = {}
+	const function visit(node: Node)
+		table.insert(boxes, boxOf(node))
+		for _, child in node._children do
+			visit(child)
+		end
+	end
+	visit(root)
+	return boxes
+end
+
+test.suite("Out-of-flow boxes", function(suite)
+	suite:case("are placed in the padding box of the nearest positioned ancestor", function(assert)
+		const box = Node.new({ position = "absolute", left = "10%", top = "10%", width = "50%", height = "50%" })
+		const middle = Node.new({ margin = 7, padding = 3 }, { box })
+		const root = Node.new(
+			{ position = "relative", width = 204, height = 104, border = 2, padding = 30 },
+			{ middle }
+		)
+		Flow.computeLayout(root)
+		-- The padding box is 200 by 100 and starts 2 pixels in. The middle node starts at 39.
+		assert.eq(boxOf(box), { 22 - 39, 12 - 39, 100, 50 })
+	end)
+
+	suite:case("take their static position from the alignment of their parent", function(assert)
+		const box = Node.new({ position = "absolute", width = 10, height = 10 })
+		const parent = Node.new(
+			{ width = 100, height = 100, padding = 5, justifyContent = "center", alignItems = "flex-end" },
+			{ box }
+		)
+		const root = Node.new({ position = "relative" }, { parent })
+		Flow.computeLayout(root)
+		assert.eq(boxOf(box), { 45, 85, 10, 10 })
+
+		parent:setStyle({ width = 100, height = 100, flexDirection = "column-reverse", alignItems = "center" })
+		Flow.computeLayout(root)
+		assert.eq(boxOf(box), { 45, 90, 10, 10 })
+	end)
+
+	suite:case("align themselves safely only where asked to", function(assert)
+		const alignments: { index<Flow.StyleInput, "alignSelf"> } = { "safe end", "unsafe end", "end" }
+		const expected = { 0, -50, -50 }
+		for index, alignSelf in alignments do
+			const box = Node.new({ position = "absolute", width = 10, height = 150, alignSelf = alignSelf })
+			const root = Node.new({ position = "relative", width = 100, height = 100 }, { box })
+			Flow.computeLayout(root)
+			assert.eq(box.layout.y, expected[index], alignSelf)
+		end
+	end)
+
+	suite:case("follow insets, auto margins and stretching", function(assert)
+		const root = Node.new({ position = "relative", width = 100, height = 60 })
+		const function place(style: Flow.StyleInput): { number }
+			const box = Node.new(style)
+			root:setChildren({ box })
+			Flow.computeLayout(root)
+			return boxOf(box)
+		end
+		const absolute: Flow.StyleInput = { position = "absolute" }
+		assert.eq(place({ position = "absolute", right = 5, bottom = 0, width = 10, height = 10 }), { 85, 50, 10, 10 })
+		assert.eq(place({ position = "absolute", left = 5, right = 15, top = 1, bottom = 2 }), { 5, 1, 80, 57 })
+		assert.eq(
+			place({ position = "absolute", inset = 0, width = 20, height = 10, margin = "auto" }),
+			{ 40, 25, 20, 10 }
+		)
+		assert.eq(place({ position = "absolute", inset = 0, height = 10, alignSelf = "center" }), { 0, 25, 100, 10 })
+		assert.eq(place(absolute), { 0, 0, 0, 0 })
+	end)
+
+	suite:case("start on the right in a right-to-left containing block", function(assert)
+		const root = Node.new({ position = "relative", direction = "rtl", width = 100, height = 60 })
+		const function place(style: Flow.StyleInput): { number }
+			const box = Node.new(style)
+			root:setChildren({ box })
+			Flow.computeLayout(root)
+			return boxOf(box)
+		end
+		assert.eq(place({ position = "absolute", width = 10, height = 10 }), { 90, 0, 10, 10 })
+		assert.eq(place({ position = "absolute", right = 5, width = 10, height = 10 }), { 85, 0, 10, 10 })
+		-- Auto margins that are too small make the box overflow at the end of the line, which is the left.
+		assert.eq(
+			place({
+				position = "absolute",
+				left = 0,
+				right = 0,
+				width = 120,
+				height = 10,
+				marginLeft = "auto",
+				marginRight = "auto",
+			}),
+			{ -20, 0, 120, 10 }
+		)
+	end)
+
+	suite:case("size their content within their containing block", function(assert)
+		const box = label({ position = "absolute", left = 30 }, "HHH HHH HHH")
+		const root = Node.new({ position = "relative", width = 100, height = 60 }, { box })
+		Flow.computeLayout(root)
+		assert.eq(boxOf(box), { 30, 0, 70, 20 })
+	end)
+
+	suite:case("get their height at the width that they get", function(assert)
+		-- The item with a percentage takes room from the text only once the width is known, as in Chrome.
+		const box = Node.new({ position = "absolute" }, { label(nil, "H H H H H"), Node.new({ width = "33%" }) })
+		Flow.computeLayout(Node.new({ position = "relative", width = 333 }, { box }))
+		assert.eq(box.layout.height, 20)
+	end)
+
+	suite:case("are placed by their own containing block at every level", function(assert)
+		local box = Node.new({ position = "absolute", left = 1, top = 2, width = 5, height = 5 })
+		const chain = { box }
+		for _ = 1, 4 do
+			box = Node.new({ position = "absolute", left = 1, top = 2, border = 1, padding = 3 }, { box })
+			table.insert(chain, box)
+		end
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, { box })
+		Flow.computeLayout(root)
+		for index, node in chain do
+			-- Each box is inside the border of its parent, but not its padding.
+			const inset = if index == #chain then 0 else 1
+			assert.eq({ node.layout.x, node.layout.y }, { 1 + inset, 2 + inset }, `level {index}`)
+		end
+		root:setStyle({ position = "relative", width = 80, height = 100 })
+		Flow.computeLayout(root)
+		const fresh = copy(root)
+		Flow.computeLayout(fresh)
+		assert.eq(boxesOf(root), boxesOf(fresh))
+	end)
+
+	suite:case("that are fixed belong to the window, whatever is positioned above them", function(assert)
+		const box = Node.new({ position = "fixed", left = "10%", top = 4, width = 5, height = 5 })
+		const relative = Node.new({ position = "relative", margin = 10, width = 50, height = 50 }, { box })
+		const root = Node.new({ position = "relative", padding = 5, width = 100, height = 100 }, { relative })
+		Flow.computeLayout(root, { width = 200, height = 150 })
+		assert.eq(boxOf(box), { 20 - 15, 4 - 15, 5, 5 })
+		-- Without a window, the padding box of the root takes its place.
+		Flow.computeLayout(root)
+		assert.eq(boxOf(box), { 10 - 15, 4 - 15, 5, 5 })
+	end)
+
+	suite:case("without a positioned ancestor belong to the window", function(assert)
+		const box = Node.new({ position = "absolute", right = 0, bottom = 0, width = 5, height = 5 })
+		const root = Node.new({ margin = 10, width = 50, height = 50 }, { Node.new({ padding = 2 }, { box }) })
+		Flow.computeLayout(root, { width = 200, height = 150 })
+		-- The window is measured from the corner of the space for the tree, outside the root's margin.
+		assert.eq(boxOf(box), { 195 - 10, 145 - 10, 5, 5 })
+	end)
+
+	suite:case("include a root that is out of flow, in a known window", function(assert)
+		const root = Node.new({ position = "absolute", right = 10, bottom = 10, width = 50, height = 20 })
+		Flow.computeLayout(root, { width = 200, height = 100 })
+		assert.eq(boxOf(root), { 140, 70, 50, 20 })
+		Flow.computeLayout(root, { width = 200 })
+		assert.eq(boxOf(root), { 0, 0, 50, 20 })
+	end)
+
+	suite:case("follow the root when it moves in a window that keeps its key", function(assert)
+		-- Both windows are 80 wide in 32 bits, so the root comes from the cache, but its right edge is not as far in 64.
+		const box = Node.new({ position = "absolute", width = 60, height = 10 })
+		const root = Node.new({ direction = "rtl", width = 26.4 }, { box })
+		Flow.computeLayout(root, { width = 80.00000001, height = 50, rounding = false })
+		Flow.computeLayout(root, { width = 80, height = 50, rounding = false })
+		const fresh = copy(root)
+		Flow.computeLayout(fresh, { width = 80, height = 50, rounding = false })
+		assert.eq(boxesOf(root), boxesOf(fresh))
+	end)
+
+	suite:case("leave the stored layouts of the nodes in between alone", function(assert)
+		const box = Node.new({ position = "absolute", bottom = 0, width = 10, height = 10 })
+		local between = Node.new({ width = 20, height = 20 }, { box })
+		const path: { [Node]: boolean } = { [between] = true }
+		for _ = 1, 5 do
+			between = Node.new({ padding = 1 }, { between, Node.new({ width = 5, height = 5 }) })
+			path[between] = true
+		end
+		-- The wrapper has a size of its own, so that a new height of the root changes nothing for the nodes inside it.
+		const wrapper = Node.new({ width = 50, height = 50 }, { between })
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, { wrapper })
+		local calls = 0
+		Dispatch.algorithms.flex = function(node: Node, ...): vector
+			if path[node] then
+				calls += 1
+			end
+			return flexbox(node, ...)
+		end
+		Flow.computeLayout(root)
+		calls = 0
+		root:setStyle({ position = "relative", width = 100, height = 80 })
+		Flow.computeLayout(root)
+		Dispatch.algorithms.flex = flexbox
+		assert.eq(calls, 0)
+		const copied = copy(root)
+		Flow.computeLayout(copied)
+		assert.eq(boxesOf(root), boxesOf(copied))
+	end)
+
+	suite:case("are placed again in a part that leaves its tree", function(assert)
+		-- The window is the containing block of the fixed box, and was the old root's. The part is laid out alone with the
+		-- same key as before, which must not reuse what the old root wrote below it.
+		const fixed = Node.new({ position = "fixed", right = 0, top = 0, width = 10, height = 10 })
+		const part = Node.new(
+			{ position = "absolute", left = 0, top = 0, width = 30, height = 20 },
+			{ Node.new({}, { fixed }) }
+		)
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, { part })
+		Flow.computeLayout(root, { width = 300, height = 300 })
+		assert.eq(fixed.layout.x, 290)
+		root:removeChild(part)
+		Flow.computeLayout(part, { width = 100, height = 100 })
+		assert.eq(fixed.layout.x, 90)
+	end)
+
+	suite:case("are placed again in a part that a measure function takes out of its tree", function(assert)
+		-- The part's own layout finishes after it has left, and must not be kept for its key, which the next layout asks.
+		const fixed = Node.new({ position = "fixed", right = 0, top = 0, width = 10, height = 10 })
+		local root: Node? = nil
+		local armed = false
+		const content = Node.new()
+		content:setMeasure(function()
+			if armed and root then
+				armed = false
+				root:removeChild(root._children[1])
+			end
+			return 5, 5
+		end)
+		const part = Node.new(
+			{ position = "absolute", left = 0, top = 0, width = "30%", height = 20 },
+			{ Node.new({ flexDirection = "column", width = "100%" }, { content, fixed }) }
+		)
+		const tree = Node.new({ position = "relative", width = 200, height = 200 }, { part })
+		root = tree
+		Flow.computeLayout(tree, { width = 300, height = 300 })
+		assert.eq(fixed.layout.x, 290)
+		tree:setStyle({ position = "relative", width = 100, height = 200 })
+		armed = true
+		Flow.computeLayout(tree, { width = 300, height = 300 })
+		assert.eq(part._parent, nil)
+		Flow.computeLayout(part, { width = 100, height = 200 })
+		assert.eq(fixed.layout.x, 90)
+	end)
+
+	--- A part with a fixed box inside, laid out in its tree, which then shrinks while `takeOut` runs in a measure function
+	--- of the part. Returns the fixed box and the part, laid out alone with the key that it had in the second layout.
+	const function placeAfterTakingOut(
+		takeOut: (tree: Node, part: Node) -> (),
+		layOut: (tree: Node) -> ()
+	): (Node, Node)
+		const fixed = Node.new({ position = "fixed", right = 0, top = 0, width = 10, height = 10 })
+		local armed = false
+		local tree: Node? = nil
+		local part: Node? = nil
+		const content = Node.new()
+		content:setMeasure(function()
+			if armed and tree and part then
+				armed = false
+				takeOut(tree, part)
+			end
+			return 5, 5
+		end)
+		const box = Node.new(
+			{ position = "absolute", left = 0, top = 0, width = "30%", height = 20 },
+			{ Node.new({ flexDirection = "column", width = "100%" }, { content, fixed }) }
+		)
+		const root = Node.new({ position = "relative", width = 200, height = 200 }, { box })
+		tree, part = root, box
+		Flow.computeLayout(root, { width = 300, height = 300 })
+		root:setStyle({ position = "relative", width = 100, height = 200 })
+		armed = true
+		layOut(root)
+		Flow.computeLayout(box, { width = 100, height = 200 })
+		return fixed, box
+	end
+
+	suite:case("are placed again in a part that setChildren drops during a layout", function(assert)
+		const fixed, part = placeAfterTakingOut(function(tree)
+			tree:setChildren({})
+		end, function(tree)
+			Flow.computeLayout(tree, { width = 300, height = 300 })
+		end)
+		assert.eq(part._parent, nil)
+		assert.eq(fixed.layout.x, 90)
+	end)
+
+	suite:case("are placed again in a part taken out while a layout is paused", function(assert)
+		const fixed = placeAfterTakingOut(function()
+			coroutine.yield()
+		end, function(tree)
+			const thread = coroutine.create(Flow.computeLayout)
+			coroutine.resume(thread, tree, { width = 300, height = 300 })
+			tree:removeChild(tree._children[1])
+			coroutine.resume(thread)
+		end)
+		assert.eq(fixed.layout.x, 90)
+	end)
+
+	suite:case("cost little when a measure function takes a node out", function(assert)
+		-- Only the layout of the node that left is dropped, not those of the rest of its tree.
+		local armed = false
+		local victim: Node? = nil
+		const rows: { Node } = {}
+		for row = 1, 10 do
+			const cells: { Node } = {}
+			for cell = 1, 10 do
+				const content = Node.new({ flexGrow = 1, padding = 1 })
+				content:setMeasure(function()
+					if armed and victim and victim._parent then
+						armed = false
+						(victim._parent :: Node):removeChild(victim)
+					end
+					return 10 + (row * cell) % 7, 8
+				end)
+				cells[cell] = Node.new({ padding = 1 }, { content })
+			end
+			rows[row] = Node.new({ flexWrap = "wrap" }, cells)
+		end
+		const root = Node.new({ flexDirection = "column", width = 300 }, rows)
+		const first = rows[1]._children[1]._children[1]
+		victim = first
+		Flow.computeLayout(root)
+		local calls = 0
+		Dispatch.algorithms.flex = function(node: Node, ...): vector
+			calls += 1
+			return flexbox(node, ...)
+		end
+		first:markDirty()
+		armed = true
+		Flow.computeLayout(root)
+		const during = calls
+		calls = 0
+		Flow.computeLayout(root)
+		Dispatch.algorithms.flex = flexbox
+		assert.eq(first._parent, nil)
+		assert.that(during <= 10 and calls <= 10, `{during} and {calls} of 111 containers laid out again`)
+	end)
+
+	suite:case("are placed again in a part that setChildren drops", function(assert)
+		const fixed = Node.new({ position = "fixed", right = 0, top = 0, width = 10, height = 10 })
+		const part = Node.new(
+			{ position = "absolute", left = 0, top = 0, width = 30, height = 20 },
+			{ Node.new({}, { fixed }) }
+		)
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, { part })
+		Flow.computeLayout(root, { width = 300, height = 300 })
+		root:setChildren({})
+		Flow.computeLayout(part, { width = 100, height = 100 })
+		assert.eq(fixed.layout.x, 90)
+	end)
+
+	suite:case("move when only their containing block changes", function(assert)
+		const box = Node.new({ position = "absolute", bottom = 0, width = 10, height = 10 })
+		const inner = Node.new({ width = 20, height = 20 }, { box })
+		const middle = Node.new({ width = 30, height = 30 }, { inner })
+		const root = Node.new({ position = "relative", width = 50, height = 100 }, { middle })
+		Flow.computeLayout(root)
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, 90)
+		-- Nothing changes for the nodes in between, which the cache could answer for.
+		root:setStyle({ position = "relative", width = 50, height = 80 })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, 70)
+		Flow.computeLayout(root, UNROUNDED)
+		assert.eq(box.layout.y, 70)
+	end)
+
+	suite:case("change their containing block with the position of an ancestor", function(assert)
+		const box = Node.new({ position = "absolute", left = 0, top = 0, width = 5, height = 5 })
+		const middle = Node.new({ marginLeft = 20, width = 50, height = 50 }, { box })
+		const root = Node.new({ padding = 10, width = 100, height = 100 }, { middle })
+		const positions: { index<Flow.StyleInput, "position"> } = { "static", "relative", "static", "sticky" }
+		for _, position in positions do
+			middle:setStyle({ position = position, marginLeft = 20, width = 50, height = 50 })
+			Flow.computeLayout(root)
+			const expected = if position == "static" then { -30, -10 } else { 0, 0 }
+			assert.eq({ box.layout.x, box.layout.y }, expected, position)
+		end
+	end)
+
+	suite:case("move to another tree", function(assert)
+		const box = Node.new({ position = "absolute", right = 0, width = 10, height = 10 })
+		const middle = Node.new({ width = 30, height = 30 }, { box })
+		const first = Node.new({ position = "relative", width = 100, height = 100 }, { middle })
+		Flow.computeLayout(first)
+		assert.eq(box.layout.x, 90)
+		const second = Node.new({ position = "relative", width = 60, height = 60 }, { Node.new() })
+		second._children[1]:insertChild(box)
+		Flow.computeLayout(second)
+		Flow.computeLayout(first)
+		assert.eq(box.layout.x, 50)
+		assert.eq(first._outOfFlow == nil or #first._outOfFlow == 0, true)
+	end)
+
+	suite:case("leave the size and baseline of their parent alone", function(assert)
+		const function tree(withBox: boolean): Node
+			const children = { label({ paddingTop = 5 }, "HH") }
+			if withBox then
+				table.insert(children, 1, label({ position = "absolute", top = 40, width = 300 }, "H"))
+			end
+			return Node.new({ alignItems = "baseline", padding = 1 }, children)
+		end
+		for _, request in { "measureWidth", "measureHeight", "measureBoth", "measureBaseline" } :: { Contract.Request } do
+			const with, without = tree(true), tree(false)
+			assert.eq(
+				compute(with, request, false, nil, nil, true, nil, nil, 50, 80),
+				compute(without, request, false, nil, nil, true, nil, nil, 50, 80),
+				request
+			)
+		end
+		const with, without = tree(true), tree(false)
+		Flow.computeLayout(with)
+		Flow.computeLayout(without)
+		assert.eq(boxOf(with), boxOf(without))
+		assert.eq(with._baseline, 14)
+	end)
+
+	suite:case("are zeroed and not placed while hidden", function(assert)
+		const box = Node.new({ position = "absolute", left = 5, top = 5, width = 10, height = 10 })
+		const parent = Node.new({ padding = 1 }, { box })
+		const root = Node.new({ position = "relative", width = 50, height = 50 }, { parent })
+		Flow.computeLayout(root)
+		assert.eq(boxOf(box), { 5, 5, 10, 10 })
+		parent:setStyle({ display = "none", padding = 1 })
+		Flow.computeLayout(root)
+		assert.eq(boxOf(box), { 0, 0, 0, 0 })
+		-- A hidden node keeps no boxes that its ancestors could find.
+		assert.eq(#(parent._outOfFlow :: { Node }), 0)
+		parent:setStyle({ padding = 1 })
+		Flow.computeLayout(root)
+		assert.eq(boxOf(box), { 5, 5, 10, 10 })
+		box:setStyle({ display = "none", position = "absolute", left = 5 })
+		Flow.computeLayout(root)
+		assert.eq(boxOf(box), { 0, 0, 0, 0 })
+	end)
+
+	suite:case("count towards the overflow of their containing block as children in flow do", function(assert)
+		for _, style in
+			{
+				{ position = "relative", width = 50, height = 50 },
+				{ position = "relative", width = 50, height = 50, direction = "rtl" },
+				{ position = "relative", width = 50, height = 50, overflow = "scroll", scrollbarWidth = 4 },
+				{ position = "relative", width = 50, height = 50, overflow = "hidden", direction = "rtl", border = 2 },
+				{
+					position = "relative",
+					width = 50,
+					height = 50,
+					overflow = "scroll",
+					flexDirection = "column-reverse",
+				},
+			} :: { Flow.StyleInput }
+		do
+			const function tree(childStyle: Flow.StyleInput): Node
+				const inner = Node.new({ width = 5, height = 90, marginLeft = -20 })
+				return Node.new(style, { Node.new(childStyle, { inner }) })
+			end
+			const inFlow = tree({ width = 80, height = 10, flexShrink = 0 })
+			Flow.computeLayout(inFlow, UNROUNDED)
+			-- The same place for a box out of flow, whose insets are measured from the padding box.
+			const scrollbar = inFlow._scrollbarSize
+			const areaStart = inFlow._borderStart
+				+ vector.create(if style.direction == "rtl" then scrollbar.x else 0, 0)
+			const inset = inFlow._children[1]._position - areaStart
+			const outOfFlow = tree({ position = "absolute", left = inset.x, top = inset.y, width = 80, height = 10 })
+			Flow.computeLayout(outOfFlow, UNROUNDED)
+			assert.eq(outOfFlow._children[1]._position, inFlow._children[1]._position)
+			assert.eq(
+				{ outOfFlow._overflowStart, outOfFlow._overflowEnd },
+				{ inFlow._overflowStart, inFlow._overflowEnd },
+				`{style.direction} {style.overflow} {style.flexDirection}`
+			)
+		end
+	end)
+
+	suite:case("allocate nothing when laid out again", function(assert)
+		const box = label({ position = "absolute", right = 0 }, "HH")
+		const fixed = label({ position = "fixed", bottom = 0 }, "H")
+		const root = Node.new({ width = 100 }, { Node.new({ padding = 1 }, { box, Node.new({}, { fixed }) }) })
+		const options: { Flow.LayoutOptions } = {}
+		for width = 100, 120 do
+			table.insert(options, { width = width, height = 200 })
+		end
+		for _, option in options do
+			Flow.computeLayout(root, option)
+		end
+		const before = gcinfo()
+		for _ = 1, 3 do
+			for _, option in options do
+				Flow.computeLayout(root, option)
+			end
+		end
+		assert.eq(gcinfo() - before, 0)
+	end)
+	suite:case("survive a containing block that a measure function hides", function(assert)
+		const box = Node.new({ position = "absolute" })
+		const container = Node.new({ position = "relative", overflow = "scroll", width = 50, height = 50 }, { box })
+		box:setMeasure(function()
+			container:setStyle({ display = "none", overflow = "scroll", position = "relative" })
+			return 10, 10
+		end)
+		const root = Node.new({}, { container })
+		Flow.computeLayout(root)
+		assert.eq(root:isDirty(), true)
+		Flow.computeLayout(root)
+		assert.eq(boxOf(container), { 0, 0, 0, 0 })
+	end)
+
+	suite:case("take safe alignment for their static position only from their own alignSelf", function(assert)
+		-- As in Chrome: the parent's `safe end` aligns the box as `end`, but only its own makes that safe.
+		const box = Node.new({ position = "absolute", width = 10, height = 150 })
+		const parent = Node.new({ height = 20, alignItems = "safe end" }, { box })
+		const root = Node.new({ position = "relative", width = 300, height = 300, paddingTop = 100 }, { parent })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, -130)
+		box:setStyle({ position = "absolute", width = 10, height = 150, alignSelf = "safe end" })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, -100)
+	end)
+
+	suite:case("are not written by measurements", function(assert)
+		const box = label({ position = "absolute", left = 5, top = 5 }, "H H H H")
+		const deeper = label({ position = "absolute", right = 0 }, "H H")
+		const root = Node.new(
+			{ position = "relative", width = 100, height = 100, padding = 2 },
+			{ box, Node.new({ padding = 1 }, { deeper }) }
+		)
+		Flow.computeLayout(root, { width = 100, height = 100 })
+		-- Values that no placement gives, so that any write shows.
+		const marker = vector.create(-1234, -1234)
+		for _, node in { box, deeper } do
+			node._position, node._marginStart, node._marginEnd = marker, marker, marker
+		end
+		for _, request in { "measureWidth", "measureHeight", "measureBoth", "measureBaseline" } :: { Contract.Request } do
+			compute(root, request, true, nil, nil, true, nil, nil, 7, math.huge)
+			for _, node in { box, deeper } do
+				assert.eq({ node._position, node._marginStart, node._marginEnd }, { marker, marker, marker }, request)
+			end
+		end
+	end)
+
+	suite:case("are not placed again by a former parent that has no children left", function(assert)
+		const box = Node.new({ position = "absolute", left = 0, top = 0, width = 10, height = 10 })
+		const former = Node.new({}, { box })
+		const holder = Node.new({})
+		-- Its new containing block is 30 from the root's corner, where the old one would put it.
+		const root = Node.new({ position = "relative", width = 100, height = 100, paddingLeft = 30 }, {
+			former,
+			Node.new({ position = "relative", padding = 10 }, { holder }),
+		})
+		Flow.computeLayout(root)
+		holder:insertChild(box)
+		Flow.computeLayout(root)
+		assert.eq({ box.layout.x, box.layout.y }, { -10, -10 })
+		const copied = copy(root)
+		Flow.computeLayout(copied)
+		assert.eq(boxesOf(root), boxesOf(copied))
+	end)
+
+	suite:case("leave their margins out of the room that they stretch into", function(assert)
+		const box = Node.new({
+			position = "absolute",
+			left = 0,
+			right = 0,
+			top = 0,
+			height = 5,
+			marginLeft = 10,
+			marginRight = 20,
+		})
+		Flow.computeLayout(Node.new({ position = "relative", width = 100, height = 100 }, { box }))
+		assert.eq({ box.layout.x, box.layout.width }, { 10, 70 })
+	end)
+
+	suite:case("stay in their containing block when they are too big, unless unsafe", function(assert)
+		const box = Node.new({ position = "absolute", top = 0, bottom = 50, height = 80, alignSelf = "end" })
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, { box })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, 0)
+		box:setStyle({ position = "absolute", top = 0, bottom = 50, height = 80, alignSelf = "unsafe end" })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, -30)
+	end)
+
+	suite:case("get room on both sides as on the nearer one when centered", function(assert)
+		-- The center of the static position is 20 from the left edge, so the box gets 40 to wrap in, not 360.
+		const box = label({ position = "absolute" }, "HH HH HH")
+		const parent = Node.new({ width = 40, height = 40, justifyContent = "center" }, { box })
+		Flow.computeLayout(Node.new({ position = "relative", width = 200, height = 100 }, { parent }))
+		assert.eq(boxOf(box), { 0, 0, 40, 20 })
+	end)
+
+	suite:case("add nothing to the overflow that cannot be scrolled to", function(assert)
+		-- Left of the corner that the container is scrolled from, so its bottom edge does not count either.
+		const box = Node.new({ position = "absolute", left = -50, top = 150, width = 20, height = 20 })
+		const container = Node.new({ position = "relative", overflow = "scroll", width = 100, height = 100 }, { box })
+		Flow.computeLayout(container)
+		assert.eq(container._overflowEnd, vector.create(0, 0))
+	end)
+
+	suite:case("resolve vertical margin percentages against the width", function(assert)
+		const box = Node.new({ position = "absolute", top = 0, marginTop = "10%", width = 5, height = 5 })
+		Flow.computeLayout(Node.new({ position = "relative", width = 200, height = 100 }, { box }))
+		assert.eq(box.layout.y, 20)
+	end)
+
+	suite:case("give their own height to percentages inside", function(assert)
+		const inner = Node.new({ height = "50%" })
+		const box = Node.new({ position = "absolute", height = 100 }, { inner })
+		Flow.computeLayout(Node.new({ position = "relative", width = 100, height = 300 }, { box }))
+		assert.eq(inner.layout.height, 50)
+	end)
+
+	suite:case("are placed in the same window for windows that share a key", function(assert)
+		-- 80.000003 and 80 are the same 32-bit number, but less the scrollbar they round apart.
+		const box = Node.new({ position = "fixed", right = 0, width = 10, height = 10 })
+		const root = Node.new({ width = 50, height = 50, overflowY = "scroll", scrollbarWidth = 15.3 }, { box })
+		Flow.computeLayout(root, { width = 80.000003, height = 100, rounding = false })
+		Flow.computeLayout(root, { width = 80, height = 100, rounding = false })
+		const copied = copy(root)
+		Flow.computeLayout(copied, { width = 80, height = 100, rounding = false })
+		assert.eq(boxesOf(root), boxesOf(copied))
+	end)
+
+	suite:case("skip a box that a measure function moves away during the layout", function(assert)
+		const box = Node.new({ position = "absolute", width = 10, height = 10 })
+		const former = Node.new({}, { box })
+		const elsewhere = Node.new({})
+		const mover = Node.new({})
+		local moved = false
+		mover:setMeasure(function()
+			if not moved and former._outOfFlow and #former._outOfFlow > 0 then
+				moved = true
+				elsewhere:insertChild(box)
+			end
+			return 10, 10
+		end)
+		const root = Node.new({ position = "relative", width = 100, height = 100 }, {
+			former,
+			Node.new({ flexDirection = "column" }, { mover }),
+		})
+		Flow.computeLayout(root)
+		assert.eq(moved, true)
+		assert.eq(root:isDirty(), true)
+	end)
+
+	suite:case("are placed in a content box that a wide scrollbar leaves empty", function(assert)
+		-- As for an item in flow, the content box starts and ends at its padding, and is never negative.
+		const style: Flow.StyleInput =
+			{ flexWrap = "wrap-reverse", height = 12, width = 50, overflow = "scroll", scrollbarWidth = 15 }
+		const box = Node.new({ position = "absolute", width = 5, height = 5 })
+		const inFlow = Node.new({ width = 5, height = 5 })
+		Flow.computeLayout(
+			Node.new({ position = "relative" }, { Node.new(style, { box }), Node.new(style, { inFlow }) })
+		)
+		assert.eq(box.layout.y, inFlow.layout.y)
+		assert.eq(box.layout.y, -5)
+
+		const column: Flow.StyleInput = {
+			flexDirection = "column",
+			alignItems = "flex-end",
+			width = 0,
+			height = 50,
+			overflow = "scroll",
+			scrollbarWidth = 15,
+		}
+		const columnBox = Node.new({ position = "absolute", width = 5, height = 5 })
+		const columnInFlow = Node.new({ width = 5, height = 5 })
+		Flow.computeLayout(
+			Node.new({ position = "relative" }, { Node.new(column, { columnBox }), Node.new(column, { columnInFlow }) })
+		)
+		assert.eq(columnBox.layout.x, columnInFlow.layout.x)
+		assert.eq(columnBox.layout.x, -5)
+	end)
+
+	suite:case("collapse onto their static position when it is before the containing block", function(assert)
+		const box = Node.new({ position = "absolute", width = 10, height = 10, alignSelf = "safe end" })
+		const parent = Node.new({ marginTop = -50, height = 20, width = 100 }, { box })
+		Flow.computeLayout(Node.new({ position = "relative", width = 300, height = 300 }, { parent }))
+		assert.eq(box.layout.y, 20)
+	end)
+
+	suite:case("leave the scrollbar of a right-to-left root out of the initial containing block", function(assert)
+		const box = Node.new({ position = "fixed", left = 0, top = 0, width = 10, height = 10 })
+		const root = Node.new(
+			{ direction = "rtl", width = 100, height = 50, overflowY = "scroll", scrollbarWidth = 15 },
+			{ box }
+		)
+		Flow.computeLayout(root)
+		assert.eq(box.layout.x, 15)
+	end)
+end)

@@ -1491,40 +1491,12 @@ const function scrollableOverflow(
 	return overflowStart, overflowEnd
 end
 
---- Lays out the children that take no part in the algorithm, so that their caches and those of their descendants are
---- cleared or used like all others.
----
---- An out-of-flow child gets the size that its style and content ask for within `size`, and its margin box is put at
---- `corner`.
-const function layOutOthers(container: Node, size: vector, corner: vector)
-	const isRtl = container._style.direction == "rtl"
+--- Lays out the children with `display = "none"`, so that their caches and those of their descendants are cleared like all
+--- others. Out-of-flow children are left to their containing block: see `outOfFlow.luau`.
+const function layOutHidden(container: Node)
 	for _, node in container._children do
-		const style = node._style
-		if style.display == "none" then
+		if node._style.display == "none" then
 			Dispatch.compute(node, "layout", true, nil, nil, true, nil, nil, math.huge, math.huge)
-		elseif style.position == "absolute" or style.position == "fixed" then
-			const marginStart = Length.resolvePair(style.marginLeft, style.marginTop, size.x)
-			const marginEnd = Length.resolvePair(style.marginRight, style.marginBottom, size.x)
-			const margin = marginStart + marginEnd
-			Dispatch.compute(
-				node,
-				"layout",
-				false,
-				nil,
-				nil,
-				true,
-				size.x,
-				size.y,
-				math.max(size.x - margin.x, 0),
-				math.max(size.y - margin.y, 0)
-			)
-			local position = corner + marginStart
-			if isRtl then
-				position += vector.create(size.x - margin.x - node._size.x, 0)
-			end
-			node._position = position
-			node._marginStart = marginStart
-			node._marginEnd = marginEnd
 		end
 	end
 end
@@ -1707,6 +1679,10 @@ const function flexbox(
 	-- their heights, which the heights of text depend on. A column that is measured for its width needs no heights,
 	-- unless an aspect ratio turns them into widths, or it wraps and the lines decide its width.
 	local dependsOnHeight = false
+	-- 9.9.2. Flex Container Intrinsic Cross Size: a column without a width is as wide as its items before they flex.
+	-- Widths that step 7 gives the items later, at their heights, do not change it, as in Chrome.
+	-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
+	local contentCross: number? = nil
 	if not isRow then
 		dependsOnHeight = determineColumnWidths(
 			items,
@@ -1717,8 +1693,11 @@ const function flexbox(
 			isCrossDefinite,
 			availableCross
 		)
+		if not dependsOnHeight and not innerCross and not isWrap then
+			contentCross = largestCrossSize(items, 1, count, false)
+		end
 		if request == "measureWidth" and not dependsOnHeight and (not isWrap or spaceX == -math.huge) then
-			const widest = largestCrossSize(items, 1, count, false)
+			const widest = contentCross or largestCrossSize(items, 1, count, false)
 			release(items, count)
 			return vector.create(clamp(widest + insetCross, minCross, maxCross), 0)
 		end
@@ -1738,10 +1717,7 @@ const function flexbox(
 		availableCross
 	)
 
-	-- 9.9.2. Flex Container Intrinsic Cross Size: a column without a width is as wide as its items before they flex.
-	-- Widths that come from heights through aspect ratios start from the hypothetical heights here.
-	-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
-	local contentCross: number? = nil
+	-- 9.9.2, continued: widths that come from heights through aspect ratios start from the hypothetical heights here.
 	if dependsOnHeight and not innerCross and not isWrap then
 		for index = 1, count do
 			items.targetMain[index] = items.hypotheticalMain[index]
@@ -1888,8 +1864,9 @@ const function flexbox(
 		else
 			outerCross = math.max(total + insetCross, knownCross or 0)
 			-- The automatic width of a column is its fit-content width, as for a row in 9.3. Its min-content width is that
-			-- of its widest item, which can have a line of its own.
-			if not isRow and availableWidth < math.huge and availableWidth > -math.huge then
+			-- of its widest item, which can have a line of its own, as in Chrome.
+			-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
+			if not isRow and availableWidth < math.huge then
 				const widest = largestCrossSize(items, 1, count, false) + insetCross
 				outerCross = math.min(outerCross, math.max(widest, availableWidth))
 			end
@@ -2037,15 +2014,103 @@ const function flexbox(
 	node._baseline = result.z
 	release(items, count)
 
-	-- 4.1. Absolutely-Positioned Flex Children, and children with `display: none`. https://www.w3.org/TR/css-flexbox-1/#abspos-items
 	if count < #node._children then
-		layOutOthers(node, innerSize, insetStart)
+		layOutHidden(node)
 	end
 	return result
 end
 
+--- A fraction of the free space on an axis, for the static position: 0 aligns to the left or top, 1 to the other side.
+const function edgeOf(isAtEnd: boolean): number
+	return if isAtEnd then 1 else 0
+end
+
+--- 4.1. Absolutely-Positioned Flex Children: the static position of an out-of-flow child is where it would be as the sole
+--- flex item of the container, in its content box, aligned on the main axis by `justify-content` and on the cross axis by
+--- its own `align-self`. `stretch` aligns as `flex-start`, because such a child is not stretched. Distributions take
+--- their fallback alignments for a single item. https://www.w3.org/TR/css-flexbox-1/#abspos-items
+--- https://www.w3.org/TR/css-align-3/#distribution-values
+---
+--- Chrome ignores `safe` in `justify-content` here, but not in `align-self`, and so does Flow. See
+--- `OutOfFlow.StaticPosition` for what this returns.
+const function staticPosition(container: Node, child: Node): (vector, vector, vector, vector)
+	const style = container._style
+	const containerStyle = style.container
+	const direction = containerStyle.flexDirection
+	const isRow = direction == "row" or direction == "row-reverse"
+	const isReverse = direction == "row-reverse" or direction == "column-reverse"
+	const isRtl = style.direction == "rtl"
+
+	-- The content box. A vertical scrollbar is on the left in a right-to-left container.
+	const scrollbar = container._scrollbarSize
+	local start = container._borderStart + container._paddingStart
+	-- Never negative, as for the items in flow, even where the scrollbar is wider than the box.
+	local finish = vector.max(container._size - container._borderEnd - container._paddingEnd - scrollbar, start)
+	if isRtl then
+		const shift = vector.create(scrollbar.x, 0)
+		start += shift
+		finish += shift
+	end
+
+	-- `start` and `end` follow the direction of the container, `flex-start` and `flex-end` the flex direction too.
+	const isMainRtl = isRow and isRtl
+	const isMainReversed = isReverse ~= isMainRtl
+	const justify = KEYWORDS[containerStyle.justifyContent]
+	local main = edgeOf(isMainReversed)
+	if justify == "start" then
+		main = edgeOf(isMainRtl)
+	elseif justify == "end" then
+		main = edgeOf(not isMainRtl)
+	elseif justify == "flex-end" then
+		main = edgeOf(not isMainReversed)
+	elseif justify == "center" or justify == "space-around" or justify == "space-evenly" then
+		main = 0.5
+	end
+
+	-- `wrap-reverse` swaps the cross-start and cross-end of the container. `self-start` and `self-end` follow the
+	-- direction of the child, which only matters where the cross axis is horizontal.
+	const isCrossRtl = not isRow and isRtl
+	const isCrossReversed = (containerStyle.flexWrap == "wrap-reverse") ~= isCrossRtl
+	-- Chrome takes `safe` only from the box's own `alignSelf`, and not from the `alignItems` that `auto` stands for,
+	-- although the specification makes `auto` behave as the parent's `align-items` here.
+	local align = alignmentOf(child._style, style)
+	const ownAlignment = child._style.item.alignSelf
+	const isSafe = ownAlignment ~= "auto" and IS_SAFE[ownAlignment]
+	if align == "self-start" or align == "self-end" then
+		const isFlipped = not isRow and child._style.direction ~= style.direction
+		align = if (align == "self-end") ~= isFlipped then "end" else "start"
+	end
+	local cross = edgeOf(isCrossReversed)
+	if align == "start" or align == "baseline" then
+		cross = edgeOf(isCrossRtl)
+	elseif align == "end" then
+		cross = edgeOf(not isCrossRtl)
+	elseif align == "flex-end" then
+		cross = edgeOf(not isCrossReversed)
+	elseif align == "center" then
+		cross = 0.5
+	end
+
+	const safe = if isSafe then 1 else 0
+	if isRow then
+		return start, finish, vector.create(main, cross), vector.create(0, safe)
+	end
+	return start, finish, vector.create(cross, main), vector.create(safe, 0)
+end
+
+--- A container is scrolled from the corner where its first item is placed. See `OutOfFlow.ScrollOrigin`.
+const function scrollOrigin(container: Node): (boolean, boolean)
+	const style = container._style
+	const direction = style.container.flexDirection
+	const isRow = direction == "row" or direction == "row-reverse"
+	const isReverse = direction == "row-reverse" or direction == "column-reverse"
+	return (isRow and isReverse) ~= (style.direction == "rtl"), not isRow and isReverse
+end
+
 return table.freeze({
 	compute = flexbox,
+	staticPosition = staticPosition,
+	scrollOrigin = scrollOrigin,
 	--- Only tests read this, to check what the pool keeps.
 	pool = pool :: { read Items },
 })

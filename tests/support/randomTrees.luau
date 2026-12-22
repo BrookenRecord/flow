@@ -19,6 +19,8 @@ const Node = Flow.Node
 type Node = Flow.Node
 type Request = Contract.Request
 type Rounding = { read width: Flow.AvailableSpace, read height: Flow.AvailableSpace, read rounding: boolean }
+--- A part that left its tree, with its old containing block and the window of its old tree.
+type Detached = { part: Node, above: Node?, old: Rounding }
 
 --- Uses flexbox, and `probe` for nodes that go from right to left, in the same tree. Has to be registered while `run` runs.
 const function mixed(
@@ -82,8 +84,11 @@ const function randomStyle(): Flow.StyleInput
 		boxSizing = if chance(0.3) then "content-box" else "border-box",
 		overflow = if chance(0.2) then "scroll" else "visible",
 		scrollbarWidth = maybe(0.5, 4),
-		position = if chance(0.2) then "relative" else "static",
+		position = pick({ "static", "static", "static", "static", "relative", "absolute", "absolute", "fixed" }),
 		left = maybe(0.2, pick(edges)),
+		right = maybe(0.2, pick(edges)),
+		top = maybe(0.2, pick(edges)),
+		bottom = maybe(0.2, pick(edges)),
 		width = maybe(0.5, pick(lengths)),
 		height = maybe(0.3, pick(lengths)),
 		minWidth = maybe(0.2, pick(lengths)),
@@ -106,7 +111,7 @@ const function randomStyle(): Flow.StyleInput
 		flexGrow = maybe(0.4, pick({ 0.5, 1, 2 })),
 		flexShrink = maybe(0.3, pick({ 0, 0.5, 3 })),
 		flexBasis = maybe(0.3, pick(lengths)),
-		alignSelf = maybe(0.2, pick({ "auto", "center", "stretch", "flex-end", "baseline" })),
+		alignSelf = maybe(0.2, pick({ "auto", "center", "stretch", "flex-end", "baseline", "safe end", "unsafe end" })),
 		marginLeft = maybe(0.1, "auto"),
 		marginTop = maybe(0.1, "auto"),
 	}
@@ -275,6 +280,15 @@ const function run(seed: number, steps: number): Counts
 				height
 			)
 		end
+		-- Each side has one size for the same parameters, whichever request asks for it, because a measurement of both
+		-- sides answers for one.
+		unnoticed(function()
+			const both = ask(copy(node), "measureBoth")
+			const width, height = ask(copy(node), "measureWidth"), ask(copy(node), "measureHeight")
+			if width.x ~= both.x or height.y ~= both.y then
+				error(`seed {seed}: measureWidth gave {width}, measureHeight {height} and measureBoth {both}`, 0)
+			end
+		end)
 		-- Twice, because a measurement of one side must not answer for the other.
 		for _ = 1, 2 do
 			const request = pick(REQUESTS)
@@ -291,6 +305,30 @@ const function run(seed: number, steps: number): Counts
 				end
 			end)
 		end
+	end
+
+	--- What each root was last laid out with, because caches matter most when that is repeated.
+	const latest: { [Node]: Rounding } = {}
+	--- Parts that left their trees, to be laid out alone later.
+	const detached: { Detached } = {}
+
+	--- The nearest ancestor that is not static: the old containing block of a part, if it is absolutely positioned.
+	const function containingBlockOf(node: Node): Node?
+		local above = node._parent
+		while above and above._style.position == "static" do
+			above = above._parent
+		end
+		return above
+	end
+
+	--- Where the cache can answer for a part that left its tree: a window the size of its old containing block as it is
+	--- now, or else the window of its old tree.
+	const function windowOf(above: Node?, old: Rounding): Rounding
+		if above then
+			const size = above._size - above._borderStart - above._borderEnd - above._scrollbarSize
+			return { width = math.max(size.x, 0), height = math.max(size.y, 0), rounding = old.rounding }
+		end
+		return old
 	end
 
 	const function setContent(node: Node)
@@ -313,6 +351,29 @@ const function run(seed: number, steps: number): Counts
 			for _ = 1, 2 do
 				if chance(mischief) then
 					act(true)
+				end
+				-- Takes out a part whose layout is running, which then ends after it has left.
+				if chance(mischief / 2) then
+					-- Most often a box that is out of flow, which a window the size of its containing block lays out alone
+					-- with the key that it had in its tree.
+					local part = node._parent
+					const isOutOfFlowPreferred = chance(0.7)
+					while part and part._parent do
+						const position = part._style.position
+						const isOutOfFlow = position == "absolute" or position == "fixed"
+						if if isOutOfFlowPreferred then isOutOfFlow else chance(0.5) then
+							break
+						end
+						part = part._parent
+					end
+					const parent = part and part._parent
+					if part and parent then
+						const old, above = latest[rootOf(part)], containingBlockOf(part)
+						parent:removeChild(part)
+						if old then
+							table.insert(detached, { part = part, above = above, old = old })
+						end
+					end
 				end
 				const thread = coroutine.running()
 				if chance(pauses) and table.find(threads, thread) then
@@ -415,10 +476,14 @@ const function run(seed: number, steps: number): Counts
 		return Node.new(randomStyle(), { Node.new(randomStyle(), { leaf(), leaf(), inner }) })
 	end
 
-	--- What each root was last laid out with, because caches matter most when that is repeated.
-	const latest: { [Node]: Rounding } = {}
-
 	act = function(nested: boolean)
+		if not nested and #detached > 0 and chance(0.3) then
+			const entry = table.remove(detached, math.random(#detached)) :: Detached
+			if entry.part._parent == nil then
+				layOut(entry.part, windowOf(entry.above, entry.old))
+			end
+			return
+		end
 		const node = pick(nodes)
 		const choice = math.random()
 		if choice < 0.15 then
@@ -426,7 +491,19 @@ const function run(seed: number, steps: number): Counts
 		elseif choice < 0.25 then
 			setContent(node)
 		elseif choice < 0.45 then
+			-- A part that leaves its tree is often laid out alone at once, where the cache can answer: in a window the size
+			-- of its old containing block, or in the window of its old tree.
+			const old, above = latest[rootOf(node)], containingBlockOf(node)
+			const hadParent = node._parent ~= nil
 			move(node)
+			if old and hadParent and node._parent == nil and chance(0.5) then
+				-- A measure function that takes it out leaves it for a later layout, after the running one has finished.
+				if nested or chance(0.5) then
+					table.insert(detached, { part = node, above = above, old = old })
+				else
+					layOut(node, windowOf(above, old))
+				end
+			end
 		elseif choice < 0.5 then
 			node:setStyle({ display = if node._style.display == "none" then "flex" else "none" })
 		elseif choice < 0.6 and mischief == 0 then

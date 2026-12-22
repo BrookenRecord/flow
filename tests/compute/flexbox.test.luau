@@ -567,6 +567,23 @@ test.suite("Flexbox details", function(suite)
 end)
 
 test.suite("Flexbox aspect ratios", function(suite)
+	suite:case("size a column from its items before step 7 widens them, whatever measures it", function(assert)
+		-- The item gets 90 at its height of 60, through the aspect ratio below it, but the column stays as wide as the item
+		-- was before. Chrome gives the same: 60, with the item stretched back to that.
+		const function column(alignItems: index<Flow.StyleInput, "alignItems">): (Node, Node)
+			const leaf = Node.new({ aspectRatio = 1.5 })
+			leaf:setMeasure(text("HHHHHH"))
+			const item = Node.new({ flexBasis = 60 }, { leaf })
+			return Node.new({ flexDirection = "column-reverse", alignItems = alignItems }, { item }), item
+		end
+		for _, request in { "measureWidth", "measureBoth", "measureBaseline", "layout" } :: { Contract.Request } do
+			assert.eq(compute(column("stretch"), request, true, nil, nil, true, 0, 120, 80, 80).x, 60, request)
+		end
+		const container, item = column("flex-start")
+		Flow.computeLayout(Node.new({ alignItems = "flex-start" }, { container }))
+		assert.eq({ container.layout.width, item.layout.width }, { 60, 90 })
+	end)
+
 	suite:case("give an item with a ratio at least the width its padding and border make", function(assert)
 		assert.eq(
 			layOut({
@@ -654,6 +671,21 @@ end
 
 -- Each expected layout is Chrome's. Where Chrome departs from the specification, the case says so.
 test.suite("Flexbox lines", function(suite)
+	suite:case("give a wrapping column its widest item as min-content width, whatever measures it", function(assert)
+		-- 9.9.2: the min-content cross size of a multi-line container is the largest min-content contribution of its
+		-- items, even where each item has a line of its own. Chrome agrees.
+		for _, request in { "measureWidth", "measureBoth", "measureBaseline", "layout" } :: { Contract.Request } do
+			const first, second = Node.new(), Node.new()
+			first:setMeasure(text("HH HHH H"))
+			second:setMeasure(text("HH HHH H"))
+			const container = Node.new(
+				{ flexDirection = "column-reverse", flexWrap = "wrap-reverse" },
+				{ first, second }
+			)
+			assert.eq(compute(container, request, true, nil, 0, true, nil, 0, -math.huge, 0).x, 30, request)
+		end
+	end)
+
 	suite:case("never wrap the items of a container at its own max-content width", function(assert)
 		-- These widths add up to a little more than the 32-bit number that the width of the row comes back as.
 		const items: { Spec } = {}
