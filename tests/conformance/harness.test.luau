@@ -178,9 +178,57 @@ test.suite("Conformance harness", function(suite)
 		const skips = { example = "reason" }
 		assert.eq(check(right, skips), "This case passes: remove it from the skip list")
 		assert.eq(check(wrong, skips), nil)
-		assert.eq(check(unsupported, skips), nil)
+		-- An error does not count as the expected failure.
+		assert.strContains(check(unsupported, skips) or "", 'Unknown style property "nonsense"')
 		assert.eq(harness.createChecks({ right }, skips)[1].isSkipped, true)
 		assert.eq(harness.createChecks({ right }, {})[1].isSkipped, false)
+	end)
+
+	suite:case("expects cases with an unsupported feature to raise the error for it", function(assert)
+		const skips: { [string]: string } = { example = "reason" }
+		const function checkUnsupported(input: harness.Input, x: number): string?
+			const case = createCase(input, { x = x, y = 6, width = 30, height = 20 })
+			return harness.createChecks({ case }, skips, nil, { reason = true })[1].run()
+		end
+		assert.eq(checkUnsupported({ style = { display = "nonsense" } }, 5), nil)
+		assert.eq(checkUnsupported({ style = { nonsense = 1 } }, 5), nil)
+		assert.eq(
+			checkUnsupported(
+				{ style = {}, children = { { style = {}, children = { { style = { nonsense = 1 } } } } } },
+				5
+			),
+			nil
+		)
+		-- Neither another error nor a layout is what the skip says.
+		assert.strContains(checkUnsupported({ style = { width = "wide" } }, 5) or "", "Error: ")
+		assert.eq(
+			checkUnsupported({ style = { writingMode = "vertical-lr" } }, 5),
+			"Error: The harness supports writing modes only for text"
+		)
+		assert.eq(
+			checkUnsupported(BOX, 0),
+			"This case lays out, but its skip says that Flow does not support it:\nroot: expected x 0, got 5"
+		)
+		assert.eq(checkUnsupported(BOX, 5), "This case passes: remove it from the skip list")
+
+		const case = createCase(BOX, { x = 0, y = 6, width = 30, height = 20 })
+		const function isUnsupported(skipped: { [string]: string }): boolean
+			return harness.createChecks({ case }, skipped, nil, { reason = true })[1].isUnsupported
+		end
+		assert.eq(
+			{ isUnsupported(skips), isUnsupported({ example = "other" }), isUnsupported({}) },
+			{ true, false, false }
+		)
+	end)
+
+	suite:case("tells how a case differs, whether it is skipped or not", function(assert)
+		const right = createCase(BOX, { x = 5, y = 6, width = 30, height = 20 })
+		const wrong = createCase(BOX, { x = 0, y = 6, width = 30, height = 20 })
+		for _, skips in { {}, { example = "reason" } } :: { { [string]: string } } do
+			assert.eq(harness.createChecks({ right }, skips)[1].findDifferences(), nil)
+			assert.eq(harness.createChecks({ wrong }, skips)[1].findDifferences(), "root: expected x 0, got 5")
+			assert.eq(harness.createChecks({ wrong }, {}, skips)[1].findDifferences(), "root: expected x 0, got 5")
+		end
 	end)
 
 	suite:case(

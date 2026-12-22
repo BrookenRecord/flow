@@ -51,12 +51,16 @@ export type Tree = {
 }
 
 --- The test of one case. `run` returns what went wrong, or nil.
+--- `isUnsupported` says that a skipped case is expected to raise an error, because it uses a feature that Flow lacks.
 --- `isScrollSkipped` says that only the scroll sizes of the case are expected to differ.
+--- `findDifferences` returns every way in which the case differs from Chrome, also where a skip expects it to, or nil.
 export type Check = {
 	read name: string,
 	read isSkipped: boolean,
+	read isUnsupported: boolean,
 	read isScrollSkipped: boolean,
 	read run: () -> string?,
+	read findDifferences: () -> string?,
 }
 
 const TOLERANCE = 0.1
@@ -159,6 +163,11 @@ const function compare(
 			table.insert(problems, `{path}: expected {name} {expectedValue}, got {actual}`)
 		end
 	end
+	const function checkRecorded(name: string, recorded: number?, actual: number)
+		if const expectedValue = recorded or missing then
+			check(name, expectedValue, actual)
+		end
+	end
 	const layout = node.layout
 	if part ~= "scroll sizes" then
 		const parent = node._parent
@@ -173,12 +182,8 @@ const function compare(
 	end
 	if part ~= "boxes" then
 		const scroll = scrollRange(layout, input.style)
-		if const scrollWidth = expected.scrollWidth or missing then
-			check("scrollWidth", scrollWidth, scroll.x)
-		end
-		if const scrollHeight = expected.scrollHeight or missing then
-			check("scrollHeight", scrollHeight, scroll.y)
-		end
+		checkRecorded("scrollWidth", expected.scrollWidth, scroll.x)
+		checkRecorded("scrollHeight", expected.scrollHeight, scroll.y)
 	end
 
 	const expectedChildren = expected.children or {}
@@ -199,7 +204,9 @@ const function compare(
 	end
 end
 
-const function run(case: Case, part: Part): string?
+--- Lays out a case and returns what differs from Chrome, or nil. The second result says that an error was raised instead,
+--- and then the first describes it.
+const function run(case: Case, part: Part): (string?, boolean)
 	const problems: { string } = {}
 	const succeeded, problem = pcall(function()
 		const root = build(case.input)
@@ -216,14 +223,19 @@ const function run(case: Case, part: Part): string?
 		end
 		if part ~= "boxes" then
 			Flow.computeLayout(root, { width = options.width, height = options.height, rounding = true })
-			-- Every scroll size is recorded, so a missing one is 0.
 			compare(root, case.input, case.expected, "root", problems, positions, "scroll sizes", 0)
 		end
 	end)
 	if not succeeded then
-		return `Error: {tostring(problem)}`
+		return `Error: {tostring(problem)}`, true
 	end
-	return if #problems > 0 then table.concat(problems, "\n") else nil
+	return if #problems > 0 then table.concat(problems, "\n") else nil, false
+end
+
+--- Whether an error says that a style uses a layout algorithm or a property that Flow does not have.
+const function isUnsupportedError(problem: string): boolean
+	return string.find(problem, "Expected display to be ", 1, true) ~= nil
+		or string.find(problem, "Unknown style property ", 1, true) ~= nil
 end
 
 --- Returns the name that a case shares with the other recordings of the same tree: its own without the box sizing and
@@ -233,46 +245,58 @@ const function groupOf(name: string): string?
 end
 
 --- Returns one check for each case. `skips` maps the names of cases that should fail to the reason, or the name of a
---- group when all of its cases should. A skipped case still runs, and its check fails when the case passes.
+--- group when all of its cases should. A skipped case still runs, and its check fails when the case passes. It has to lay
+--- out without an error, unless its reason is a key of `unsupported`: then Flow has to reject its style instead.
 ---
 --- `scrollSkips` is the same for cases whose scroll sizes alone should differ. Everything else about them is compared
 --- as usual, and their check fails when the scroll sizes match too.
 const function createChecks(
 	cases: { read Case },
 	skips: { read [string]: string },
-	scrollSkips: { read [string]: string }?
+	scrollSkips: { read [string]: string }?,
+	unsupported: { read [string]: boolean }?
 ): { Check }
 	const checks: { Check } = {}
 	const scrollReasons = scrollSkips or {}
 	for _, case in cases do
 		const group = groupOf(case.name)
-		const isGroupSkipped = group ~= nil and skips[group] ~= nil
-		const isSkipped = isGroupSkipped or skips[case.name] ~= nil
-		const isScrollSkipped = not isSkipped
+		const groupReason = group and skips[group]
+		const reason = groupReason or skips[case.name]
+		const isUnsupported = reason ~= nil and unsupported ~= nil and unsupported[reason] == true
+		const isScrollSkipped = reason == nil
 			and ((group ~= nil and scrollReasons[group] ~= nil) or scrollReasons[case.name] ~= nil)
 		table.insert(checks, {
 			name = case.name,
-			isSkipped = isSkipped,
+			isSkipped = reason ~= nil,
+			isUnsupported = isUnsupported,
 			isScrollSkipped = isScrollSkipped,
+			findDifferences = function(): string?
+				return (run(case, "both"))
+			end,
 			run = function(): string?
 				if isScrollSkipped then
 					if const problem = run(case, "boxes") then
 						return problem
 					end
-					return if run(case, "scroll sizes")
-						then nil
-						else "Its scroll sizes match Chrome's: remove it from the scroll skips"
+					const problem, isError = run(case, "scroll sizes")
+					if isError then
+						return problem
+					end
+					return if problem then nil else "Its scroll sizes match Chrome's: remove it from the scroll skips"
 				end
-				const problem = run(case, "both")
-				if not isSkipped then
+				const problem, isError = run(case, "both")
+				if reason == nil then
+					return problem
+				elseif problem == nil then
+					return if groupReason
+						then `This case passes: skip only the cases of {group} that fail`
+						else "This case passes: remove it from the skip list"
+				elseif isUnsupported and not isError then
+					return `This case lays out, but its skip says that Flow does not support it:\n{problem}`
+				elseif isError and not (isUnsupported and isUnsupportedError(problem)) then
 					return problem
 				end
-				if problem then
-					return nil
-				elseif isGroupSkipped then
-					return `This case passes: skip only the cases of {group} that fail`
-				end
-				return "This case passes: remove it from the skip list"
+				return nil
 			end,
 		})
 	end

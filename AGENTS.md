@@ -203,6 +203,8 @@ block, as a leaf does in Flow.
   cases where Flow follows a specification over Chrome, with a reason that names the specification and the version of
   Chrome. Skipped cases still run, and one that passes fails the run. A case whose scroll sizes alone differ goes in
   its `scrollSizes` table instead: the rest of the case is compared as usual, and scroll sizes that match fail the run.
+- A case skipped for an unsupported feature has to raise the error for it. Any other skipped case has to lay out, and
+  `tests/snapshots/skippedCases.snap` records how it differs from Chrome.
 - Taffy records each tree four times, with both box sizings and both directions. To skip all four, name their group: the
   name without the ending, such as `__border_box_ltr`.
 - The harness has to compare everything a case expects. It fails cases with grid track sizes, which it cannot compare.
