@@ -614,4 +614,31 @@ test.suite("Root sizing keywords", function(suite)
 		Flow.computeLayout(root, { rounding = false })
 		assert.eq(boxesOf(root), { { 0, 0, 40, 20 }, { 0, 0, 40, 20 }, { 40, 0, 20, 10 } })
 	end)
+
+	suite:case("resolve percentages and stretch against a root without a width once it is known", function(assert)
+		-- CSS Sizing 3, 5.2.1: the percentage acts as auto while the root's width comes from its content, and then
+		-- resolves against that width, as in Chrome and as in a node whose parent measured it first.
+		const root = Node.new({ flexDirection = "column", alignItems = "flex-start" }, {
+			Node.new({ width = 100, height = 10 }),
+			Node.new({ width = "50%", marginLeft = "10%", height = 10 }),
+			Node.new({ width = "stretch", height = 10 }),
+		})
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 100, 30 }, { 0, 0, 100, 10 }, { 10, 10, 50, 10 }, { 0, 20, 100, 10 } })
+	end)
+
+	suite:case("notice a percentage that an item of a root without a width gets later", function(assert)
+		const item = Node.new({ width = 10, height = 10 })
+		const root = Node.new({ flexDirection = "column", alignItems = "flex-start" }, {
+			Node.new({ width = 100, height = 10 }),
+			item,
+		})
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		item:setStyle({ width = "50%", height = 10 })
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		assert.eq(item.layout.width, 50)
+		item:setStyle({ width = 10, height = 10 })
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		assert.eq(item.layout.width, 10)
+	end)
 end)

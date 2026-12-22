@@ -521,15 +521,15 @@ test.suite("Flexbox details", function(suite)
 		)
 	end)
 
-	suite:case("size a percentage flex basis by the content in a row whose width is not known yet", function(assert)
-		-- The root's width comes from its items, so the flex basis acts as `content`: 60 wide, and with a shrink factor
-		-- below 1 it shrinks by only half of the 40 it overflows. Chrome 156 takes the width, 20, as the basis.
+	suite:case("resolve a percentage flex basis against the width that a root found from its items", function(assert)
+		-- The basis acts as `content` while the root measures its width, 20, and then resolves against it: 10, below the
+		-- automatic minimum of 20, as in Chrome.
 		assert.eq(
 			layOut({
 				style = {},
 				children = { { style = { width = 20, flexBasis = "50%", flexShrink = 0.5 }, words = "HHHHHH" } },
 			}),
-			{ { 0, 0, 20, 10 }, { 0, 0, 40, 10 } }
+			{ { 0, 0, 20, 10 }, { 0, 0, 20, 10 } }
 		)
 	end)
 
