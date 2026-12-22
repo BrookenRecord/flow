@@ -23,7 +23,8 @@ type Rounding = { read width: Flow.AvailableSpace, read height: Flow.AvailableSp
 --- A part that left its tree, with its old containing block and the window of its old tree.
 type Detached = { part: Node, above: Node?, old: Rounding }
 
---- Uses flexbox, and `probe` for nodes that go from right to left, in the same tree. Has to be registered while `run` runs.
+--- Uses flexbox, and `probe` for nodes whose scrollbars are an odd number of pixels wide, in the same tree. `probe` has no
+--- scrollbars, so their width is free to say so, and `setStyle` keeps it. Has to be registered while `run` runs.
 const function mixed(
 	node: Node,
 	request: Request,
@@ -36,7 +37,7 @@ const function mixed(
 	width: number,
 	height: number
 ): vector
-	const algorithm = if node._style.direction == "rtl" then probe else flexbox
+	const algorithm = if node._style.scrollbarWidth % 2 == 1 then probe else flexbox
 	return algorithm(
 		node,
 		request,
@@ -95,12 +96,18 @@ const function randomStyle(): Flow.StyleInput
 	const keywordHeight = if useKeywords then maybe(0.15, pick(SIZING_KEYWORDS)) else nil
 	const keywordBasis = if useKeywords then maybe(0.1, pick(BASIS_KEYWORDS)) else nil
 	const edges: { number | string } = { 1, 5.6, "10%" }
+	const display = if chance(0.15) then "none" else "flex"
+	-- One number decides both, so that seeds which once found a bug still draw the same trees. Its first decimal says
+	-- which nodes use `probe`, and the others the direction, so neither depends on the other.
+	const draw = math.random()
+	const isProbe = draw < 0.4
 	return {
-		display = if chance(0.15) then "none" else "flex",
-		direction = if chance(0.4) then "rtl" else "ltr",
+		display = display,
+		direction = if draw * 10 % 1 < 0.4 then "rtl" else "ltr",
 		boxSizing = if chance(0.3) then "content-box" else "border-box",
 		overflow = if chance(0.2) then "scroll" else "visible",
-		scrollbarWidth = maybe(0.5, 4),
+		-- An odd width is what `mixed` tells `probe` nodes by.
+		scrollbarWidth = (maybe(0.5, 4) or 0) + (if isProbe then 1 else 0),
 		position = pick({ "static", "static", "static", "static", "relative", "absolute", "absolute", "fixed" }),
 		left = maybe(0.2, pick(edges)),
 		right = maybe(0.2, pick(edges)),
