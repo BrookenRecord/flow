@@ -77,7 +77,7 @@ const GROUPS: { [string]: { string } } = {
 		"alignContent",
 		"justifyContent",
 	},
-	item = { "flexGrow", "flexShrink", "flexBasis", "alignSelf" },
+	item = { "flexGrow", "flexShrink", "flexBasis", "alignSelf", "order" },
 }
 
 --- Which part of which vector holds each border.
@@ -249,6 +249,7 @@ const function eachProperty(visit: (property: string, value: unknown, parsed: un
 	visit("flexLineCount", 3, 3)
 	visit("flexGrow", 2.5, 2.5)
 	visit("flexShrink", 0, 0)
+	visit("order", -2, -2)
 end
 
 test.suite("Style.parse", function(suite)
@@ -605,6 +606,24 @@ test.suite("Style.parse errors", function(suite)
 
 	suite:case("reads large line counts", function(assert)
 		assert.eq(Style.parse({ flexLineCount = 10000 }).container.flexLineCount, 10000)
+	end)
+
+	suite:case("reject orders that are not finite whole numbers", function(assert)
+		for _, input in { 0.5, -1.5, math.huge, -math.huge, math.nan, "1", true } :: { unknown } do
+			const got = if type(input) == "string"
+				then `"{input}"`
+				elseif input == true then "boolean"
+				else tostring(input)
+			assert.throwsWith(`Expected order to be a finite whole number, got {got}`, parse, { order = input })
+		end
+	end)
+
+	suite:case("read negative and large orders, and keep no field for an order of 0", function(assert)
+		assert.eq(Style.parse({ order = -3 }).item.order, -3)
+		assert.eq(Style.parse({ order = 2 ^ 40 }).item.order, 2 ^ 40)
+		assert.eq(Style.parse({ order = 0, flexGrow = 1 }).item.order, nil)
+		assert.that(Style.equals(Style.parse({ order = 0 }), Style.parse({})))
+		assert.that(not Style.equals(Style.parse({ order = 1 }), Style.parse({})))
 	end)
 
 	suite:case("reject an invalid shorthand even when longhands override it", function(assert)

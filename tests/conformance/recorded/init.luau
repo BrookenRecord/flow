@@ -6,6 +6,7 @@ const harness = require("./harness")
 const cases: { [string]: { harness.Case } } = {
 	aspectRatio = harness.fromRecording(require("./trees/aspectRatio"), require("@self/aspectRatio")),
 	balance = harness.fromRecording(require("./trees/balance"), require("@self/balance")),
+	order = harness.fromRecording(require("./trees/order"), require("@self/order")),
 	scroll = harness.fromRecording(require("./trees/scroll"), require("@self/scroll")),
 }
 
