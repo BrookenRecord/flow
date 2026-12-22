@@ -32,7 +32,8 @@ const function text(words: string, letterWidth: number?, writingMode: "vertical-
 		const length = math.max(limit, longestWord)
 		local line, lines = 0, 1
 		for _, word in widths do
-			if line > 0 and line + word > length then
+			-- Not `length`: in less room than the longest word takes, a word that does not fit still gets its own line.
+			if line > 0 and line + word > limit then
 				lines += 1
 				line = 0
 			end
