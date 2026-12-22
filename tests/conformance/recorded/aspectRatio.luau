@@ -90,7 +90,14 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_16_1 = {
 		children = {
-			{ children = { { height = 0, width = 0.5, x = 0, y = 0 } }, height = 4, width = 2, x = 0, y = 0 },
+			{
+				children = { { height = 0, width = 0.5, x = 0, y = 0 } },
+				height = 4,
+				paddingBottom = 4,
+				width = 2,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 4,
 		width = 300,
@@ -279,7 +286,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_44_1 = {
-		children = { { height = 10, width = 10, x = 0, y = 0 } },
+		children = { { height = 10, paddingTop = 10, width = 10, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 10,
 		scrollWidth = 0,
@@ -496,7 +503,10 @@ const layouts: { [string]: harness.Expected } = {
 	random_74_1 = {
 		children = {
 			{
-				children = { { height = 20, width = 40, x = 0, y = 0 }, { height = 20, width = 10, x = 40, y = 0 } },
+				children = {
+					{ height = 20, width = 40, x = 0, y = 0 },
+					{ height = 20, paddingLeft = 10, width = 10, x = 40, y = 0 },
+				},
 				height = 20,
 				scrollHeight = 0,
 				scrollWidth = 40,
@@ -633,7 +643,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_95_1 = {
 		children = {
-			{ children = { { height = 4, width = 0, x = 0, y = 0 } }, height = 4, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 4, paddingTop = 4, width = 0, x = 0, y = 0 } },
+				height = 4,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 4,
 		width = 120,
@@ -783,7 +799,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 0.828125, width = 0, x = 10, y = 0 } },
+						children = { { height = 0.828125, marginLeft = 10, width = 0, x = 10, y = 0 } },
 						height = 3.328125,
 						width = 10,
 						x = 0,
@@ -836,7 +852,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_172_1 = {
 		children = {
 			{
-				children = { { height = 4, width = 8, x = 0, y = 0 } },
+				children = { { height = 4, paddingTop = 4, width = 8, x = 0, y = 0 } },
 				height = 0,
 				scrollHeight = 4,
 				scrollWidth = 8,
@@ -955,7 +971,14 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_183_1 = {
 		children = {
-			{ children = { { height = 20, width = 30, x = 0, y = 4 } }, height = 24, width = 30, x = 0, y = 0 },
+			{
+				children = { { height = 20, width = 30, x = 0, y = 4 } },
+				height = 24,
+				paddingTop = 4,
+				width = 30,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 24,
 		width = 300,
@@ -967,7 +990,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 10, width = 30, x = 0, y = 0 } },
+						children = { { height = 10, paddingBottom = 10, width = 30, x = 0, y = 0 } },
 						height = 0,
 						scrollHeight = 10,
 						scrollWidth = 30,
@@ -995,7 +1018,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 4, width = 0, x = 0, y = 0 } }, height = 4, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 4, paddingBottom = 4, width = 0, x = 0, y = 0 } },
+						height = 4,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 4,
 				width = 0,
@@ -1179,7 +1208,10 @@ const layouts: { [string]: harness.Expected } = {
 	random_246_1 = {
 		children = {
 			{
-				children = { { height = 1, width = 0, x = 0, y = 0 }, { height = 4, width = 4, x = 0, y = 0 } },
+				children = {
+					{ height = 1, width = 0, x = 0, y = 0 },
+					{ height = 4, paddingRight = 4, width = 4, x = 0, y = 0 },
+				},
 				height = 4,
 				width = 4,
 				x = 0,
@@ -1227,7 +1259,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_250_2 = {
 		children = {
-			{ children = { { height = 0, width = 0, x = 0, y = 10 } }, height = 10, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 0, marginTop = 10, width = 0, x = 0, y = 10 } },
+				height = 10,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 10,
 		width = 120,
@@ -1418,7 +1456,14 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_311_1 = {
 		children = {
-			{ children = { { height = 0, width = 2.5, x = 0, y = 10 } }, height = 10, width = 5, x = 0, y = 0 },
+			{
+				children = { { height = 0, width = 2.5, x = 0, y = 10 } },
+				height = 10,
+				paddingTop = 10,
+				width = 5,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 10,
 		width = 120,
@@ -1432,7 +1477,7 @@ const layouts: { [string]: harness.Expected } = {
 					{
 						children = {
 							{ height = 10, width = 10, x = 0, y = 0 },
-							{ height = 50, width = 10, x = 0, y = 10 },
+							{ height = 50, marginRight = 10, width = 10, x = 0, y = 10 },
 						},
 						height = 50,
 						scrollHeight = 10,
@@ -1600,7 +1645,7 @@ const layouts: { [string]: harness.Expected } = {
 				children = {
 					{
 						children = {
-							{ height = 2, width = 0, x = 4, y = 0 },
+							{ height = 2, marginLeft = 4, width = 0, x = 4, y = 0 },
 							{ height = 2, width = 0, x = 4, y = 0 },
 						},
 						height = 2,
@@ -1688,6 +1733,7 @@ const layouts: { [string]: harness.Expected } = {
 					{
 						children = { { height = 2, width = 3, x = 0, y = 0 } },
 						height = 0,
+						paddingRight = 10,
 						scrollHeight = 2,
 						scrollWidth = 0,
 						width = 10,
@@ -1803,7 +1849,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_448_1 = {
 		children = {
-			{ children = { { height = 14, width = 10, x = 0, y = 0 } }, height = 14, width = 10, x = 0, y = 0 },
+			{
+				children = { { height = 14, paddingBottom = 4, width = 10, x = 0, y = 0 } },
+				height = 14,
+				width = 10,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 14,
 		width = 200,
@@ -1838,7 +1890,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 30, width = 30, x = 0, y = 0 } },
+						children = { { height = 30, paddingRight = 10, width = 30, x = 0, y = 0 } },
 						height = 30,
 						width = 30,
 						x = 0,
@@ -2082,7 +2134,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 30, width = 40, x = 0, y = 0 } },
+						children = { { height = 30, paddingTop = 10, width = 40, x = 0, y = 0 } },
 						height = 30,
 						width = 40,
 						x = 0,
@@ -2219,7 +2271,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_576_1 = {
 		children = {
-			{ children = { { height = 0, width = 0, x = 0, y = 10 } }, height = 10, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 0, marginTop = 10, width = 0, x = 0, y = 10 } },
+				height = 10,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 10,
 		width = 200,
@@ -2307,7 +2365,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_610_2 = {
 		children = {
-			{ children = { { height = 0, width = 0, x = 0, y = 0 } }, height = 4, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 0, marginBottom = 4, width = 0, x = 0, y = 0 } },
+				height = 4,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 4,
 		width = 200,
@@ -2597,7 +2661,7 @@ const layouts: { [string]: harness.Expected } = {
 					{
 						children = {
 							{ height = 13.328125, width = 10, x = 0, y = 0 },
-							{ height = 13.328125, width = 20, x = 10, y = 0 },
+							{ height = 13.328125, paddingRight = 10, width = 20, x = 10, y = 0 },
 						},
 						height = 13.328125,
 						width = 30,
@@ -2669,7 +2733,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 10, width = 0, x = 0, y = 0 } }, height = 10, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 10, paddingTop = 10, width = 0, x = 0, y = 0 } },
+						height = 10,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 10,
 				width = 0,
@@ -2763,7 +2833,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_772_1 = {
 		children = {
 			{
-				children = { { height = 6.6640625, width = 0, x = 10, y = 0 } },
+				children = { { height = 6.6640625, marginLeft = 10, width = 0, x = 10, y = 0 } },
 				height = 6.6640625,
 				width = 10,
 				x = 0,
@@ -2857,7 +2927,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_807_1 = {
 		children = {
-			{ children = { { height = 1, width = 0, x = 4, y = 0 } }, height = 4, width = 4, x = 0, y = 0 },
+			{
+				children = { { height = 1, marginLeft = 4, width = 0, x = 4, y = 0 } },
+				height = 4,
+				width = 4,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 4,
 		width = 300,
@@ -2926,7 +3002,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 10, width = 0, x = 0, y = 0 } },
+						children = { { height = 10, marginRight = 10, width = 0, x = 0, y = 0 } },
 						height = 10,
 						width = 10,
 						x = 0,
@@ -3023,7 +3099,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_860_1 = {
-		children = { { height = 10, width = 30, x = 0, y = 0 } },
+		children = { { height = 10, paddingTop = 10, width = 30, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 10,
 		scrollWidth = 0,
@@ -3035,7 +3111,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 4, width = 0, x = 0, y = 0 } }, height = 4, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 4, paddingTop = 4, width = 0, x = 0, y = 0 } },
+						height = 4,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 4,
 				width = 0,
@@ -3157,7 +3239,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 4, width = 0, x = 0, y = 0 } }, height = 4, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 4, paddingTop = 4, width = 0, x = 0, y = 0 } },
+						height = 4,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 4,
 				width = 0,
@@ -3211,7 +3299,9 @@ const layouts: { [string]: harness.Expected } = {
 	random_902_1 = {
 		children = {
 			{
-				children = { { height = 40, scrollHeight = 0, scrollWidth = 10, width = 60, x = 0, y = 0 } },
+				children = {
+					{ height = 40, paddingLeft = 10, scrollHeight = 0, scrollWidth = 10, width = 60, x = 0, y = 0 },
+				},
 				height = 40,
 				width = 70,
 				x = 0,
@@ -3410,7 +3500,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_958_1 = {
 		children = {
-			{ children = { { height = 10, width = 0, x = 0, y = 0 } }, height = 10, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 10, paddingTop = 10, width = 0, x = 0, y = 0 } },
+				height = 10,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 10,
 		width = 300,
@@ -3420,7 +3516,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_963_1 = {
 		children = {
 			{
-				children = { { height = 5, width = 10, x = 0, y = 0 } },
+				children = { { height = 5, paddingLeft = 10, width = 10, x = 0, y = 0 } },
 				height = 0,
 				scrollHeight = 5,
 				scrollWidth = 10,
@@ -3453,7 +3549,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_967_1 = {
 		children = {
-			{ children = { { height = 5, width = 0, x = 10, y = 0 } }, height = 5, width = 10, x = 0, y = 0 },
+			{
+				children = { { height = 5, marginLeft = 10, width = 0, x = 10, y = 0 } },
+				height = 5,
+				width = 10,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 5,
 		width = 200,
@@ -3461,7 +3563,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_971_2 = {
-		children = { { height = 10, width = 20, x = 0, y = 0 } },
+		children = { { height = 10, paddingTop = 10, width = 20, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 10,
 		scrollWidth = 0,
@@ -3666,7 +3768,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1014_1 = {
 		children = {
-			{ children = { { height = 10, width = 0, x = 0, y = 0 } }, height = 10, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 10, paddingTop = 10, width = 0, x = 0, y = 0 } },
+				height = 10,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 10,
 		width = 120,
@@ -3836,7 +3944,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1084_1 = {
 		children = {
-			{ children = { { height = 20, width = 10, x = 0, y = 0 } }, height = 20, width = 10, x = 0, y = 0 },
+			{
+				children = { { height = 20, paddingTop = 10, width = 10, x = 0, y = 0 } },
+				height = 20,
+				width = 10,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 20,
 		width = 300,
@@ -3901,7 +4015,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1093_1 = {
 		children = {
-			{ children = { { height = 0, width = 0, x = 0, y = 10 } }, height = 10, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 0, marginTop = 10, width = 0, x = 0, y = 10 } },
+				height = 10,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 0,
 		width = 120,
@@ -4025,7 +4145,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 0, width = 4, x = 0, y = 0 } }, height = 0, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 0, paddingRight = 4, width = 4, x = 0, y = 0 } },
+						height = 0,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 0,
 				width = 0,
@@ -4206,7 +4332,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1143_1 = {
 		children = {
-			{ children = { { height = 20, width = 0, x = 10, y = 0 } }, height = 20, width = 10, x = 0, y = 0 },
+			{
+				children = { { height = 20, marginLeft = 10, width = 0, x = 10, y = 0 } },
+				height = 20,
+				width = 10,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 0,
 		scrollHeight = 20,
@@ -4220,7 +4352,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 20, width = 10, x = 0, y = 0 } },
+						children = { { height = 20, paddingBottom = 10, width = 10, x = 0, y = 0 } },
 						height = 20,
 						width = 10,
 						x = 0,
@@ -4372,7 +4504,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_1178_1 = {
 		children = {
 			{
-				children = { { height = 10, width = 5, x = 0, y = 0 } },
+				children = { { height = 10, paddingTop = 10, width = 5, x = 0, y = 0 } },
 				height = 0,
 				scrollHeight = 10,
 				scrollWidth = 5,
@@ -4860,7 +4992,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1337_1 = {
 		children = {
-			{ children = { { height = 10, width = 0, x = 0, y = 0 } }, height = 10, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 10, paddingBottom = 10, width = 0, x = 0, y = 0 } },
+				height = 10,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 10,
 		width = 200,
@@ -4909,7 +5047,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 4, width = 4, x = 0, y = 0 } }, height = 4, width = 4, x = 0, y = 0 },
+					{
+						children = { { height = 4, paddingLeft = 4, width = 4, x = 0, y = 0 } },
+						height = 4,
+						width = 4,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 0,
 				scrollHeight = 4,
@@ -4927,7 +5071,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_1370_1 = {
-		children = { { height = 4, width = 6, x = 0, y = 0 } },
+		children = { { height = 4, paddingBottom = 4, width = 6, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 4,
 		scrollWidth = 0,
@@ -4936,7 +5080,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_1376_1 = {
-		children = { { height = 10, width = 15, x = 0, y = 0 } },
+		children = { { height = 10, paddingBottom = 10, width = 15, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 10,
 		scrollWidth = 0,
@@ -5030,7 +5174,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 3.328125, width = 0, x = 0, y = 0 } },
+						children = { { height = 3.328125, marginRight = 10, width = 0, x = 0, y = 0 } },
 						height = 3.328125,
 						width = 10,
 						x = 0,
@@ -5432,7 +5576,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 10, width = 20, x = 0, y = 0 } },
+						children = { { height = 10, paddingBottom = 10, width = 20, x = 0, y = 0 } },
 						height = 0,
 						scrollHeight = 10,
 						scrollWidth = 20,
@@ -5462,7 +5606,7 @@ const layouts: { [string]: harness.Expected } = {
 				children = {
 					{
 						children = {
-							{ height = 10, width = 0, x = 0, y = 0 },
+							{ height = 10, paddingBottom = 10, width = 0, x = 0, y = 0 },
 							{ height = 0, width = 0, x = 0, y = 0 },
 						},
 						height = 10,
@@ -5505,7 +5649,13 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
-	random_1553_1 = { children = { { height = 4, width = 8, x = 0, y = 0 } }, height = 4, width = 120, x = 0, y = 0 },
+	random_1553_1 = {
+		children = { { height = 4, paddingBottom = 4, width = 8, x = 0, y = 0 } },
+		height = 4,
+		width = 120,
+		x = 0,
+		y = 0,
+	},
 	random_1556_1 = {
 		children = {
 			{
@@ -5810,7 +5960,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1652_1 = {
 		children = {
-			{ children = { { height = 2, width = 0, x = 4, y = 0 } }, height = 4, width = 4, x = 0, y = 0 },
+			{
+				children = { { height = 2, marginLeft = 4, width = 0, x = 4, y = 0 } },
+				height = 4,
+				width = 4,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 4,
 		width = 300,
@@ -5952,7 +6108,17 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 20, scrollHeight = 0, scrollWidth = 12, width = 48, x = 0, y = 0 } },
+						children = {
+							{
+								height = 20,
+								paddingTop = 4,
+								scrollHeight = 0,
+								scrollWidth = 12,
+								width = 48,
+								x = 0,
+								y = 0,
+							},
+						},
 						height = 20,
 						width = 60,
 						x = 0,
@@ -5975,7 +6141,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 4, width = 12, x = 0, y = 0 } },
+						children = { { height = 4, paddingTop = 4, width = 12, x = 0, y = 0 } },
 						height = 0,
 						scrollHeight = 4,
 						scrollWidth = 12,
@@ -6197,6 +6363,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_1793_1 = {
 		children = { { height = 150, width = 100, x = 0, y = 0 }, { height = 150, width = 20, x = 100, y = 0 } },
 		height = 150,
+		paddingRight = 4,
 		width = 124,
 		x = 0,
 		y = 0,
@@ -6241,7 +6408,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1808_1 = {
 		children = {
-			{ children = { { height = 4, width = 0, x = 0, y = 0 } }, height = 4, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 4, paddingBottom = 4, width = 0, x = 0, y = 0 } },
+				height = 4,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 4,
 		width = 300,
@@ -6737,7 +6910,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1932_1 = {
 		children = {
-			{ children = { { height = 0, width = 0, x = 0, y = 4 } }, height = 4, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 0, marginTop = 4, width = 0, x = 0, y = 4 } },
+				height = 4,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 4,
 		width = 200,
@@ -6828,7 +7007,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1959_2 = {
 		children = {
-			{ children = { { height = 0, width = 0, x = 0, y = 0 } }, height = 10, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 0, marginBottom = 10, width = 0, x = 0, y = 0 } },
+				height = 10,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 10,
 		width = 300,
@@ -6881,7 +7066,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_1968_1 = {
 		children = {
-			{ children = { { height = 4, width = 6, x = 0, y = 0 } }, height = 0, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 4, paddingTop = 4, width = 6, x = 0, y = 0 } },
+				height = 0,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 0,
 		scrollHeight = 4,
@@ -6943,7 +7134,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 20, width = 10, x = 0, y = 0 } },
+						children = { { height = 20, paddingRight = 10, width = 10, x = 0, y = 0 } },
 						height = 20,
 						width = 10,
 						x = 0,
@@ -7139,7 +7330,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_2041_1 = {
 		children = {
-			{ children = { { height = 4, width = 4, x = 0, y = 0 } }, height = 0, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 4, paddingLeft = 4, width = 4, x = 0, y = 0 } },
+				height = 0,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 0,
 		scrollHeight = 4,
@@ -7466,7 +7663,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_2141_1 = {
 		children = {
-			{ children = { { height = 20, width = 30, x = 0, y = 0 } }, height = 24, width = 30, x = 0, y = 0 },
+			{
+				children = { { height = 20, marginBottom = 4, width = 30, x = 0, y = 0 } },
+				height = 24,
+				width = 30,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 24,
 		width = 300,
@@ -7837,7 +8040,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_2264_1 = {
-		children = { { height = 24, width = 30, x = 0, y = 0 } },
+		children = { { height = 24, paddingBottom = 4, width = 30, x = 0, y = 0 } },
 		height = 24,
 		width = 120,
 		x = 0,
@@ -7867,7 +8070,7 @@ const layouts: { [string]: harness.Expected } = {
 				children = {
 					{
 						children = {
-							{ height = 4, width = 0, x = 0, y = 0 },
+							{ height = 4, paddingBottom = 4, width = 0, x = 0, y = 0 },
 							{ height = 0, width = 0, x = 0, y = 0 },
 						},
 						height = 4,
@@ -7888,7 +8091,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_2283_1 = {
-		children = { { height = 4, width = 2, x = 0, y = 0 } },
+		children = { { height = 4, paddingTop = 4, width = 2, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 4,
 		scrollWidth = 0,
@@ -8319,7 +8522,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_2445_1 = {
-		children = { { height = 10, width = 20, x = 0, y = 0 } },
+		children = { { height = 10, paddingBottom = 10, width = 20, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 10,
 		scrollWidth = 0,
@@ -8769,7 +8972,17 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 0, scrollHeight = 10, scrollWidth = 0, width = 10, x = 0, y = 0 } },
+						children = {
+							{
+								height = 0,
+								marginBottom = 10,
+								scrollHeight = 10,
+								scrollWidth = 0,
+								width = 10,
+								x = 0,
+								y = 0,
+							},
+						},
 						height = 10,
 						width = 10,
 						x = 0,
@@ -8857,7 +9070,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 4, width = 0, x = 0, y = 0 } }, height = 4, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 4, paddingBottom = 4, width = 0, x = 0, y = 0 } },
+						height = 4,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 4,
 				width = 0,
@@ -8956,7 +9175,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_2616_1 = {
-		children = { { height = 4, width = 8, x = 0, y = 0 } },
+		children = { { height = 4, paddingBottom = 4, width = 8, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 4,
 		scrollWidth = 0,
@@ -8989,7 +9208,14 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_2622_1 = {
 		children = {
-			{ children = { { height = 60, width = 60, x = 10, y = 0 } }, height = 60, width = 70, x = 0, y = 0 },
+			{
+				children = { { height = 60, width = 60, x = 10, y = 0 } },
+				height = 60,
+				paddingLeft = 10,
+				width = 70,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 0,
 		scrollHeight = 60,
@@ -9005,7 +9231,7 @@ const layouts: { [string]: harness.Expected } = {
 					{
 						children = {
 							{ height = 4, width = 4, x = 0, y = 0 },
-							{ height = 0, width = 0, x = 0, y = 4 },
+							{ height = 0, marginTop = 4, width = 0, x = 0, y = 4 },
 						},
 						height = 4,
 						scrollHeight = 0,
@@ -9133,7 +9359,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_2657_2 = {
 		children = {
-			{ children = { { height = 0, width = 0, x = 0, y = 0 } }, height = 10, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 0, marginBottom = 10, width = 0, x = 0, y = 0 } },
+				height = 10,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 10,
 		width = 200,
@@ -9307,7 +9539,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_2692_1 = {
 		children = {
 			{
-				children = { { height = 3.328125, width = 10, x = 0, y = 0 } },
+				children = { { height = 3.328125, paddingRight = 10, width = 10, x = 0, y = 0 } },
 				height = 3.328125,
 				width = 10,
 				x = 0,
@@ -9416,7 +9648,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_2709_1 = {
 		children = {
-			{ children = { { height = 20, width = 10, x = 0, y = 0 } }, height = 20, width = 10, x = 0, y = 0 },
+			{
+				children = { { height = 20, paddingBottom = 10, width = 10, x = 0, y = 0 } },
+				height = 20,
+				width = 10,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 20,
 		width = 300,
@@ -9470,7 +9708,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_2729_1 = {
 		children = {
 			{
-				children = { { height = 6.6640625, width = 10, x = 0, y = 0 } },
+				children = { { height = 6.6640625, paddingLeft = 10, width = 10, x = 0, y = 0 } },
 				height = 0,
 				scrollHeight = 7,
 				scrollWidth = 10,
@@ -9640,7 +9878,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_2785_1 = {
 		children = {
-			{ children = { { height = 4, width = 0, x = 0, y = 0 } }, height = 4, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 4, paddingTop = 4, width = 0, x = 0, y = 0 } },
+				height = 4,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 0,
 		width = 300,
@@ -9718,7 +9962,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 0, width = 0, x = 0, y = 10 } }, height = 10, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 0, marginTop = 10, width = 0, x = 0, y = 10 } },
+						height = 10,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 10,
 				width = 0,
@@ -9921,7 +10171,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 10, width = 0, x = 0, y = 0 } }, height = 10, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 10, paddingBottom = 10, width = 0, x = 0, y = 0 } },
+						height = 10,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 10,
 				width = 0,
@@ -10015,7 +10271,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 40, width = 4, x = 0, y = 0 } }, height = 40, width = 4, x = 0, y = 0 },
+					{
+						children = { { height = 40, paddingLeft = 4, width = 4, x = 0, y = 0 } },
+						height = 40,
+						width = 4,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 0,
 				scrollHeight = 40,
@@ -10064,7 +10326,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_2909_1 = {
 		children = {
-			{ children = { { height = 0, width = 0, x = 0, y = 0 } }, height = 4, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 0, marginBottom = 4, width = 0, x = 0, y = 0 } },
+				height = 4,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 4,
 		width = 120,
@@ -10103,7 +10371,7 @@ const layouts: { [string]: harness.Expected } = {
 					{ height = 300, width = 60, x = 0, y = 0 },
 					{
 						children = {
-							{ height = 300, width = 50, x = 0, y = 0 },
+							{ height = 300, marginRight = 10, width = 50, x = 0, y = 0 },
 							{ height = 300, width = 50, x = 60, y = 0 },
 						},
 						height = 300,
@@ -10213,7 +10481,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 5, width = 10, x = 0, y = 0 } },
+						children = { { height = 5, paddingRight = 10, width = 10, x = 0, y = 0 } },
 						height = 5,
 						scrollHeight = 0,
 						scrollWidth = 7,
@@ -10255,8 +10523,15 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{ height = 300, width = 40.90625, x = 0, y = 0 },
 			{ height = 300, width = 49.09375, x = 40.90625, y = 0 },
-			{ children = { { height = 300, width = 10, x = 0, y = 0 } }, height = 300, width = 14, x = 90, y = 0 },
-			{ height = 300, width = 10, x = 104, y = 0 },
+			{
+				children = { { height = 300, width = 10, x = 0, y = 0 } },
+				height = 300,
+				paddingRight = 4,
+				width = 14,
+				x = 90,
+				y = 0,
+			},
+			{ height = 300, marginRight = 10, width = 10, x = 104, y = 0 },
 		},
 		height = 300,
 		width = 124,
@@ -10314,7 +10589,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_3005_1 = {
-		children = { { height = 20, width = 10, x = 0, y = 0 } },
+		children = { { height = 20, paddingTop = 10, width = 10, x = 0, y = 0 } },
 		height = 20,
 		width = 120,
 		x = 0,
@@ -10433,7 +10708,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 20, width = 10, x = 0, y = 0 } }, height = 0, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 20, paddingRight = 10, width = 10, x = 0, y = 0 } },
+						height = 0,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 0,
 				scrollHeight = 20,
@@ -10587,7 +10868,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_3100_1 = {
-		children = { { height = 10, width = 15, x = 0, y = 0 } },
+		children = { { height = 10, paddingTop = 10, width = 15, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 10,
 		scrollWidth = 0,
@@ -10740,7 +11021,14 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_3131_1 = {
 		children = {
-			{ children = { { height = 2.5, width = 0, x = 10, y = 0 } }, height = 5, width = 10, x = 0, y = 0 },
+			{
+				children = { { height = 2.5, width = 0, x = 10, y = 0 } },
+				height = 5,
+				paddingLeft = 10,
+				width = 10,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 5,
 		width = 300,
@@ -11107,7 +11395,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_3275_1 = {
 		children = {
 			{
-				children = { { height = 10, width = 30, x = 0, y = 0 } },
+				children = { { height = 10, paddingBottom = 10, width = 30, x = 0, y = 0 } },
 				height = 0,
 				scrollHeight = 10,
 				scrollWidth = 30,
@@ -11251,7 +11539,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_3307_1 = {
 		children = {
-			{ children = { { height = 20, width = 0, x = 10, y = 0 } }, height = 20, width = 10, x = 0, y = 0 },
+			{
+				children = { { height = 20, marginLeft = 10, width = 0, x = 10, y = 0 } },
+				height = 20,
+				width = 10,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 0,
 		scrollHeight = 20,
@@ -11423,7 +11717,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_3354_1 = {
 		children = {
 			{
-				children = { { height = 4, width = 12, x = 0, y = 0 } },
+				children = { { height = 4, paddingTop = 4, width = 12, x = 0, y = 0 } },
 				height = 0,
 				scrollHeight = 4,
 				scrollWidth = 12,
@@ -11509,7 +11803,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_3381_1 = {
-		children = { { height = 4, width = 2, x = 0, y = 0 } },
+		children = { { height = 4, paddingBottom = 4, width = 2, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 4,
 		scrollWidth = 0,
@@ -11715,7 +12009,7 @@ const layouts: { [string]: harness.Expected } = {
 	random_3421_1 = {
 		children = {
 			{
-				children = { { height = 6.6640625, width = 10, x = 0, y = 0 } },
+				children = { { height = 6.6640625, paddingRight = 10, width = 10, x = 0, y = 0 } },
 				height = 0,
 				scrollHeight = 7,
 				scrollWidth = 10,
@@ -11828,7 +12122,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_3445_1 = {
 		children = {
-			{ children = { { height = 10, width = 10, x = 0, y = 0 } }, height = 10, width = 10, x = 0, y = 0 },
+			{
+				children = { { height = 10, paddingLeft = 10, width = 10, x = 0, y = 0 } },
+				height = 10,
+				width = 10,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 0,
 		scrollHeight = 10,
@@ -12026,7 +12326,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 10, width = 0, x = 0, y = 0 } }, height = 10, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 10, paddingTop = 10, width = 0, x = 0, y = 0 } },
+						height = 10,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 10,
 				width = 0,
@@ -12042,8 +12348,14 @@ const layouts: { [string]: harness.Expected } = {
 	random_3525_1 = {
 		children = {
 			{ height = 300, width = 40, x = 0, y = 0 },
-			{ children = { { height = 300, width = 60, x = 0, y = 0 } }, height = 300, width = 70, x = 40, y = 0 },
-			{ height = 300, width = 20, x = 110, y = 0 },
+			{
+				children = { { height = 300, marginRight = 10, width = 60, x = 0, y = 0 } },
+				height = 300,
+				width = 70,
+				x = 40,
+				y = 0,
+			},
+			{ height = 300, paddingRight = 10, width = 20, x = 110, y = 0 },
 		},
 		height = 300,
 		width = 130,
@@ -12421,7 +12733,7 @@ const layouts: { [string]: harness.Expected } = {
 				children = {
 					{
 						children = {
-							{ height = 150, width = 20, x = 0, y = 0 },
+							{ height = 150, paddingRight = 10, width = 20, x = 0, y = 0 },
 							{ height = 150, width = 50, x = 20, y = 0 },
 							{ height = 150, width = 60, x = 70, y = 0 },
 						},
@@ -12693,7 +13005,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_3745_1 = {
 		children = {
-			{ children = { { height = 10, width = 30, x = 0, y = 0 } }, height = 0, width = 0, x = 0, y = 0 },
+			{
+				children = { { height = 10, paddingTop = 10, width = 30, x = 0, y = 0 } },
+				height = 0,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 0,
 		scrollHeight = 10,
@@ -12741,7 +13059,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 10, width = 20, x = 0, y = 0 } },
+						children = { { height = 10, paddingBottom = 10, width = 20, x = 0, y = 0 } },
 						height = 0,
 						scrollHeight = 10,
 						scrollWidth = 20,
@@ -12804,7 +13122,7 @@ const layouts: { [string]: harness.Expected } = {
 				children = {
 					{
 						children = {
-							{ height = 10, width = 0, x = 0, y = 0 },
+							{ height = 10, paddingBottom = 10, width = 0, x = 0, y = 0 },
 							{ height = 0, width = 0, x = 0, y = 0 },
 						},
 						height = 10,
@@ -12888,7 +13206,7 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	random_3802_1 = {
-		children = { { height = 4, width = 4, x = 0, y = 0 } },
+		children = { { height = 4, paddingRight = 4, width = 4, x = 0, y = 0 } },
 		height = 0,
 		scrollHeight = 4,
 		scrollWidth = 0,
@@ -12899,7 +13217,17 @@ const layouts: { [string]: harness.Expected } = {
 	random_3803_1 = {
 		children = {
 			{
-				children = { { height = 9.328125, scrollHeight = 1, scrollWidth = 0, width = 10, x = 0, y = 0 } },
+				children = {
+					{
+						height = 9.328125,
+						marginBottom = 4,
+						scrollHeight = 1,
+						scrollWidth = 0,
+						width = 10,
+						x = 0,
+						y = 0,
+					},
+				},
 				height = 13.328125,
 				width = 20,
 				x = 0,
@@ -12947,7 +13275,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 6.6640625, width = 0, x = 0, y = 0 } },
+						children = { { height = 6.6640625, marginRight = 10, width = 0, x = 0, y = 0 } },
 						height = 6.6640625,
 						width = 10,
 						x = 0,
@@ -13118,7 +13446,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 20, width = 10, x = 0, y = 0 } },
+						children = { { height = 20, paddingBottom = 10, width = 10, x = 0, y = 0 } },
 						height = 20,
 						width = 10,
 						x = 0,
@@ -13305,6 +13633,7 @@ const layouts: { [string]: harness.Expected } = {
 					},
 				},
 				height = 14,
+				paddingBottom = 4,
 				width = 10,
 				x = 0,
 				y = 0,
@@ -13328,7 +13657,14 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	random_3950_1 = {
 		children = {
-			{ children = { { height = 1, width = 0, x = 0, y = 0 } }, height = 2, width = 4, x = 0, y = 0 },
+			{
+				children = { { height = 1, width = 0, x = 0, y = 0 } },
+				height = 2,
+				paddingRight = 4,
+				width = 4,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 2,
 		width = 300,
@@ -13366,7 +13702,13 @@ const layouts: { [string]: harness.Expected } = {
 		children = {
 			{
 				children = {
-					{ children = { { height = 0, width = 0, x = 0, y = 10 } }, height = 10, width = 0, x = 0, y = 0 },
+					{
+						children = { { height = 0, marginTop = 10, width = 0, x = 0, y = 10 } },
+						height = 10,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
 				},
 				height = 10,
 				width = 0,
@@ -13386,6 +13728,7 @@ const layouts: { [string]: harness.Expected } = {
 					{
 						children = { { height = 4, width = 4, x = 4, y = 0 } },
 						height = 4,
+						paddingLeft = 4,
 						scrollHeight = 0,
 						scrollWidth = 4,
 						width = 4,
@@ -13438,7 +13781,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{
-						children = { { height = 2.3984375, width = 4, x = 0, y = 2.796875 } },
+						children = { { height = 2.3984375, paddingRight = 4, width = 4, x = 0, y = 2.796875 } },
 						height = 8,
 						width = 4,
 						x = 0,

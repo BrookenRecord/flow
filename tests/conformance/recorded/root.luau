@@ -100,7 +100,10 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	column_margin_root = {
-		children = { { height = 10, width = 100, x = 0, y = 0 }, { height = 10, width = 90, x = 10, y = 10 } },
+		children = {
+			{ height = 10, width = 100, x = 0, y = 0 },
+			{ height = 10, marginLeft = 10, width = 90, x = 10, y = 10 },
+		},
 		height = 20,
 		width = 100,
 		x = 0,
@@ -111,7 +114,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{ height = 10, width = 100, x = 0, y = 0 },
-					{ height = 10, width = 90, x = 10, y = 10 },
+					{ height = 10, marginLeft = 10, width = 90, x = 10, y = 10 },
 				},
 				height = 20,
 				width = 100,
@@ -125,7 +128,10 @@ const layouts: { [string]: harness.Expected } = {
 		y = 0,
 	},
 	column_padding_root = {
-		children = { { height = 10, width = 100, x = 0, y = 0 }, { height = 10, width = 100, x = 0, y = 10 } },
+		children = {
+			{ height = 10, width = 100, x = 0, y = 0 },
+			{ height = 10, paddingLeft = 10, width = 100, x = 0, y = 10 },
+		},
 		height = 20,
 		width = 100,
 		x = 0,
@@ -136,7 +142,7 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = {
 					{ height = 10, width = 100, x = 0, y = 0 },
-					{ height = 10, width = 100, x = 0, y = 10 },
+					{ height = 10, paddingLeft = 10, width = 100, x = 0, y = 10 },
 				},
 				height = 20,
 				width = 100,

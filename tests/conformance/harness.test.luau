@@ -231,6 +231,51 @@ test.suite("Conformance harness", function(suite)
 		end
 	end)
 
+	suite:case("compares margins, padding and borders where they are recorded", function(assert)
+		const EDGES: { [string]: number } = {
+			marginLeft = 1,
+			marginTop = 2,
+			marginRight = 3,
+			marginBottom = 4,
+			paddingLeft = 5,
+			paddingTop = 6,
+			paddingRight = 7,
+			paddingBottom = 8,
+			borderLeft = 9,
+			borderTop = 10,
+			borderRight = 11,
+			borderBottom = 12,
+		}
+		const function checkEdges(edges: { [string]: number }, leavesOutZeros: boolean): string?
+			const expected: { [string]: unknown } = { x = 1, y = 2, width = 32, height = 36 }
+			for name, value in edges do
+				expected[name] = value
+			end
+			return check({
+				name = "example",
+				rounding = false,
+				viewport = { width = "max-content" :: "max-content", height = "max-content" :: "max-content" },
+				input = { style = EDGES },
+				expected = (expected :: unknown) :: harness.Expected,
+				leavesOutZeros = leavesOutZeros,
+			})
+		end
+		for _, leavesOutZeros in { false, true } do
+			assert.eq(checkEdges(EDGES, leavesOutZeros), nil)
+			for name, value in EDGES do
+				const edges = table.clone(EDGES)
+				edges[name] = value + 1
+				assert.eq(checkEdges(edges, leavesOutZeros), `root: expected {name} {value + 1}, got {value}`)
+				-- One that is left out is 0 or not recorded, depending on the case.
+				edges[name] = nil
+				assert.eq(
+					checkEdges(edges, leavesOutZeros),
+					if leavesOutZeros then `root: expected {name} 0, got {value}` else nil
+				)
+			end
+		end
+	end)
+
 	suite:case(
 		"compares everything but the scroll sizes of a scroll skip, and expects those to differ",
 		function(assert)
@@ -290,7 +335,7 @@ test.suite("Conformance harness", function(suite)
 						scrollWidth = scrollWidth,
 						children = { { x = x, y = 0, width = 80, height = 10 } },
 					},
-					hasEveryScrollSize = true,
+					leavesOutZeros = true,
 				}
 			end
 			assert.eq(checkScroll(recorded(0, nil)), nil)

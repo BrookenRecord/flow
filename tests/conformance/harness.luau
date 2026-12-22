@@ -1,6 +1,7 @@
 --- Runs recorded test cases: builds each tree through Flow's public API, lays it out, and compares the result with
---- Chrome's. Checks positions, sizes and scroll sizes with the tolerance of Taffy's runner, `tests/xml.rs`. Positions are
---- compared from the parent, which is where Flow measures them from.
+--- Chrome's. Checks positions, sizes and scroll sizes with the tolerance of Taffy's runner, `tests/xml.rs`, and the used
+--- margins, padding and borders where the recording has them. Positions are compared from the parent, which is where Flow
+--- measures them from.
 
 const Flow = require("../../src")
 const text = require("../support/text")
@@ -25,6 +26,19 @@ export type Expected = {
 	--- How far the node can be scrolled: `scrollWidth - clientWidth` in a browser, and the same for the height.
 	read scrollWidth: number?,
 	read scrollHeight: number?,
+	--- The used margins, padding and borders. Taffy does not record them.
+	read marginLeft: number?,
+	read marginTop: number?,
+	read marginRight: number?,
+	read marginBottom: number?,
+	read paddingLeft: number?,
+	read paddingTop: number?,
+	read paddingRight: number?,
+	read paddingBottom: number?,
+	read borderLeft: number?,
+	read borderTop: number?,
+	read borderRight: number?,
+	read borderBottom: number?,
 	--- The sizes of a grid's tracks, such as `"40px 12.5px"`. Nothing compares them, so a case that has them always fails.
 	read resolvedRows: string?,
 	read resolvedColumns: string?,
@@ -37,10 +51,10 @@ export type Case = {
 	read viewport: { read width: Flow.AvailableSpace, read height: Flow.AvailableSpace },
 	read input: Input,
 	read expected: Expected,
-	--- Whether `expected` gives the scroll sizes of every node, leaving out only those that are 0 on both axes. Chrome
-	--- gives them in whole pixels, so they are compared with a layout that rounds. Taffy records them only for scroll
-	--- containers.
-	read hasEveryScrollSize: boolean?,
+	--- Whether `expected` gives the scroll sizes, margins, padding and borders of every node, leaving out only those that
+	--- are 0. Chrome gives scroll sizes in whole pixels, so they are compared with a layout that rounds. Taffy records
+	--- them only for scroll containers.
+	read leavesOutZeros: boolean?,
 }
 
 --- A tree for `lute run recordChrome` to lay out in Chrome, in a window of the given size, which becomes a case.
@@ -142,11 +156,11 @@ const function findPositions(
 	end
 end
 
---- What a comparison checks: positions and sizes, scroll sizes, or both.
+--- What a comparison checks: boxes, which are positions, sizes, margins, padding and borders, or scroll sizes, or both.
 type Part = "boxes" | "scroll sizes" | "both"
 
---- Compares the layout below `node` with what was expected. `missing` is the scroll size of a node that records none,
---- or nil where such a node is not compared.
+--- Compares the layout below `node` with what was expected. `missing` is what a scroll size, margin, padding or border
+--- that is not recorded stands for, or nil where such a value is not compared.
 const function compare(
 	node: Node,
 	input: Input,
@@ -176,6 +190,20 @@ const function compare(
 		check("y", position.y, layout.y)
 		check("width", expected.width, layout.width)
 		check("height", expected.height, layout.height)
+		-- Flow does not publish margins, so they come from the private fields.
+		const marginStart, marginEnd = node._marginStart, node._marginEnd
+		checkRecorded("marginLeft", expected.marginLeft, marginStart.x)
+		checkRecorded("marginTop", expected.marginTop, marginStart.y)
+		checkRecorded("marginRight", expected.marginRight, marginEnd.x)
+		checkRecorded("marginBottom", expected.marginBottom, marginEnd.y)
+		checkRecorded("paddingLeft", expected.paddingLeft, layout.paddingLeft)
+		checkRecorded("paddingTop", expected.paddingTop, layout.paddingTop)
+		checkRecorded("paddingRight", expected.paddingRight, layout.paddingRight)
+		checkRecorded("paddingBottom", expected.paddingBottom, layout.paddingBottom)
+		checkRecorded("borderLeft", expected.borderLeft, layout.borderLeft)
+		checkRecorded("borderTop", expected.borderTop, layout.borderTop)
+		checkRecorded("borderRight", expected.borderRight, layout.borderRight)
+		checkRecorded("borderBottom", expected.borderBottom, layout.borderBottom)
 		if expected.resolvedRows or expected.resolvedColumns then
 			table.insert(problems, `{path}: expected grid track sizes, which the harness does not compare`)
 		end
@@ -214,12 +242,12 @@ const function run(case: Case, part: Part): (string?, boolean)
 		Flow.computeLayout(root, options)
 		const positions: { [Node]: vector } = {}
 		findPositions(root, case.expected, vector.zero, vector.zero, vector.zero, positions)
-		if not case.hasEveryScrollSize then
+		if not case.leavesOutZeros then
 			compare(root, case.input, case.expected, "root", problems, positions, part, nil)
 			return
 		end
 		if part ~= "scroll sizes" then
-			compare(root, case.input, case.expected, "root", problems, positions, "boxes", nil)
+			compare(root, case.input, case.expected, "root", problems, positions, "boxes", 0)
 		end
 		if part ~= "boxes" then
 			Flow.computeLayout(root, { width = options.width, height = options.height, rounding = true })
@@ -350,7 +378,7 @@ const function fromRecording(trees: { read Tree }, layouts: { read [string]: Exp
 			viewport = tree.viewport,
 			input = tree.input,
 			expected = expected,
-			hasEveryScrollSize = true,
+			leavesOutZeros = true,
 		})
 	end
 	for name in layouts do

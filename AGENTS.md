@@ -211,6 +211,8 @@ block, as a leaf does in Flow.
 - Scroll sizes are compared as `scrollWidth - clientWidth`, which is what Taffy records, for its scroll containers.
   Flow's suites record them for every node. Chrome gives them in whole pixels, so the harness compares those with a
   layout that rounds.
+- Flow's suites also record the used margins, padding and borders of every node, leaving out those that are 0. Taffy's
+  cases do not have them, so the harness compares them only in Flow's.
 - When a case fails, find out why. Never change the result, the tolerance or the skip list to hide it.
 
 ## Benchmarks
