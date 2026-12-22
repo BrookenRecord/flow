@@ -446,6 +446,76 @@ test.suite("Flexbox details", function(suite)
 		end
 	)
 
+	suite:case("make a container that fits its content no narrower than an item that can only grow", function(assert)
+		const function row(flexGrow: number): { { number } }
+			const item: Spec =
+				{ style = { flexBasis = 10, flexGrow = flexGrow, flexShrink = 0, minWidth = 0 }, words = "HHH" }
+			return layOut({ style = { width = 300 }, children = { { children = { item } } } })
+		end
+		assert.eq(row(1), { { 0, 0, 300, 10 }, { 0, 0, 30, 10 }, { 0, 0, 30, 10 } })
+		-- One that can neither grow nor shrink keeps its flex basis.
+		assert.eq(row(0), { { 0, 0, 300, 10 }, { 0, 0, 10, 10 }, { 0, 0, 10, 10 } })
+	end)
+
+	suite:case("take the margins out of the space that flex factors below 1 share", function(assert)
+		-- The factors add up to a half, so the items take half of the free space, which the margins are not part of.
+		const function sizes(isRow: boolean, size: number, grow: number, shrink: number): { { number } }
+			const items = {
+				Node.new({
+					flexBasis = size,
+					flexGrow = grow,
+					flexShrink = shrink,
+					marginLeft = if isRow then 10 else 0,
+					marginTop = if isRow then 0 else 10,
+				}),
+				Node.new({
+					flexBasis = size,
+					flexGrow = grow,
+					flexShrink = shrink,
+					marginRight = if isRow then 6 else 0,
+					marginBottom = if isRow then 0 else 6,
+				}),
+			}
+			const direction: Direction = if isRow then "row" else "column"
+			Flow.computeLayout(
+				Node.new({ flexDirection = direction, width = 100, height = 100 }, items),
+				{ rounding = false }
+			)
+			const result: { { number } } = {}
+			for index, item in items do
+				const layout = item.layout
+				result[index] = if isRow then { layout.x, layout.width } else { layout.y, layout.height }
+			end
+			return result
+		end
+		for _, isRow in { true, false } do
+			assert.eq(sizes(isRow, 20, 0.25, 0), { { 10, 31 }, { 41, 31 } })
+			assert.eq(sizes(isRow, 80, 0, 0.25), { { 10, 61 }, { 71, 61 } })
+		end
+	end)
+
+	suite:case("give auto margins at the end of the cross axis the space that is left", function(assert)
+		-- Hosts see no margins, so this reads the private fields.
+		const function margins(isRow: boolean, style: Flow.StyleInput): { number }
+			const item = Node.new(style, { Node.new({ width = 10, height = 10 }) })
+			const direction: Direction = if isRow then "row" else "column"
+			Flow.computeLayout(
+				Node.new({ flexDirection = direction, width = 60, height = 50 }, { item }),
+				{ rounding = false }
+			)
+			const first, last = item._marginStart, item._marginEnd
+			return { first.x, first.y, last.x, last.y }
+		end
+		assert.eq(margins(true, { marginBottom = "auto" }), { 0, 0, 0, 40 })
+		assert.eq(margins(true, { marginTop = 4, marginBottom = "auto" }), { 0, 4, 0, 36 })
+		assert.eq(margins(true, { marginTop = "auto", marginBottom = "auto" }), { 0, 20, 0, 20 })
+		assert.eq(margins(false, { marginRight = "auto" }), { 0, 0, 50, 0 })
+		assert.eq(margins(false, { marginLeft = 3, marginRight = "auto" }), { 3, 0, 47, 0 })
+		assert.eq(margins(false, { marginLeft = "auto", marginRight = "auto" }), { 25, 0, 25, 0 })
+		-- An item that overflows has none.
+		assert.eq(margins(false, { width = 80, marginLeft = "auto", marginRight = "auto" }), { 0, 0, 0, 0 })
+	end)
+
 	suite:case("let an item that cannot grow add no more than its base size to an automatic width", function(assert)
 		const item: Spec = { style = { flexGrow = 0, flexBasis = 10, minWidth = 0 }, words = "HHH" }
 		assert.eq(
@@ -788,6 +858,44 @@ test.suite("Flexbox aspect ratios", function(suite)
 				},
 			}),
 			{ { 0, 0, 120, 50 }, { 0, 0, 60, 50 }, { 60, 0, 60, 50 } }
+		)
+	end)
+
+	suite:case("pass a minimum on the cross axis through the ratio of the content box", function(assert)
+		-- The padding is on one axis only, so taking it for that of the other axis would change the size.
+		assert.eq(
+			layOut({
+				style = { width = 300 },
+				children = {
+					{ style = { boxSizing = "content-box", paddingTop = 5, minHeight = 30, aspectRatio = 2 } },
+				},
+			}),
+			{ { 0, 0, 300, 35 }, { 0, 0, 60, 35 } }
+		)
+		assert.eq(
+			layOut({
+				style = { width = 300, flexDirection = "column", alignItems = "flex-start" },
+				children = {
+					{ style = { boxSizing = "content-box", paddingLeft = 10, minWidth = 30, aspectRatio = 2 } },
+				},
+			}),
+			{ { 0, 0, 300, 15 }, { 0, 0, 40, 15 } }
+		)
+	end)
+
+	suite:case("measure the width of an item of a column without its height", function(assert)
+		-- At its height of 10, the item would shrink its own child to 20 by 10 before it measures its width.
+		const item: Spec = {
+			style = { flexDirection = "column", flexWrap = "wrap", height = 10 },
+			children = { { style = { height = 60, minHeight = 10, aspectRatio = 2 } } },
+		}
+		const box = { 0, 0, 120, 10 }
+		assert.eq(
+			layOut({
+				style = { width = 300 },
+				children = { { style = { flexDirection = "column" }, children = { item } } },
+			}),
+			{ { 0, 0, 300, 10 }, box, box, box }
 		)
 	end)
 
