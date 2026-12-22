@@ -521,16 +521,27 @@ test.suite("Flexbox details", function(suite)
 		)
 	end)
 
-	suite:case("size a percentage flex basis by the content in a row whose width is not known yet", function(assert)
-		-- The root's width comes from its items, so the flex basis acts as `content`: 60 wide, and with a shrink factor
-		-- below 1 it shrinks by only half of the 40 it overflows. Chrome 156 takes the width, 20, as the basis.
+	suite:case("resolve a percentage flex basis against the width that a root found from its items", function(assert)
+		-- The basis acts as `content` while the root measures its width, 20, and then resolves against it: 10, below the
+		-- automatic minimum of 20, as in Chrome.
 		assert.eq(
 			layOut({
 				style = {},
 				children = { { style = { width = 20, flexBasis = "50%", flexShrink = 0.5 }, words = "HHHHHH" } },
 			}),
-			{ { 0, 0, 20, 10 }, { 0, 0, 40, 10 } }
+			{ { 0, 0, 20, 10 }, { 0, 0, 20, 10 } }
 		)
+	end)
+
+	suite:case("size a percentage flex basis of an unknown height by the content, not by the height", function(assert)
+		-- A percentage flex basis of an indefinite main size acts as `content`, so the item is as tall as its text, 10,
+		-- rather than the 30 of its height. https://www.w3.org/TR/css-flexbox-1/#flex-basis-property
+		const root = build({
+			style = { flexDirection = "column", alignItems = "flex-start" },
+			children = { { style = { height = 30, flexBasis = "50%", width = 20 }, words = "HH" } },
+		})
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 20, 10 }, { 0, 0, 20, 10 } })
 	end)
 
 	suite:case("not count a height that a minimum and an equal maximum decide as definite", function(assert)
@@ -778,10 +789,9 @@ test.suite("Flexbox aspect ratios", function(suite)
 		)
 	end)
 
-	suite:case("leave percentages unresolved in an item whose content made it taller than its ratio", function(assert)
-		-- Chrome resolves the percentage against the height of 30 from the ratio, which gives 15 and makes the item 55
-		-- tall, with the second child below the first. Flow measures the item that way too, but lays out its children in
-		-- a height that is not definite, so the percentage does not resolve. A change to either shows here.
+	suite:case("resolve percentages against the ratio in an item whose content made it taller", function(assert)
+		-- CSS Sizing 4, 4.2: the height from the ratio is definite, as the width it comes from is. The content then makes
+		-- the item 55 tall (4.3), but the percentage resolves against the 30 from the ratio, as in Chrome.
 		assert.eq(
 			layOut({
 				style = { width = 300, alignItems = "flex-start" },
@@ -792,7 +802,7 @@ test.suite("Flexbox aspect ratios", function(suite)
 					},
 				},
 			}),
-			{ { 0, 0, 300, 55 }, { 0, 0, 60, 55 }, { 0, 0, 5, 0 }, { 0, 0, 5, 40 } }
+			{ { 0, 0, 300, 55 }, { 0, 0, 60, 55 }, { 0, 0, 5, 15 }, { 0, 15, 5, 40 } }
 		)
 	end)
 end)

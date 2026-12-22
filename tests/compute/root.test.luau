@@ -18,6 +18,20 @@ const function positionOf(style: Flow.StyleInput, options: Flow.LayoutOptions?):
 	return { node.layout.x, node.layout.y }
 end
 
+--- The layout of every node in a tree, parents first.
+const function boxesOf(root: Node): { { number } }
+	const boxes: { { number } } = {}
+	const function visit(node: Node)
+		const layout = node.layout
+		table.insert(boxes, { layout.x, layout.y, layout.width, layout.height })
+		for _, child in node._children do
+			visit(child)
+		end
+	end
+	visit(root)
+	return boxes
+end
+
 test.suite("Flow.computeLayout", function(suite)
 	suite:case("starts every node with a layout of zeros", function(assert)
 		const expected = {
@@ -544,20 +558,6 @@ test.suite("Root sizing keywords", function(suite)
 		return node
 	end
 
-	--- The layout of every node in a tree, parents first.
-	const function boxesOf(root: Node): { { number } }
-		const boxes: { { number } } = {}
-		const function visit(node: Node)
-			const layout = node.layout
-			table.insert(boxes, { layout.x, layout.y, layout.width, layout.height })
-			for _, child in node._children do
-				visit(child)
-			end
-		end
-		visit(root)
-		return boxes
-	end
-
 	suite:case("size a root of width min-content by its content", function(assert)
 		const root = Node.new({ width = "min-content" }, { label({}, "HH HH") })
 		Flow.computeLayout(root, { width = 100, height = 100, rounding = false })
@@ -613,5 +613,34 @@ test.suite("Root sizing keywords", function(suite)
 		)
 		Flow.computeLayout(root, { rounding = false })
 		assert.eq(boxesOf(root), { { 0, 0, 40, 20 }, { 0, 0, 40, 20 }, { 40, 0, 20, 10 } })
+	end)
+end)
+
+test.suite("Roots without a width", function(suite)
+	suite:case("resolve percentages and stretch against a root without a width once it is known", function(assert)
+		-- CSS Sizing 3, 5.2.1: the percentage acts as auto while the root's width comes from its content, and then
+		-- resolves against that width, as in Chrome and as in a node whose parent measured it first.
+		const root = Node.new({ flexDirection = "column", alignItems = "flex-start" }, {
+			Node.new({ width = 100, height = 10 }),
+			Node.new({ width = "50%", marginLeft = "10%", height = 10 }),
+			Node.new({ width = "stretch", height = 10 }),
+		})
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 100, 30 }, { 0, 0, 100, 10 }, { 10, 10, 50, 10 }, { 0, 20, 100, 10 } })
+	end)
+
+	suite:case("notice a percentage that an item of a root without a width gets later", function(assert)
+		const item = Node.new({ width = 10, height = 10 })
+		const root = Node.new({ flexDirection = "column", alignItems = "flex-start" }, {
+			Node.new({ width = 100, height = 10 }),
+			item,
+		})
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		item:setStyle({ width = "50%", height = 10 })
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		assert.eq(item.layout.width, 50)
+		item:setStyle({ width = 10, height = 10 })
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		assert.eq(item.layout.width, 10)
 	end)
 end)

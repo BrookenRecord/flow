@@ -346,6 +346,33 @@ const function clamp(size: number, minimum: number, maximum: number): number
 	return math.max(minimum, math.min(size, maximum))
 end
 
+--- The inner height that percentages in a node with an aspect ratio resolve against when the height it gets is not
+--- definite. It reads the style also where the parent asks the node to ignore its size styles, because the parent
+--- applied the same limits with the same percentage basis.
+---
+--- CSS Sizing 4, 4.2: the height that an aspect ratio gives from a definite width is definite, and a known width always
+--- is. Where the content made the node taller (4.3), percentages still resolve against the height from the ratio, as in
+--- Chrome. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+---
+--- The limits matter where a minimum and an equal maximum decide the height of a node that has no parent to decide it.
+--- Chrome does not count that height as definite, but resolves percentages against the height from the ratio within
+--- those limits. Where the parent passes a height that is not definite, the content made the node taller than that
+--- height, so the limits leave it alone. A height in the style that resolves is definite, and one that does not acts
+--- as `auto`, so the style's height needs no check.
+const function heightFromRatio(
+	style: Style.Style,
+	ratio: number,
+	width: number,
+	parentHeight: number?,
+	paddingBorder: vector,
+	insetY: number
+): number
+	const sizingInset = if style.boxSizing == "content-box" then paddingBorder else vector.zero
+	const minimum = math.max((Length.resolve(style.minHeight, parentHeight) or 0) + sizingInset.y, paddingBorder.y)
+	const maximum = math.max((Length.resolve(style.maxHeight, parentHeight) or math.huge) + sizingInset.y, minimum)
+	return math.max(clamp((width - sizingInset.x) / ratio + sizingInset.y, minimum, maximum) - insetY, 0)
+end
+
 --- Takes something out of the available space. The space for content sizes is not a number, so it stays.
 const function withoutInset(available: number, inset: number): number
 	return if math.abs(available) == math.huge then available else math.max(available - inset, 0)
@@ -2218,7 +2245,8 @@ const function flexbox(
 		-- The minimum wins where the two contradict each other.
 		maximum = vector.max(vector.create(maxWidth or math.huge, maxHeight or math.huge) + sizingInset, minimum)
 		-- A maximum that is not above the minimum leaves only one size. Chrome does not count a height decided that way
-		-- as definite, so percentages in the items do not resolve against it.
+		-- as definite, so percentages in the items do not resolve against it, unless an aspect ratio gives them a
+		-- height: see `heightFromRatio`.
 		if not width then
 			width = if styleWidth
 				then styleWidth + sizingInset.x
@@ -2333,7 +2361,15 @@ const function flexbox(
 	const spaceX = innerWidth or withoutInset(availableWidth, inset.x)
 	const spaceY = innerHeight or withoutInset(availableHeight, inset.y)
 	-- A height that the parent got from this node's content is known, but percentages must not resolve against it.
-	const percentHeight = if hasDefiniteHeight then innerHeight else nil
+	const definiteHeight = if hasDefiniteHeight then innerHeight else nil
+	-- What percentages in the items resolve against. Only that changes: the height is still not definite, so items do
+	-- not stretch to it.
+	local percentHeight = definiteHeight
+	if not percentHeight and height and width then
+		if const ratio = style.aspectRatio then
+			percentHeight = heightFromRatio(style, ratio, width, parentHeight, paddingBorder, inset.y)
+		end
+	end
 
 	const container = style.container
 	const gapStyle = if isRow then container.columnGap else container.rowGap
@@ -2344,7 +2380,7 @@ const function flexbox(
 	const intrinsicSpace = if isRow and spaceX == -math.huge then -math.huge else math.huge
 	const innerCross = if isRow then innerHeight else innerWidth
 	const percentMain = if isRow then innerWidth else percentHeight
-	const isCrossDefinite = (if isRow then percentHeight else innerWidth) ~= nil
+	const isCrossDefinite = (if isRow then definiteHeight else innerWidth) ~= nil
 	const knownMain, knownInnerMain = if isRow then width else height, if isRow then innerWidth else innerHeight
 	-- 6. Flex Lines: a container that wraps is multi-line even if its items fit on one line. Its lines have the cross
 	-- sizes of their items, and only then stretch to fill it. https://www.w3.org/TR/css-flexbox-1/#flex-lines
@@ -2372,7 +2408,7 @@ const function flexbox(
 		availableCross = (availableCross - (lineCountStyle - 1) * crossGap) / lineCountStyle
 	end
 	-- Whether the height that items get theirs from is definite: see `isHeightDefinite`.
-	const isLineHeightDefinite = percentHeight ~= nil and not (isRow and isWrap)
+	const isLineHeightDefinite = definiteHeight ~= nil and not (isRow and isWrap)
 	-- Lines break against the inner main size. A column that is laid out breaks them against its height even where that
 	-- is not definite, as in Chrome. A column that is only measured does so only where its height is definite. Otherwise
 	-- it breaks them against the height or maximum height in its style, even where the parent applies those and only

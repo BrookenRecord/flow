@@ -14393,6 +14393,22 @@ const trees: { harness.Tree } = {
 			},
 		},
 	},
+	{
+		name = "root_ratio_min_equals_max_pct",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { aspectRatio = 2, flexDirection = "column", maxHeight = 40, minHeight = 40, width = 60 },
+			children = { { style = { height = "50%", width = 5 } }, { style = { height = 10, width = 5 } } },
+		},
+	},
+	{
+		name = "root_ratio_min_equals_max_below_pct",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { aspectRatio = 2, flexDirection = "column", maxHeight = 20, minHeight = 20, width = 60 },
+			children = { { style = { height = "50%", width = 5 } }, { style = { height = 5, width = 5 } } },
+		},
+	},
 }
 
 return trees

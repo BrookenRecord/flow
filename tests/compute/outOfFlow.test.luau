@@ -164,9 +164,9 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(sized({ position = "absolute", aspectRatio = 1, width = 30, height = 10 }, "HHHHHH"), { 30, 10 })
 	end)
 
-	suite:case("leave percentages unresolved in a box whose content made it taller than its ratio", function(assert)
-		-- Chrome resolves the percentage against the height of 30 from the ratio, which gives 15, with the second child
-		-- below the first. Flow takes the height that the content grew as not definite, as flexbox does for an item.
+	suite:case("resolve percentages against the ratio in a box whose content made it taller", function(assert)
+		-- CSS Sizing 4, 4.2: the height from the ratio is definite, so the percentage gives 15 of its 30, as in Chrome,
+		-- although the content makes the box 55 tall.
 		const first = Node.new({ width = 5, height = "50%" })
 		const second = Node.new({ width = 5, height = 40 })
 		const box = Node.new({ position = "absolute", width = 60, aspectRatio = 2, flexDirection = "column" }, {
@@ -174,7 +174,10 @@ test.suite("Out-of-flow boxes", function(suite)
 			second,
 		})
 		Flow.computeLayout(Node.new({ position = "relative", width = 300, height = 300 }, { box }), UNROUNDED)
-		assert.eq({ box.layout.width, box.layout.height, first.layout.height, second.layout.height }, { 60, 55, 0, 40 })
+		assert.eq(
+			{ box.layout.width, box.layout.height, first.layout.height, second.layout.y, second.layout.height },
+			{ 60, 55, 15, 15, 40 }
+		)
 	end)
 
 	suite:case("are placed by their own containing block at every level", function(assert)
