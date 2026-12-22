@@ -50,6 +50,7 @@ const DEFAULTS: Fields = {
 	container = {
 		flexDirection = "row",
 		flexWrap = "nowrap",
+		flexLineCount = 1,
 		rowGap = ZERO,
 		columnGap = ZERO,
 		alignItems = "normal",
@@ -69,6 +70,7 @@ const GROUPS: { [string]: { string } } = {
 	container = {
 		"flexDirection",
 		"flexWrap",
+		"flexLineCount",
 		"rowGap",
 		"columnGap",
 		"alignItems",
@@ -153,7 +155,7 @@ const KEYWORDS: { [string]: { string } } = {
 	overflowX = { "visible", "clip", "hidden", "scroll" },
 	overflowY = { "visible", "clip", "hidden", "scroll" },
 	flexDirection = { "row", "row-reverse", "column", "column-reverse" },
-	flexWrap = { "nowrap", "wrap", "wrap-reverse" },
+	flexWrap = { "nowrap", "wrap", "wrap-reverse", "balance", "wrap-reverse balance" },
 	alignItems = ITEM_ALIGNMENTS,
 	alignSelf = { "auto", table.unpack(ITEM_ALIGNMENTS) },
 	alignContent = CONTENT_ALIGNMENTS,
@@ -244,6 +246,7 @@ const function eachProperty(visit: (property: string, value: unknown, parsed: un
 	end
 	visit("scrollbarWidth", 15, 15)
 	visit("aspectRatio", 1.5, 1.5)
+	visit("flexLineCount", 3, 3)
 	visit("flexGrow", 2.5, 2.5)
 	visit("flexShrink", 0, 0)
 end
@@ -587,6 +590,21 @@ test.suite("Style.parse errors", function(suite)
 			const expected = `Expected aspectRatio to be a finite number above 0, got {got}`
 			assert.throwsWith(expected, parse, { aspectRatio = input })
 		end
+	end)
+
+	suite:case("reject line counts that are not whole numbers of at least 1", function(assert)
+		for _, input in { 0, -1, 1.5, math.huge, math.nan, "2", false } :: { unknown } do
+			const got = if type(input) == "string"
+				then `"{input}"`
+				elseif input == false then "boolean"
+				else tostring(input)
+			const expected = `Expected flexLineCount to be a whole number of at least 1, got {got}`
+			assert.throwsWith(expected, parse, { flexLineCount = input })
+		end
+	end)
+
+	suite:case("reads large line counts", function(assert)
+		assert.eq(Style.parse({ flexLineCount = 10000 }).container.flexLineCount, 10000)
 	end)
 
 	suite:case("reject an invalid shorthand even when longhands override it", function(assert)

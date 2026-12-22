@@ -1,9 +1,9 @@
---- Cases that Flow is known to fail, by suite, and what each one needs. Never add a case to hide a wrong result.
+--- Cases that Flow is known to fail, by suite, and what each one needs. Never add a case to hide a wrong result. Where
+--- Flow follows a specification that Chrome departs from, the reason says so instead.
 ---
 --- A name without an ending such as `__border_box_ltr` stands for a whole group: the same tree recorded with both box
 --- sizings and both directions. A case that needs several things is listed under the last of these reasons that applies.
 
-const BALANCE = "Needs balanced wrapping"
 const BLOCK = "Needs block layout"
 const GRID = "Needs grid layout"
 -- Chrome recorded the text of these cases in a flex container, where it is an anonymous item that stretches to the height
@@ -17,44 +17,13 @@ const TEXT_ITEM = "Needs the text node to be a flex container, whose text stretc
 const RATIO_PERCENTAGE = "Needs percentages to resolve against the height from the aspect ratio of a box that grew"
 const RATIO_STRETCH = "Needs a line height from a stretch that did not change the container's size to count as indefinite "
 	.. "for items with an aspect ratio, so that percentages resolve against the height from the ratio"
+-- CSS Flexbox 2, 6.1: `flexLineCount` shares the definite cross space between the lines of any container that wraps.
+-- https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
+const LINE_COUNT_WRAP = "Flow follows CSS Flexbox 2 and divides the cross space by flexLineCount under any wrap, while "
+	.. "Chrome 156 does so only under balance"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
-		balance_column = BALANCE,
-		balance_column_intrinsic_line_count = BALANCE,
-		balance_column_line_count_content_measure = BALANCE,
-		balance_column_line_count_cross_space = BALANCE,
-		balance_nowrap_line_count_no_effect = BALANCE,
-		balance_row = BALANCE,
-		balance_row_all_oversized_items = BALANCE,
-		balance_row_all_perfect_fit = BALANCE,
-		balance_row_complex = BALANCE,
-		balance_row_flex_grow = BALANCE,
-		balance_row_gap = BALANCE,
-		balance_row_intrinsic_line_count = BALANCE,
-		balance_row_large_sizes = BALANCE,
-		balance_row_line_count = BALANCE,
-		balance_row_line_count_exceeds_items = BALANCE,
-		balance_row_line_count_fit_content = BALANCE,
-		balance_row_line_count_identical_items = BALANCE,
-		balance_row_max_content_uneven_line_count = BALANCE,
-		balance_row_min_content_line_count = BALANCE,
-		balance_row_negative_margin = BALANCE,
-		balance_row_negative_margin_flexed = BALANCE,
-		balance_row_oversized_item = BALANCE,
-		balance_row_percent = BALANCE,
-		balance_row_percent_aspect_ratio_line_count = BALANCE,
-		balance_row_single_oversized_item = BALANCE,
-		balance_row_start_bias = BALANCE,
-		balance_row_start_bias_line_count = BALANCE,
-		balance_row_ties = BALANCE,
-		balance_row_zero_after_oversized = BALANCE,
-		balance_row_zero_perfect_fit = BALANCE,
-		balance_row_zero_sized_items = BALANCE,
-		balance_wrap_reverse_row = BALANCE,
-		balance_wrap_row = BALANCE,
-		balance_wrap_row_line_count_no_effect = BALANCE,
-
 		absolute_percent_child_of_auto_height_is_auto = BLOCK,
 		absolute_safe_static_outer_cb_tentative = BLOCK,
 		bevy_issue_10343_block = BLOCK,
@@ -94,6 +63,10 @@ const skips: { [string]: { [string]: string } } = {
 		row_pct_in_ratio_item_tall = RATIO_PERCENTAGE,
 
 		random_2103_2 = RATIO_STRETCH,
+	},
+	balance = {
+		line_count_cross_space_wrap = LINE_COUNT_WRAP,
+		line_count_cross_space_wrap_reverse = LINE_COUNT_WRAP,
 	},
 }
 

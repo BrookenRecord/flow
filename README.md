@@ -5,7 +5,7 @@ A layout library that brings CSS layout algorithms to any Luau runtime.
 ## Goals
 
 - Flexbox, block and grid layout, nested in any combination.
-- Results that match Chrome, checked against the browser results recorded by [Taffy](https://github.com/DioxusLabs/taffy).
+- Results that follow the CSS specifications and match Chrome, checked against the browser results recorded by [Taffy](https://github.com/DioxusLabs/taffy). Where Chrome departs from a specification, Flow chooses case by case.
 - No runtime dependencies, in Roblox or anywhere else Luau runs.
 
 ## Development

@@ -14276,7 +14276,7 @@ const trees: { harness.Tree } = {
 		input = { style = { aspectRatio = 2, height = 20 }, text = "HHHHHH" },
 	},
 	{
-		name = "t02_sibling_equal",
+		name = "stretch_pct_sibling_as_tall",
 		viewport = { width = 400, height = 400 },
 		input = {
 			style = { position = "relative", width = 200 },
@@ -14292,7 +14292,7 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "t03_grown_then_stretched",
+		name = "stretch_pct_grown_then_stretched",
 		viewport = { width = 400, height = 400 },
 		input = {
 			style = { position = "relative", width = 200 },
@@ -14309,7 +14309,7 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "t05_wrap_two_lines",
+		name = "stretch_pct_wrap_two_lines",
 		viewport = { width = 400, height = 400 },
 		input = {
 			style = { flexWrap = "wrap", height = 100, position = "relative", width = 200 },
@@ -14325,7 +14325,7 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "t06_wrap_indef_sibling",
+		name = "stretch_pct_wrap_indefinite_sibling",
 		viewport = { width = 400, height = 400 },
 		input = {
 			style = { flexWrap = "wrap", position = "relative", width = 200 },
@@ -14341,7 +14341,7 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "t09_max_sibling",
+		name = "stretch_pct_max_height_sibling",
 		viewport = { width = 400, height = 400 },
 		input = {
 			style = { position = "relative", width = 200 },
@@ -14357,7 +14357,7 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "t18_min_sibling",
+		name = "stretch_pct_min_height_sibling",
 		viewport = { width = 400, height = 400 },
 		input = {
 			style = { position = "relative", width = 200 },
@@ -14373,7 +14373,7 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "t20_nested_middle_wrap",
+		name = "stretch_pct_nested_wrap_sibling",
 		viewport = { width = 400, height = 400 },
 		input = {
 			style = { position = "relative", width = 200 },

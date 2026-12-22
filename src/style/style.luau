@@ -15,7 +15,7 @@ type Direction = "ltr" | "rtl"
 type Position = "static" | "relative" | "absolute" | "fixed" | "sticky"
 type Overflow = "visible" | "clip" | "hidden" | "scroll"
 type FlexDirection = "row" | "row-reverse" | "column" | "column-reverse"
-type FlexWrap = "nowrap" | "wrap" | "wrap-reverse"
+type FlexWrap = "nowrap" | "wrap" | "wrap-reverse" | "balance" | "wrap-reverse balance"
 
 --- What a host writes. Omitted properties take their defaults. A longhand such as `paddingLeft` overrides its
 --- shorthand.
@@ -71,7 +71,14 @@ export type StyleInput = {
 
 	-- For the container: how it lays out its children.
 	read flexDirection: FlexDirection?,
+	--- `"balance"` and `"wrap-reverse balance"` wrap as `"wrap"` and `"wrap-reverse"` do, then share the items between
+	--- the lines so that their lengths are as even as possible. https://drafts.csswg.org/css-flexbox-2/#valdef-flex-wrap-balance
 	read flexWrap: FlexWrap?,
+	--- For a container that wraps: a whole number, at least 1 and 1 by default. The container measures its items in this
+	--- share of the room on the cross axis, less the gaps between the lines, if that room is definite. One that balances
+	--- also makes at least this many lines, or one for each item if it has fewer. Chrome 156 applies the property only to
+	--- a container that balances; Flow follows the specification. https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property
+	read flexLineCount: number?,
 	--- The space between children and between lines: `rowGap` and `columnGap`.
 	read gap: LengthInput?,
 	read rowGap: LengthInput?,
@@ -93,6 +100,7 @@ export type StyleInput = {
 type ContainerStyle = {
 	read flexDirection: FlexDirection,
 	read flexWrap: FlexWrap,
+	read flexLineCount: number,
 	read rowGap: Length,
 	read columnGap: Length,
 	read alignItems: ItemAlignment,
@@ -219,6 +227,12 @@ const AMOUNT: Rule = {
 	expected = "a non-negative finite number",
 	accepts = Length.isPixels,
 }
+const LINE_COUNT: Rule = {
+	expected = "a whole number of at least 1",
+	accepts = function(value)
+		return type(value) == "number" and value >= 1 and math.isfinite(value) and value == math.floor(value)
+	end,
+}
 const RATIO: Rule = {
 	expected = "a finite number above 0",
 	accepts = function(value)
@@ -265,7 +279,11 @@ addRule(AMOUNT, { "border", "borderTop", "borderRight", "borderBottom", "borderL
 addRule(AMOUNT, { "scrollbarWidth" })
 addRule(RATIO, { "aspectRatio" })
 addGroupedRule(oneOf<<FlexDirection>>({ "row", "row-reverse", "column", "column-reverse" }), { "flexDirection" })
-addGroupedRule(oneOf<<FlexWrap>>({ "nowrap", "wrap", "wrap-reverse" }), { "flexWrap" })
+addGroupedRule(
+	oneOf<<FlexWrap>>({ "nowrap", "wrap", "wrap-reverse", "balance", "wrap-reverse balance" }),
+	{ "flexWrap" }
+)
+addGroupedRule(LINE_COUNT, { "flexLineCount" })
 addGroupedRule(EXTENT, { "gap", "rowGap", "columnGap" })
 addGroupedRule(oneOf(Alignment.ITEM_ALIGNMENTS), { "alignItems" })
 addGroupedRule(oneOf({ "auto", table.unpack(Alignment.ITEM_ALIGNMENTS) }), { "alignSelf" })
@@ -314,6 +332,7 @@ end
 const DEFAULT_CONTAINER: ContainerStyle = {
 	flexDirection = "row",
 	flexWrap = "nowrap",
+	flexLineCount = 1,
 	rowGap = ZERO,
 	columnGap = ZERO,
 	alignItems = "normal",
@@ -334,6 +353,7 @@ const function parseContainer(input: StyleInput): ContainerStyle
 	-- Read by name, because the values may come through a metatable. No valid value is false.
 	const anySet = input.flexDirection
 		or input.flexWrap
+		or input.flexLineCount
 		or input.gap
 		or input.rowGap
 		or input.columnGap
@@ -347,6 +367,7 @@ const function parseContainer(input: StyleInput): ContainerStyle
 	const container: ContainerStyle = {
 		flexDirection = input.flexDirection or DEFAULT_CONTAINER.flexDirection,
 		flexWrap = input.flexWrap or DEFAULT_CONTAINER.flexWrap,
+		flexLineCount = input.flexLineCount or DEFAULT_CONTAINER.flexLineCount,
 		rowGap = lengthOr(input.rowGap, gap),
 		columnGap = lengthOr(input.columnGap, gap),
 		alignItems = input.alignItems or DEFAULT_CONTAINER.alignItems,

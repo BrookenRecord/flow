@@ -2239,3 +2239,257 @@ test.suite("Flexbox sizing keywords", function(suite)
 		)
 	end)
 end)
+
+test.suite("Flexbox balanced lines", function(suite)
+	--- As in `src/compute/flexbox.luau`: lengths compare in 1/64 px.
+	const function toUnits(length: number): number
+		return math.floor(length * 64 + 0.5)
+	end
+
+	--- The specification's search, by brute force: for each number of lines and each first item, every end of the first
+	--- line. Returns the number of items in each line.
+	const function exhaustive(input: { number }, limit: number, gap: number, fewestLines: number): { number }
+		const count = #input
+		const sums, isZero = {}, {}
+		local sum = 0
+		for index, size in input do
+			const floored = math.max(size, 0)
+			sum += floored + gap
+			sums[index] = sum
+			isZero[index] = floored == 0
+		end
+		const function length(first: number, last: number): number
+			return sums[last] - (if first > 1 then sums[first - 1] else 0) - gap
+		end
+		const function fits(first: number, last: number): boolean
+			return last == first or toUnits(length(first, last)) <= toUnits(limit)
+		end
+		const function cost(first: number, last: number): number
+			return if fits(first, last) then length(first, last) ^ 2 else math.huge
+		end
+
+		-- The lines of 9.3 step 5.
+		local greedy, first = 0, 1
+		while first <= count do
+			local last = first
+			while last < count and fits(first, last + 1) do
+				last += 1
+			end
+			greedy += 1
+			first = last + 1
+		end
+		const lineCount = math.max(greedy, math.min(fewestLines, count))
+
+		-- `least[lines][first]`: the least sum of squared lengths of the items from `first` on in `lines` lines.
+		const least: { { number } } = { {} }
+		for start = 1, count do
+			least[1][start] = cost(start, count)
+		end
+		-- Whether a line from `start` to `last` may end before the next item: not if that has size 0 and the line could
+		-- take it, with a way to share the rest left.
+		const function mayEnd(lines: number, start: number, last: number): boolean
+			if not isZero[last + 1] then
+				return true
+			end
+			for glued = last + 1, count - lines + 1 do
+				if not fits(start, glued) then
+					break
+				end
+				if least[lines - 1][glued + 1] < math.huge then
+					return false
+				end
+			end
+			return true
+		end
+		for lines = 2, lineCount do
+			least[lines] = {}
+			for start = 1, count do
+				local best = math.huge
+				for last = start, count - lines + 1 do
+					if cost(start, last) == math.huge then
+						break
+					end
+					if mayEnd(lines, start, last) then
+						best = math.min(best, cost(start, last) + least[lines - 1][last + 1])
+					end
+				end
+				least[lines][start] = best
+			end
+		end
+
+		-- The largest end that adds up to the least sum, line by line.
+		const counts: { number } = {}
+		local start = 1
+		for after = lineCount - 1, 0, -1 do
+			const target = least[after + 1][start]
+			local last = count - after
+			while true do
+				if cost(start, last) < math.huge and (after == 0 or mayEnd(after + 1, start, last)) then
+					const rest = if after == 0 then 0 else least[after][last + 1]
+					if cost(start, last) + rest == target then
+						break
+					end
+				end
+				assert(last > start, "no way found")
+				last -= 1
+			end
+			table.insert(counts, last - start + 1)
+			start = last + 1
+		end
+		return counts
+	end
+
+	suite:case("match an exhaustive search on random items", function(assert)
+		-- A 32-bit xorshift, so that every run tries the same items.
+		local state = 0x243F6A88
+		const function random(bound: number): number
+			state = bit32.bxor(state, bit32.lshift(state, 13))
+			state = bit32.bxor(state, bit32.rshift(state, 17))
+			state = bit32.bxor(state, bit32.lshift(state, 5))
+			return state % bound
+		end
+		for case = 1, 5000 do
+			-- Mostly few items, whose sizes are multiples of 25 so that ties are common, and some more for the halving.
+			const count = if case % 20 == 0 then random(60) + 1 else random(15) + 1
+			const sizes: { number } = {}
+			for index = 1, count do
+				const kind = random(8)
+				sizes[index] = if kind <= 1 then 0 elseif kind == 2 then -10 else random(8) * 25
+			end
+			const limit = if random(5) == 0 then math.huge else random(10) * 30
+			const gap = random(4) * 5
+			const fewestLines = random(count + 1) + 1
+			const expected = exhaustive(sizes, limit, gap, fewestLines)
+			const actual = Flexbox.balanceSizes(sizes, limit, gap, fewestLines)
+			assert.eq(
+				actual,
+				expected,
+				`sizes {table.concat(sizes, ", ")}, limit {limit}, gap {gap}, {fewestLines} lines`
+			)
+		end
+	end)
+
+	suite:case("end lines after items of size 0 where they fit", function(assert)
+		-- 70, 0 | 20 has lengths 80 and 20 with the gap, which sum to more squared than 70 | 0, 20 would.
+		assert.eq(Flexbox.balanceSizes({ 70, 0, 20 }, 100, 10, 1), { 2, 1 })
+		-- Not after an item that does not fit on its own.
+		assert.eq(Flexbox.balanceSizes({ 150, 0, 30 }, 100, 0, 1), { 1, 2 })
+		-- As far as the number of lines allows.
+		assert.eq(Flexbox.balanceSizes({ 70, 0, 0 }, 100, 0, 2), { 2, 1 })
+	end)
+
+	--- The left and top of each child of `root` after its layout.
+	const function positions(root: Node): { { number } }
+		Flow.computeLayout(root)
+		const result: { { number } } = {}
+		for _, child in root._children do
+			table.insert(result, { child.layout.x, child.layout.y })
+		end
+		return result
+	end
+
+	--- Items of the given widths and a height of 10.
+	const function itemsOf(widths: { number }): { Node }
+		const items: { Node } = {}
+		for _, width in widths do
+			table.insert(items, Node.new({ width = width, height = 10 }))
+		end
+		return items
+	end
+
+	suite:case("share the items of a row evenly between as many lines as wrapping makes", function(assert)
+		-- Wrapping makes 50, 30, 30 | 30. Balancing makes 50, 30 | 30, 30.
+		const widths = { 50, 30, 30, 30 }
+		assert.eq(
+			positions(Node.new({ width = 120, flexWrap = "wrap" }, itemsOf(widths))),
+			{ { 0, 0 }, { 50, 0 }, { 80, 0 }, { 0, 10 } }
+		)
+		assert.eq(
+			positions(Node.new({ width = 120, flexWrap = "balance" }, itemsOf(widths))),
+			{ { 0, 0 }, { 50, 0 }, { 0, 10 }, { 30, 10 } }
+		)
+		assert.eq(
+			positions(
+				Node.new(
+					{ width = 120, height = 30, flexWrap = "wrap-reverse balance", alignContent = "flex-start" },
+					itemsOf(widths)
+				)
+			),
+			{ { 0, 20 }, { 50, 20 }, { 0, 10 }, { 30, 10 } }
+		)
+	end)
+
+	suite:case("make at least as many lines as flexLineCount, and no more than there are items", function(assert)
+		const balanced = Node.new({ width = 120, flexWrap = "balance", flexLineCount = 3 }, itemsOf({ 20, 20, 20, 20 }))
+		assert.eq(positions(balanced), { { 0, 0 }, { 20, 0 }, { 0, 10 }, { 0, 20 } })
+		const few = Node.new({ width = 120, flexWrap = "balance", flexLineCount = 5 }, itemsOf({ 20, 20 }))
+		assert.eq(positions(few), { { 0, 0 }, { 0, 10 } })
+		-- Wrapping without balancing makes only the lines that it needs.
+		const wrapped = Node.new({ width = 120, flexWrap = "wrap", flexLineCount = 3 }, itemsOf({ 20, 20, 20, 20 }))
+		assert.eq(positions(wrapped), { { 0, 0 }, { 20, 0 }, { 40, 0 }, { 60, 0 } })
+	end)
+
+	suite:case("give a row that fits its content the width of its longest balanced line", function(assert)
+		const row = Node.new({ flexWrap = "balance", flexLineCount = 2, columnGap = 5 }, itemsOf({ 20, 30, 40, 10 }))
+		const root = Node.new({ width = 200, alignItems = "flex-start" }, { row })
+		Flow.computeLayout(root)
+		-- 20, 30 | 40, 10 are 55 and 55 long with the gaps.
+		assert.eq(boxOf(row), { 0, 0, 55, 20 })
+	end)
+
+	suite:case("measure items in a share of the cross space wherever lines wrap", function(assert)
+		-- (110 - 10) / 2 leaves the text 50 pixels, where it takes two lines, also without balancing. Chrome 156 divides
+		-- only where lines balance. Percentages resolve against all 110.
+		for _, wrap in { "wrap", "balance" } :: { index<Flow.StyleInput, "flexWrap"> } do
+			const style: Flow.StyleInput = {
+				flexDirection = "column",
+				flexWrap = wrap,
+				flexLineCount = 2,
+				columnGap = 10,
+				width = 110,
+				alignItems = "flex-start",
+				alignContent = "flex-start",
+			}
+			const words = label(nil, "HHHH HHHH")
+			Flow.computeLayout(Node.new(style, { words }))
+			assert.eq(boxOf(words), { 0, 0, 50, 20 }, wrap)
+			const half = Node.new({ width = "50%", height = 10 })
+			Flow.computeLayout(Node.new(style, { half }))
+			assert.eq(boxOf(half), { 0, 0, 55, 10 }, wrap)
+		end
+		-- Without wrapping, the property does nothing.
+		const words = label(nil, "HHHH HHHH")
+		Flow.computeLayout(Node.new({
+			flexDirection = "column",
+			flexLineCount = 2,
+			columnGap = 10,
+			width = 110,
+			alignItems = "flex-start",
+		}, { words }))
+		assert.eq(boxOf(words), { 0, 0, 80, 10 })
+	end)
+
+	suite:case("keep no working arrays for trees that are no longer laid out", function(assert)
+		const tree = Node.new({ width = 120, flexWrap = "balance" }, itemsOf({ 50, 30, 30, 30 }))
+		Flow.computeLayout(tree)
+		assert.eq(#Flexbox.balancePool, 1)
+		for _ = 1, 10 do
+			Flow.computeLayout(Node.new({ width = 10 }, itemsOf({ 5 })))
+		end
+		assert.eq(#Flexbox.balancePool, 0)
+	end)
+
+	suite:case("drop working arrays that many lines made large, once small containers use them", function(assert)
+		const widths = table.create(40, 5)
+		Flow.computeLayout(Node.new({ width = 400, flexWrap = "balance", flexLineCount = 20 }, itemsOf(widths)))
+		-- 40 items in 20 lines fill 760 places of one array, though few items.
+		const big = Flexbox.balancePool[1]
+		assert.eq(big.capacity, 760)
+		for _ = 1, 10 do
+			Flow.computeLayout(Node.new({ width = 100, flexWrap = "balance" }, itemsOf({ 50, 30, 30, 30 })))
+		end
+		for _, balance in Flexbox.balancePool do
+			assert.that(balance ~= big)
+		end
+	end)
+end)

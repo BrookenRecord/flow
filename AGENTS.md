@@ -6,7 +6,7 @@ embedded VM.
 **Goals**
 
 - Several layout algorithms (flexbox, block, grid) that nest in any combination.
-- Results that match Chrome.
+- Results that match the CSS specifications and Chrome. Where they disagree, the choice is made case by case.
 - Fast relayout with little garbage.
 - No runtime dependencies.
 
@@ -185,8 +185,8 @@ prints; Lute compares its output with the `.snap` file beside it.
   commit. Never use `-u` just to make a failure go away.
 - `snap.config.luau` makes a crash fail the snapshot. Every directory with snapshots needs one.
 
-**Conformance:** Chrome's results decide whether a layout is correct. Snapshots do not. Most come from Taffy, which
-lays out text as an anonymous flex item. Flow's own suites cover what Taffy's leave out. Their trees lay out text as a
+**Conformance:** Chrome's results are the reference for whether a layout is correct. Snapshots are not. Most come from
+Taffy, which lays out text as an anonymous flex item. Flow's own suites cover what Taffy's leave out. Their trees lay out text as a
 block, as a leaf does in Flow.
 
 - `lute run test` checks every case and prints how many passed and were skipped. It needs no Taffy checkout and no
@@ -195,8 +195,13 @@ block, as a leaf does in Flow.
   `importTaffy` names. Record Flow's again with `recordChrome`, after changing a module in `tests/conformance/trees/`.
 - Add a tree to Flow's suites when Flow and Chrome disagree on it and no case shows that. Cut it down to the smallest
   tree that still disagrees, and fix Flow before adding it.
-- Cases for unsupported features go in `tests/conformance/skips.luau` with a reason that says what they need. Skipped
-  cases still run, and one that passes fails the run.
+- Where Chrome departs from a specification, Chrome does not win by default. Weigh it case by case: follow Chrome
+  where pages depend on its behaviour, and the specification, or Taffy's reading of it, where Chrome's result is
+  inconsistent, unfinished or less useful to a host. The owner decides when unsure. The comment at that place says which
+  is followed and why.
+- Cases for unsupported features go in `tests/conformance/skips.luau` with a reason that says what they need. So do
+  cases where Flow follows a specification over Chrome, with a reason that names the specification and the version of
+  Chrome. Skipped cases still run, and one that passes fails the run.
 - Taffy records each tree four times, with both box sizings and both directions. To skip all four, name their group: the
   name without the ending, such as `__border_box_ltr`.
 - The harness has to compare everything a case expects. It fails cases with grid track sizes, which it cannot compare.
@@ -250,9 +255,10 @@ Put results in the pull request, not in docs or comments.
   in between and measure functions may yield. A layout that raises keeps its set, which is then collected. Entries past
   the current count are stale, so code never reads them. The pool drops a set that no container took in the last few layouts,
   and a large set that no container filled by half in that time. Trees that are laid out again then allocate nothing, and
-  a tree that is gone does not keep its memory.
+  a tree that is gone does not keep its memory. Working arrays that one step uses without calling out, such as those
+  for balancing lines, have a pool of their own: the step takes a set and gives it back before it returns.
 - **Comments outline an algorithm by its specification.** Each stage starts with the section, the step and a link. Code in
-  `src/` refers to specifications, and where Chrome departs from them says so. It never refers to Taffy or Yoga.
+  `src/` refers to specifications, and where Chrome departs from them says so, and which of the two Flow follows. It never refers to Taffy or Yoga.
 - **Shared passes** surround the algorithms: root, leaf, hidden, cached, out-of-flow and rounding.
 - **Out-of-flow boxes are placed by their containing block,** in `src/compute/outOfFlow.luau`, after its full layout.
   Algorithms skip them. Each full layout keeps the boxes it did not place in `_outOfFlow`, for its parent to collect, and

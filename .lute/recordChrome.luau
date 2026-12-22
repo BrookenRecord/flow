@@ -43,33 +43,30 @@ const function readTrees(): { [string]: { unknown } }
 end
 
 -- Words that cannot be the key of a table without brackets.
-const RESERVED: { [string]: boolean } = {}
-const RESERVED_WORDS = {
-	"and",
-	"break",
-	"do",
-	"else",
-	"elseif",
-	"end",
-	"false",
-	"for",
-	"function",
-	"if",
-	"in",
-	"local",
-	"nil",
-	"not",
-	"or",
-	"repeat",
-	"return",
-	"then",
-	"true",
-	"until",
-	"while",
+const RESERVED: { [string]: boolean } = {
+	["and"] = true,
+	["break"] = true,
+	["do"] = true,
+	["else"] = true,
+	["elseif"] = true,
+	["end"] = true,
+	["false"] = true,
+	["for"] = true,
+	["function"] = true,
+	["if"] = true,
+	["in"] = true,
+	["local"] = true,
+	["nil"] = true,
+	["not"] = true,
+	["or"] = true,
+	["repeat"] = true,
+	["return"] = true,
+	["then"] = true,
+	["true"] = true,
+	["until"] = true,
+	["while"] = true,
 }
-for _, word in RESERVED_WORDS do
-	RESERVED[word] = true
-end
+table.freeze(RESERVED)
 
 const function isIdentifier(key: string): boolean
 	return string.match(key, "^[%a_][%w_]*$") ~= nil and not RESERVED[key]
