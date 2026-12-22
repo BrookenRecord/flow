@@ -83,14 +83,15 @@ const function marginOf(length: Length.Length, width: number): number?
 	return if length == AUTO then nil else Length.resolve(length, width) or 0
 end
 
---- Gives a size that is missing the one that the other side and the aspect ratio make.
-const function withRatio(width: number?, height: number?, ratio: number?): (number?, number?)
-	if ratio and width and not height then
-		return width, width / ratio
-	elseif ratio and height and not width then
-		return height * ratio, height
-	end
-	return width, height
+--- Converts a height to a width with the aspect ratio, which applies to the box inside `inset`.
+--- https://www.w3.org/TR/css-sizing-4/#aspect-ratio
+const function toWidth(height: number, ratio: number, inset: vector): number
+	return (height - inset.y) * ratio + inset.x
+end
+
+--- Converts a width to a height with the aspect ratio, as `toWidth` does the other way.
+const function toHeight(width: number, ratio: number, inset: vector): number
+	return (width - inset.x) / ratio + inset.y
 end
 
 --- Whether a size in the style is a sizing keyword that the content decides.
@@ -323,21 +324,18 @@ const function layOutBox(
 		+ (style.borderStart + style.borderEnd)
 	const sizingInset = if style.boxSizing == "content-box" then paddingBorder else vector.zero
 
-	-- The sizes in the style, each completed by the aspect ratio, of the border box. A box is never smaller than its
-	-- padding and border.
-	const ratio = style.aspectRatio
-	local width, height =
-		withRatio(Length.resolve(style.width, areaWidth), Length.resolve(style.height, areaHeight), ratio)
-	const minWidth, minHeight =
-		withRatio(Length.resolve(style.minWidth, areaWidth), Length.resolve(style.minHeight, areaHeight), ratio)
-	const maxWidth, maxHeight =
-		withRatio(Length.resolve(style.maxWidth, areaWidth), Length.resolve(style.maxHeight, areaHeight), ratio)
+	-- The sizes in the style, of the border box. A box is never smaller than its padding and border.
+	local width, height = Length.resolve(style.width, areaWidth), Length.resolve(style.height, areaHeight)
+	const minWidth, minHeight = Length.resolve(style.minWidth, areaWidth), Length.resolve(style.minHeight, areaHeight)
+	const maxWidth, maxHeight = Length.resolve(style.maxWidth, areaWidth), Length.resolve(style.maxHeight, areaHeight)
 	const minimumX = math.max(if minWidth then minWidth + sizingInset.x else 0, paddingBorder.x)
 	const minimumY = math.max(if minHeight then minHeight + sizingInset.y else 0, paddingBorder.y)
 	const maximumX = if maxWidth then maxWidth + sizingInset.x else math.huge
 	const maximumY = if maxHeight then maxHeight + sizingInset.y else math.huge
 	width = width and clamp(width + sizingInset.x, minimumX, maximumX)
 	height = height and clamp(height + sizingInset.y, minimumY, maximumY)
+	-- The aspect ratio applies to the box that `boxSizing` names. https://www.w3.org/TR/css-sizing-4/#aspect-ratio
+	const ratio = style.aspectRatio
 
 	-- Flow has no `justifySelf`, so the box is aligned as `normal` on the horizontal axis.
 	const alignmentX: SelfAlignment, safetyX: Safety = "normal", "default"
@@ -353,31 +351,28 @@ const function layOutBox(
 	const availableHeight = clamp(stretchY, minimumY, maximumY)
 
 	-- Sizing keywords take the place of sizes in the style, before the automatic sizes below. `stretch` is the
-	-- stretch-fit size, and on the horizontal axis the others measure the content in the room that they ask for. A side
-	-- that a keyword decides passes through the aspect ratio to the other. The height of content is the same under any
-	-- constraint, so there the other keywords act as `auto`, except that they do not stretch the box: the width comes
-	-- first, as in Chrome, and the height of content is not definite. https://www.w3.org/TR/css-sizing-3/#sizing-values
+	-- stretch-fit size, and on the horizontal axis the others measure the content in the room that they ask for, or
+	-- with an aspect ratio and a height take the width that the ratio gives, as in `flexbox.luau`. The height of content
+	-- is the same under any constraint, so there the other keywords act as `auto`, except that they do not stretch the
+	-- box. https://www.w3.org/TR/css-sizing-3/#sizing-values
 	const hasSizingKeyword = style.hasSizingKeyword
 	if hasSizingKeyword then
+		if not height and style.height == STRETCH then
+			height = availableHeight
+		end
 		const sizingX = style.width
-		if not width and (sizingX == STRETCH or isContentSized(sizingX)) then
+		-- With an aspect ratio and no height, a keyword that the content decides acts as `auto` below.
+		if not width and (sizingX == STRETCH or (isContentSized(sizingX) and (height or not ratio))) then
 			local decided = availableWidth
-			if sizingX ~= STRETCH then
+			if ratio and height and sizingX ~= STRETCH then
+				decided = clamp(toWidth(height, ratio, sizingInset), minimumX, maximumX)
+			elseif sizingX ~= STRETCH then
 				const room = contentRoom(sizingX, availableWidth)
 				const measured =
 					compute(box, "measureWidth", true, nil, height, true, areaWidth, areaHeight, room, availableHeight)
 				decided = clamp(measured.x, minimumX, maximumX)
 			end
 			width = decided
-			if ratio and not height then
-				height = clamp((decided - sizingInset.x) / ratio + sizingInset.y, minimumY, maximumY)
-			end
-		end
-		if not height and style.height == STRETCH then
-			height = availableHeight
-			if ratio and not width then
-				width = clamp((availableHeight - sizingInset.y) * ratio + sizingInset.x, minimumX, maximumX)
-			end
 		end
 	end
 
@@ -386,24 +381,93 @@ const function layOutBox(
 	-- fit-content size in the same room. https://www.w3.org/TR/css-position-3/#abspos-auto-size
 	-- A side that is stretched passes through the aspect ratio to the other, unless both are stretched explicitly.
 	-- A sizing keyword has decided the width already. One that the content decides keeps a height from stretching.
-	const stretchesX = left ~= nil and right ~= nil and (alignmentX == "normal" or alignmentX == "stretch")
+	const stretchesX = left ~= nil
+		and right ~= nil
+		and not (hasSizingKeyword and isContentSized(style.width))
+		and (alignmentX == "normal" or alignmentX == "stretch")
 	const stretchesY = top ~= nil
 		and bottom ~= nil
 		and not (hasSizingKeyword and isContentSized(style.height))
 		and (alignmentY == "normal" or alignmentY == "stretch")
 	const stretchRatio = if alignmentX == "stretch" and alignmentY == "stretch" then nil else ratio
-	if not width and stretchesX then
-		width, height = withRatio(stretchX, height, stretchRatio)
-		width = clamp(width :: number, minimumX, maximumX)
-		height = height and clamp(height, minimumY, maximumY)
+	if not width and stretchesX and not (height and stretchRatio) then
+		width = availableWidth
 	end
-	if not height and stretchesY then
-		width, height = withRatio(width, stretchY, stretchRatio)
-		width = width and clamp(width, minimumX, maximumX)
-		height = clamp(height :: number, minimumY, maximumY)
+	if not height and stretchesY and not (width and stretchRatio) then
+		height = availableHeight
 	end
-	-- Percentages in the box resolve against a height that does not come from its content.
-	const isHeightDefinite = height ~= nil
+
+	-- Percentages in the box resolve against a height that does not come from its content. One that the content made
+	-- larger than the ratio gives is not definite, as in flexbox, though Chrome resolves them against the height from the
+	-- ratio.
+	local isGrownByContent = false
+
+	-- CSS Sizing 4, 4.2. Effects on Automatic Sizes: a side without a size of its own gets one from the other through the
+	-- aspect ratio. Where neither has one, the width comes from the content, within the limits that pass to it from the
+	-- height (4.4) and apply before its own. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic
+	-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
+	--
+	-- 4.3. Automatic Content-based Minimum Sizes: content that cannot be scrolled may make the side that comes from the
+	-- ratio larger, up to its maximum, unless the style sets a minimum there. As in `leaf.luau`, Chrome takes the width to
+	-- be that side wherever the height is definite. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+	if ratio then
+		const canGrow = not isScrollContainer(style)
+		if not width and not height then
+			const transferredMinimum = toWidth(minimumY, ratio, sizingInset)
+			const transferredMaximum = toWidth(maximumY, ratio, sizingInset)
+			const sizingX = style.width
+			const asked = if hasSizingKeyword and isContentSized(sizingX)
+				then contentRoom(sizingX, availableWidth)
+				else availableWidth
+			const room = clamp(clamp(asked, transferredMinimum, transferredMaximum), minimumX, maximumX)
+			const measured =
+				compute(box, "measureWidth", true, nil, nil, true, areaWidth, areaHeight, room, availableHeight)
+			width = clamp(clamp(measured.x, transferredMinimum, transferredMaximum), minimumX, maximumX)
+		end
+		if height then
+			local fromRatio = width or clamp(toWidth(height, ratio, sizingInset), minimumX, maximumX)
+			if canGrow and style.minWidth == AUTO then
+				const measured = compute(
+					box,
+					"measureWidth",
+					true,
+					nil,
+					height,
+					true,
+					areaWidth,
+					areaHeight,
+					fromRatio,
+					availableHeight
+				)
+				fromRatio = clamp(math.max(fromRatio, math.min(measured.x, maximumX)), minimumX, maximumX)
+			end
+			width = fromRatio
+		elseif const decided = width then
+			local fromRatio = clamp(toHeight(decided, ratio, sizingInset), minimumY, maximumY)
+			const heightStyle = style.height
+			if canGrow and style.minHeight == AUTO and (heightStyle == AUTO or isContentSized(heightStyle)) then
+				-- With its size styles, so that a box that lays out children stretches them into the height from the
+				-- ratio, and their content does not count, as in Chrome.
+				const measured = compute(
+					box,
+					"measureHeight",
+					false,
+					decided,
+					nil,
+					true,
+					areaWidth,
+					areaHeight,
+					decided,
+					availableHeight
+				)
+				const grown = clamp(math.max(fromRatio, math.min(measured.y, maximumY)), minimumY, maximumY)
+				isGrownByContent = grown > fromRatio
+				fromRatio = grown
+			end
+			height = fromRatio
+		end
+	end
+	const isHeightDefinite = height ~= nil and not isGrownByContent
 
 	-- The width comes first, because the height can depend on it, as that of text or of percentages in the content does.
 	if not width then

@@ -5,14 +5,26 @@ const Contract = require("./contract")
 const Counters = require("../tree/counters")
 const Length = require("../style/length")
 const Node = require("../tree/node")
+const Style = require("../style/style")
 const describe = require("../describe")
 
 type AvailableSpace = Node.AvailableSpace
 type MeasureFunction = Node.MeasureFunction
 type Node = Node.Node
+type Style = Style.Style
+
+const AUTO = Length.AUTO
+const MIN_CONTENT = Length.MIN_CONTENT
+const MAX_CONTENT = Length.MAX_CONTENT
+const FIT_CONTENT = Length.FIT_CONTENT
 
 const function clamp(size: number, minimum: number, maximum: number): number
 	return math.max(minimum, math.min(size, maximum))
+end
+
+const function isScrollContainer(style: Style): boolean
+	const x, y = style.overflowX, style.overflowY
+	return x == "hidden" or x == "scroll" or y == "hidden" or y == "scroll"
 end
 
 --- Converts available space to the form a measure function takes. `limited` is that space within the node's minimum and
@@ -90,37 +102,79 @@ const function leaf(
 	-- From here on, sizes are of the border box. `sizingInset` converts the node's own size properties, and is also what
 	-- surrounds the box that the aspect ratio applies to.
 	const sizingInset = if style.boxSizing == "content-box" then paddingBorder else vector.zero
-	const ratio = if ignoreSizeStyles then nil else style.aspectRatio
 	local width, height = knownWidth, knownHeight
 	-- A box is never smaller than its padding and border, even when its maximum is.
 	local minimum = paddingBorder
 	local maximum = vector.create(math.huge, math.huge)
+	-- An aspect ratio, and the limits that come through it from the other axis, which apply before the axis's own.
+	local ratio: number? = nil
+	local transferredMinimum, transferredMaximum = vector.zero, maximum
+	-- Whether the content may make a size that comes from the aspect ratio larger.
+	local growsX, growsY = false, false
 	if not ignoreSizeStyles then
-		local minWidth = Length.resolve(style.minWidth, parentWidth)
-		local minHeight = Length.resolve(style.minHeight, parentHeight)
-		if ratio and minWidth and not minHeight then
-			minHeight = minWidth / ratio
-		elseif ratio and minHeight and not minWidth then
-			minWidth = minHeight * ratio
-		end
-		minimum = vector.max(minimum, vector.create(minWidth or 0, minHeight or 0) + sizingInset)
+		minimum = vector.max(
+			minimum,
+			vector.create(
+				Length.resolve(style.minWidth, parentWidth) or 0,
+				Length.resolve(style.minHeight, parentHeight) or 0
+			) + sizingInset
+		)
 		maximum = sizingInset
 			+ vector.create(
 				Length.resolve(style.maxWidth, parentWidth) or math.huge,
 				Length.resolve(style.maxHeight, parentHeight) or math.huge
 			)
-
 		const styleWidth = Length.resolve(style.width, parentWidth)
 		const styleHeight = Length.resolve(style.height, parentHeight)
 		width = width or (styleWidth and styleWidth + sizingInset.x)
 		height = height or (styleHeight and styleHeight + sizingInset.y)
-		-- The side that the ratio starts from is clamped first. A side known only to the parent does not decide the
-		-- other one here: it sets a floor for the content further down.
-		if ratio and width and not height and styleWidth then
-			height = (clamp(width, minimum.x, maximum.x) - sizingInset.x) / ratio + sizingInset.y
-		elseif ratio and height and not width and styleHeight then
-			width = (clamp(height, minimum.y, maximum.y) - sizingInset.y) * ratio + sizingInset.x
+
+		-- CSS Sizing 4, 4.2. Effects on Automatic Sizes: a side without a size of its own, the ratio-dependent axis, gets
+		-- one from the other side, within that side's limits.
+		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic
+		ratio = style.aspectRatio
+		if ratio then
+			-- 4.3. Automatic Content-based Minimum Sizes: content that cannot be scrolled may make the ratio-dependent axis
+			-- larger, up to its maximum, unless the style sets a minimum there.
+			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+			const canGrow = not isScrollContainer(style)
+			if height then
+				-- Chrome takes the width to be the ratio-dependent axis wherever the height is definite, also where the
+				-- width has a size of its own, and lets the content make it wider.
+				growsX = canGrow and style.minWidth == AUTO
+				if not width then
+					width = (clamp(height, minimum.y, maximum.y) - sizingInset.y) * ratio + sizingInset.x
+				end
+			else
+				-- A height of `min-content`, `max-content` or `fit-content` acts as `auto`, as in Chrome. A percentage
+				-- that nothing resolves does not let the content grow the box.
+				const heightStyle = style.height
+				growsY = canGrow
+					and style.minHeight == AUTO
+					and (
+						heightStyle == AUTO
+						or heightStyle == MIN_CONTENT
+						or heightStyle == MAX_CONTENT
+						or heightStyle == FIT_CONTENT
+					)
+				if width then
+					height = (clamp(width, minimum.x, maximum.x) - sizingInset.x) / ratio + sizingInset.y
+				else
+					-- The width comes from the content, and the height from the width. 4.4. Min/Max Size Transfers: the
+					-- limits of the height pass to the width, and apply before its own, which win.
+					-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
+					transferredMinimum = vector.create((minimum.y - sizingInset.y) * ratio + sizingInset.x, 0)
+					transferredMaximum = vector.create((maximum.y - sizingInset.y) * ratio + sizingInset.x, math.huge)
+				end
+			end
 		end
+	end
+	-- The width from the ratio where the content may add to it, which then counts as room rather than as a size.
+	local ratioWidth: number? = nil
+	if growsX then
+		ratioWidth, width = width, nil
+	elseif growsY then
+		height = nil
 	end
 	width = width and clamp(width, minimum.x, maximum.x)
 	height = height and clamp(height, minimum.y, maximum.y)
@@ -142,8 +196,12 @@ const function leaf(
 	local contentBaseline: number? = nil
 	if const measure = node._measure then
 		const layout, editsAtStart = Counters.running, Counters.editsAtStart
-		const space = vector.create(width or availableWidth, height or availableHeight)
-		const limited = vector.max(minimum, vector.min(space, maximum))
+		-- A size from the aspect ratio that the content may add to is the room for the content, not a size it must have.
+		const space = vector.create(width or ratioWidth or availableWidth, height or availableHeight)
+		const transferred = if ratio
+			then vector.max(transferredMinimum, vector.min(space, transferredMaximum))
+			else space
+		const limited = vector.max(minimum, vector.min(transferred, maximum))
 		const insideWidth, insideHeight = Content.sizeInside(limited, contentInset)
 		const measuredWidth, measuredHeight, measuredBaseline = measure(
 			-- A known size is within its limits already.
@@ -179,10 +237,18 @@ const function leaf(
 		contentHeight = Content.roundUp(measuredHeight)
 	end
 
-	const usedWidth = width or clamp(contentWidth + contentInset.x, minimum.x, maximum.x)
-	local naturalHeight = contentHeight + contentInset.y
+	local naturalWidth = contentWidth + contentInset.x
 	if ratio then
-		naturalHeight = math.max(naturalHeight, (usedWidth - sizingInset.x) / ratio + sizingInset.y)
+		naturalWidth = clamp(naturalWidth, transferredMinimum.x, transferredMaximum.x)
+		if ratioWidth then
+			naturalWidth = math.max(ratioWidth, math.min(naturalWidth, maximum.x))
+		end
+	end
+	const usedWidth = width or clamp(naturalWidth, minimum.x, maximum.x)
+	local naturalHeight = contentHeight + contentInset.y
+	if ratio and not height then
+		const fromRatio = (usedWidth - sizingInset.x) / ratio + sizingInset.y
+		naturalHeight = if growsY then math.max(fromRatio, math.min(naturalHeight, maximum.y)) else fromRatio
 	end
 	const usedHeight = height or clamp(naturalHeight, minimum.y, maximum.y)
 	-- Without a baseline from the content, the bottom of the border box stands in for it.

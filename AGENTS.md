@@ -29,6 +29,7 @@ Run `rokit install` once to get the pinned tools. Nothing else needs installing.
 | `lute run format` | Formats the repository in place |
 | `lute run bench [text]` | Prints layout times and memory, or only the times of cases whose name contains the text |
 | `lute run importTaffy <checkout>` | Converts Taffy's recorded test cases. `.lute/importTaffy.luau` names the commit |
+| `lute run recordChrome [port]` | Serves a page on this machine that lays out Flow's own trees; open it in Chrome to record its results |
 
 Run `check` and `test` before calling work finished. CI runs the same two commands. For a quicker loop, call Lute directly:
 
@@ -48,7 +49,7 @@ lute test snapshots tests -u          # accept new or changed snapshots
 | `src/` | The library. `src/init.luau` is the public API; anything it does not return is private |
 | `tests/` | Unit tests (`*.test.luau`), laid out like the code they test |
 | `tests/support/` | Helpers shared by tests |
-| `tests/conformance/` | Chrome's results in `cases/`, which is generated, the harness that checks them, and `skips.luau` |
+| `tests/conformance/` | Chrome's results, generated: Taffy's in `cases/`, and in `recorded/` those of Flow's own trees in `trees/`. The harness that checks them, and `skips.luau` |
 | `tests/snapshots/` | Snapshot scripts (`*.snap.luau`) and their recorded output (`*.snap`) |
 | `benches/` | What `lute run bench` runs: the trees, the timed cases and the memory report |
 | `.lute/*.luau` | The commands above. `.lute/lib/command.luau` lists the paths they cover |
@@ -184,10 +185,16 @@ prints; Lute compares its output with the `.snap` file beside it.
   commit. Never use `-u` just to make a failure go away.
 - `snap.config.luau` makes a crash fail the snapshot. Every directory with snapshots needs one.
 
-**Conformance:** Chrome's results, as recorded by Taffy, decide whether a layout is correct. Snapshots do not.
+**Conformance:** Chrome's results decide whether a layout is correct. Snapshots do not. Most come from Taffy, which
+lays out text as an anonymous flex item. Flow's own suites cover what Taffy's leave out. Their trees lay out text as a
+block, as a leaf does in Flow.
 
-- `lute run test` checks every case and prints how many passed and were skipped. It needs no Taffy checkout.
-- Never edit `tests/conformance/cases/`. Import it again, from the commit that `importTaffy` names.
+- `lute run test` checks every case and prints how many passed and were skipped. It needs no Taffy checkout and no
+  Chrome.
+- Never edit `tests/conformance/cases/` or `tests/conformance/recorded/`. Import Taffy's again, from the commit that
+  `importTaffy` names. Record Flow's again with `recordChrome`, after changing a module in `tests/conformance/trees/`.
+- Add a tree to Flow's suites when Flow and Chrome disagree on it and no case shows that. Cut it down to the smallest
+  tree that still disagrees, and fix Flow before adding it.
 - Cases for unsupported features go in `tests/conformance/skips.luau` with a reason that says what they need. Skipped
   cases still run, and one that passes fails the run.
 - Taffy records each tree four times, with both box sizings and both directions. To skip all four, name their group: the

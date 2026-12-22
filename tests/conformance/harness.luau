@@ -39,6 +39,13 @@ export type Case = {
 	read expected: Expected,
 }
 
+--- A tree for `lute run recordChrome` to lay out in Chrome, in a window of the given size, which becomes a case.
+export type Tree = {
+	read name: string,
+	read viewport: { read width: number, read height: number },
+	read input: Input,
+}
+
 --- The test of one case. `run` returns what went wrong, or nil.
 export type Check = { read name: string, read isSkipped: boolean, read run: () -> string? }
 
@@ -231,7 +238,37 @@ const function findUselessSkips(
 	return useless
 end
 
+--- The cases of one of Flow's own suites: each tree with the layout that `lute run recordChrome` recorded for its name.
+const function fromRecording(trees: { read Tree }, layouts: { read [string]: Expected }): { Case }
+	const cases: { Case } = {}
+	const seen: { [string]: boolean } = {}
+	for _, tree in trees do
+		if seen[tree.name] then
+			error(`Two trees are named {tree.name}`, 0)
+		end
+		seen[tree.name] = true
+		const expected = layouts[tree.name]
+		if expected == nil then
+			error(`No layout is recorded for {tree.name}: run \`lute run recordChrome\``, 0)
+		end
+		table.insert(cases, {
+			name = tree.name,
+			rounding = false,
+			viewport = tree.viewport,
+			input = tree.input,
+			expected = expected,
+		})
+	end
+	for name in layouts do
+		if not seen[name] then
+			error(`A layout is recorded for {name}, which no tree has: run \`lute run recordChrome\``, 0)
+		end
+	end
+	return cases
+end
+
 return table.freeze({
 	createChecks = createChecks,
+	fromRecording = fromRecording,
 	findUselessSkips = findUselessSkips,
 })

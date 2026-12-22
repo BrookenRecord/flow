@@ -145,6 +145,36 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(box.layout.height, 20)
 	end)
 
+	suite:case("take a size from the aspect ratio that the content can grow", function(assert)
+		-- Chrome's results for a `<div>` with the same style and Ahem text.
+		const function sized(style: Flow.StyleInput, words: string): { number }
+			const box = label(style, words)
+			Flow.computeLayout(Node.new({ position = "relative", width = 200, height = 200 }, { box }), UNROUNDED)
+			return { box.layout.width, box.layout.height }
+		end
+		assert.eq(sized({ position = "absolute", aspectRatio = 2 }, "HHH"), { 30, 15 })
+		assert.eq(sized({ position = "absolute", aspectRatio = 2, maxWidth = 20 }, "HH HH HH"), { 20, 30 })
+		assert.eq(sized({ position = "absolute", aspectRatio = 2, width = 40 }, "HH HH HH HH HH HH"), { 40, 30 })
+		-- Insets that stretch one side give the other through the ratio, also past the containing block.
+		assert.eq(sized({ position = "absolute", aspectRatio = 2, left = 0, right = 0 }, "H"), { 200, 100 })
+		assert.eq(sized({ position = "absolute", aspectRatio = 2, top = 0, bottom = 0 }, "H"), { 400, 200 })
+		-- With a definite height, the content can widen the box past its width, as in flow layout.
+		assert.eq(sized({ position = "absolute", aspectRatio = 1, width = 30, height = 10 }, "HHHHHH"), { 60, 10 })
+	end)
+
+	suite:case("leave percentages unresolved in a box whose content made it taller than its ratio", function(assert)
+		-- Chrome resolves the percentage against the height of 30 from the ratio, which gives 15, with the second child
+		-- below the first. Flow takes the height that the content grew as not definite, as flexbox does for an item.
+		const first = Node.new({ width = 5, height = "50%" })
+		const second = Node.new({ width = 5, height = 40 })
+		const box = Node.new({ position = "absolute", width = 60, aspectRatio = 2, flexDirection = "column" }, {
+			first,
+			second,
+		})
+		Flow.computeLayout(Node.new({ position = "relative", width = 300, height = 300 }, { box }), UNROUNDED)
+		assert.eq({ box.layout.width, box.layout.height, first.layout.height, second.layout.height }, { 60, 55, 0, 40 })
+	end)
+
 	suite:case("are placed by their own containing block at every level", function(assert)
 		local box = Node.new({ position = "absolute", left = 1, top = 2, width = 5, height = 5 })
 		const chain = { box }

@@ -1,7 +1,9 @@
---- Compares Flow with the results that Taffy recorded from Chrome. Prints how many cases passed and were skipped.
+--- Compares Flow with the results that Taffy recorded from Chrome, and with those of Flow's own trees that
+--- `lute run recordChrome` recorded. Prints how many cases passed and were skipped.
 
 const groupedCases = require("./cases")
 const harness = require("./harness")
+const recorded = require("./recorded")
 const skips = require("./skips")
 const test = require("@std/test")
 
@@ -11,6 +13,10 @@ for name, groups in groupedCases do
 	for _, group in groups do
 		table.move(group, 1, #group, #cases + 1, cases)
 	end
+	suites[name] = cases
+end
+for name, cases in recorded do
+	assert(suites[name] == nil, `Flow's suite {name} has the name of one of Taffy's`)
 	suites[name] = cases
 end
 

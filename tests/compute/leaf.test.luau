@@ -348,7 +348,7 @@ test.suite("Leaf sizing", function(suite)
 		assert.eq(sizeOf(leaf(style, fixed(10, 100))), { 20, 40 })
 	end)
 
-	-- The shapes and results of the unit tests in Taffy's `compute/leaf.rs`.
+	-- The shapes of the unit tests in Taffy's `compute/leaf.rs`, with Chrome's results where they differ.
 	suite:case("works out a missing side from the aspect ratio", function(assert)
 		assert.eq(sizeOf(leaf({ width = 100, height = 20, aspectRatio = 2 })), { 100, 20 })
 		assert.eq(sizeOf(leaf({ width = 100, aspectRatio = 2 })), { 100, 50 })
@@ -357,7 +357,8 @@ test.suite("Leaf sizing", function(suite)
 		assert.eq(sizeOf(leaf({ width = 100, maxHeight = 25, aspectRatio = 2 })), { 100, 25 })
 		assert.eq(sizeOf(leaf({ minWidth = 100, aspectRatio = 2 })), { 100, 50 })
 		assert.eq(sizeOf(leaf({ minHeight = 50, aspectRatio = 2 })), { 100, 50 })
-		assert.eq(sizeOf(leaf({ minWidth = 100, height = 20, aspectRatio = 2 })), { 100, 50 })
+		-- A definite height takes no minimum from the width. Chrome gives 100 by 20.
+		assert.eq(sizeOf(leaf({ minWidth = 100, height = 20, aspectRatio = 2 })), { 100, 20 })
 		assert.eq(sizeOf(leaf({ minWidth = 100, minHeight = 10, height = 20, aspectRatio = 2 })), { 100, 20 })
 	end)
 
@@ -387,7 +388,41 @@ test.suite("Leaf sizing", function(suite)
 	suite:case("never makes content shorter than the aspect ratio asks, but lets it grow", function(assert)
 		assert.eq(sizeOf(leaf({ aspectRatio = 2 }, fixed(100, 10))), { 100, 50 })
 		assert.eq(sizeOf(leaf({ aspectRatio = 2 }, fixed(100, 80))), { 100, 80 })
-		assert.eq(sizeOf(leaf({ aspectRatio = 2, maxHeight = 25 }, fixed(100, 10))), { 100, 25 })
+		-- The maximum height passes to the width, whose size comes from the content. Chrome gives 50 by 25.
+		assert.eq(sizeOf(leaf({ aspectRatio = 2, maxHeight = 25 }, fixed(100, 10))), { 50, 25 })
+	end)
+
+	-- The cases below are Chrome's results for a `<div>` with the same style and Ahem text.
+	suite:case("lets content widen a box with a definite height, even past a width of its own", function(assert)
+		const function sized(style: Flow.StyleInput, words: string?): { number }
+			return sizeOf(leaf(style, text(words or "HHHHHH")))
+		end
+		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1 }), { 60, 10 })
+		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1, maxWidth = 40 }), { 40, 10 })
+		-- Not where the style sets a minimum width, or the content scrolls.
+		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1, minWidth = 0 }), { 30, 10 })
+		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1, overflow = "hidden" }), { 30, 10 })
+		-- The height has a size of its own, so the content does not make the box taller.
+		assert.eq(sized({ width = 30, height = 10, aspectRatio = 1 }, "HH HH HH HH"), { 30, 10 })
+	end)
+
+	suite:case("passes no limit through the aspect ratio to a side that has a size", function(assert)
+		assert.eq(sizeOf(leaf({ width = 40, minHeight = 25, aspectRatio = 2 }, text("HH HH HH HH HH HH"))), { 40, 25 })
+		assert.eq(sizeOf(leaf({ height = 20, minWidth = 50, aspectRatio = 2 }, text("H"))), { 50, 20 })
+	end)
+
+	suite:case("passes limits of the height to a width from content, before the width's own", function(assert)
+		assert.eq(sizeOf(leaf({ maxHeight = 5, aspectRatio = 1 }, text("HH HH"))), { 5, 5 })
+		assert.eq(sizeOf(leaf({ maxWidth = 20, maxHeight = 10, aspectRatio = 1 }, text("HHH"))), { 10, 10 })
+		assert.eq(sizeOf(leaf({ minWidth = 20, maxHeight = 10, aspectRatio = 1 }, text("H"))), { 20, 10 })
+	end)
+
+	suite:case("treats a height that the content decides as auto beside an aspect ratio", function(assert)
+		assert.eq(
+			sizeOf(leaf({ width = 30, height = "max-content", aspectRatio = 1 }, text("HH HH HH HH"))),
+			{ 30, 40 }
+		)
+		assert.eq(sizeOf(leaf({ height = "max-content", aspectRatio = 2 }, text("HH HH"))), { 40, 20 })
 	end)
 end)
 
