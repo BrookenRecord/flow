@@ -252,6 +252,18 @@ test.suite("Node:setStyle", function(suite)
 		end
 	end)
 
+	suite:case("compares sizing keywords by value", function(assert)
+		const node = Node.new({ width = "min-content", height = "stretch", flexBasis = "content" })
+		clean(node)
+		node:setStyle({ width = "min-content", height = "stretch", flexBasis = "content" })
+		assert.that(not node:isDirty())
+		node:setStyle({ width = "max-content", height = "stretch", flexBasis = "content" })
+		assert.that(node:isDirty())
+		clean(node)
+		node:setStyle({ width = "max-content", height = "stretch", flexBasis = "auto" })
+		assert.that(node:isDirty())
+	end)
+
 	suite:case("returns omitted properties to their defaults", function(assert)
 		const node = Node.new({ width = 10, display = "none" })
 		clean(node)
@@ -483,7 +495,7 @@ test.suite("Node errors", function(suite)
 					stranger:setMeasure(untyped<<Flow.MeasureFunction>>(1))
 				end,
 			},
-			['Expected width to be a non-negative finite number, a non-negative finite percentage such as "50%", or "auto", got -1'] = {
+			['Expected width to be a non-negative finite number, a non-negative finite percentage such as "50%", "auto", "min-content", "max-content", "fit-content" or "stretch", got -1'] = {
 				function()
 					root:setStyle({ width = -1 })
 				end,

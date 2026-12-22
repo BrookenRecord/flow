@@ -531,3 +531,83 @@ test.suite("Flow.computeLayout errors", function(suite)
 		assert.that(root:isDirty())
 	end)
 end)
+
+-- Each expected layout is Chrome's, for a root that is positioned at the corner of the window.
+test.suite("Root sizing keywords", function(suite)
+	const function label(style: Flow.StyleInput?, words: string): Node
+		const node = Node.new(style)
+		node:setMeasure(text(words))
+		return node
+	end
+
+	--- The layout of every node in a tree, parents first.
+	const function boxesOf(root: Node): { { number } }
+		const boxes: { { number } } = {}
+		const function visit(node: Node)
+			const layout = node.layout
+			table.insert(boxes, { layout.x, layout.y, layout.width, layout.height })
+			for _, child in node._children do
+				visit(child)
+			end
+		end
+		visit(root)
+		return boxes
+	end
+
+	suite:case("size a root of width min-content by its content", function(assert)
+		const root = Node.new({ width = "min-content" }, { label({}, "HH HH") })
+		Flow.computeLayout(root, { width = 100, height = 100, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 20, 20 }, { 0, 0, 20, 20 } })
+	end)
+
+	suite:case("size a root of width max-content by its content, even beyond the window", function(assert)
+		const root = Node.new({ width = "max-content" }, { label({}, "HH HH HHH") })
+		Flow.computeLayout(root, { width = 30, height = 100, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 70, 10 }, { 0, 0, 70, 10 } })
+	end)
+
+	suite:case("fit a root of width fit-content in the window", function(assert)
+		const root = Node.new({ width = "fit-content" }, { label({}, "HH HH HHH") })
+		Flow.computeLayout(root, { width = 50, height = 100, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 50, 20 }, { 0, 0, 50, 20 } })
+	end)
+
+	suite:case("stretch a root to fill the window, inside its margins, with a definite height", function(assert)
+		const root = Node.new(
+			{ width = "stretch", height = "stretch", margin = 5 },
+			{ Node.new({ height = "50%", width = "50%" }) }
+		)
+		Flow.computeLayout(root, { width = 100, height = 80, rounding = false })
+		assert.eq(boxesOf(root), { { 5, 5, 90, 70 }, { 0, 0, 45, 35 } })
+	end)
+
+	suite:case("size a root of height max-content by its content, which is not definite", function(assert)
+		const root = Node.new({ height = "max-content", flexDirection = "column" }, { label({ height = "50%" }, "HH") })
+		Flow.computeLayout(root, { width = 100, height = 80, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 20, 10 }, { 0, 0, 20, 10 } })
+	end)
+
+	suite:case("resolve percentages in a root of width max-content against that width", function(assert)
+		const root = Node.new({ width = "max-content" }, { label({}, "HHHH"), label({ width = "50%" }, "HH") })
+		Flow.computeLayout(root, { width = 100, height = 80, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 60, 10 }, { 0, 0, 40, 10 }, { 40, 0, 20, 10 } })
+	end)
+
+	suite:case("stretch a root with percentage padding in a window of known size", function(assert)
+		const root = Node.new(
+			{ width = "stretch", height = "stretch", padding = "10%" },
+			{ label({ flexGrow = 1 }, "HH") }
+		)
+		Flow.computeLayout(root, { width = 40, height = 40, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 40, 40 }, { 4, 4, 32, 32 } })
+	end)
+
+	suite:case("resolve percentages against a root whose width is fit-content", function(assert)
+		const root = Node.new(
+			{ width = "fit-content", height = 20 },
+			{ label({}, "HHHH"), Node.new({ width = "50%", height = 10, flexShrink = 0 }) }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 40, 20 }, { 0, 0, 40, 20 }, { 40, 0, 20, 10 } })
+	end)
+end)

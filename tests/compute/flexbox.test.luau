@@ -1475,3 +1475,647 @@ test.suite("Flexbox baselines", function(suite)
 		assert.eq(fields(), before)
 	end)
 end)
+
+-- Each expected layout is Chrome's.
+test.suite("Flexbox sizing keywords", function(suite)
+	--- Chrome keeps lengths in whole 1/64 px, so its fractions can be that far from Flow's.
+	const function assertNear(actual: { { number } }, expected: { { number } })
+		assert(#actual == #expected, `{#actual} boxes, expected {#expected}`)
+		for index, box in expected do
+			for side, value in box do
+				const got = actual[index][side]
+				assert(math.abs(got - value) < 1 / 64, `box {index}, value {side}: {got}, expected {value}`)
+			end
+		end
+	end
+
+	suite:case("keep the cross size of items whose height is a content keyword, as `auto` would not", function(assert)
+		const root = Node.new({ width = 200, height = 50 }, {
+			label({ height = "max-content" }, "HH HH"),
+			label({ height = "min-content" }, "HH HH"),
+			label({ height = "fit-content" }, "HH HH"),
+			label({}, "HH HH"),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(
+			boxesOf(root),
+			{ { 0, 0, 200, 50 }, { 0, 0, 40, 10 }, { 40, 0, 40, 10 }, { 80, 0, 40, 10 }, { 120, 0, 40, 50 } }
+		)
+	end)
+
+	suite:case(
+		"stretch items whose height is stretch, whatever their alignment and their auto margins",
+		function(assert)
+			const root = Node.new({ width = 120, height = 60, alignItems = "flex-start" }, {
+				Node.new({ width = 20, height = "stretch" }),
+				Node.new({ width = 20, height = "stretch", alignSelf = "center", marginTop = 5 }),
+				Node.new({ width = 20, height = "stretch", marginTop = "auto" }),
+				label({ width = 20, height = "stretch", alignSelf = "baseline" }, "HH"),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(
+				boxesOf(root),
+				{ { 0, 0, 120, 60 }, { 0, 0, 20, 60 }, { 20, 5, 20, 55 }, { 40, 0, 20, 60 }, { 60, 0, 20, 60 } }
+			)
+		end
+	)
+
+	suite:case("size items of a column by their width keywords", function(assert)
+		const root = Node.new({ flexDirection = "column", width = 200, height = 100 }, {
+			label({ width = "min-content" }, "HH HH"),
+			label({ width = "max-content" }, "HH HH"),
+			label({ width = "fit-content" }, "HH HH"),
+			Node.new({ width = "stretch", marginLeft = 10 }),
+			Node.new({ width = "stretch", alignSelf = "center", marginRight = 30 }),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), {
+			{ 0, 0, 200, 100 },
+			{ 0, 0, 20, 20 },
+			{ 0, 20, 40, 10 },
+			{ 0, 30, 40, 10 },
+			{ 10, 40, 190, 0 },
+			{ 0, 40, 170, 0 },
+		})
+	end)
+
+	suite:case(
+		"let min-content and max-content widths overflow a column, and fit fit-content ones in it",
+		function(assert)
+			const root = Node.new({ flexDirection = "column", width = 30, height = 100, alignItems = "flex-start" }, {
+				label({ width = "min-content" }, "HH HHH"),
+				label({ width = "max-content" }, "HH HHH"),
+				label({ width = "fit-content" }, "HH HHH"),
+				label({}, "HH HHH"),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(
+				boxesOf(root),
+				{ { 0, 0, 30, 100 }, { 0, 0, 30, 20 }, { 0, 20, 50, 10 }, { 0, 30, 30, 20 }, { 0, 50, 30, 20 } }
+			)
+		end
+	)
+
+	suite:case("give items of a row the base size that their width keyword asks for", function(assert)
+		const root = Node.new({ width = 30, height = 100, alignItems = "flex-start" }, {
+			label({ width = "min-content", flexShrink = 0 }, "HH HHH"),
+			label({ width = "max-content", flexShrink = 0 }, "HH HHH"),
+			label({ width = "fit-content", flexShrink = 0 }, "HH HHH"),
+			label({ flexShrink = 0 }, "HH HHH"),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(
+			boxesOf(root),
+			{ { 0, 0, 30, 100 }, { 0, 0, 30, 20 }, { 30, 0, 50, 10 }, { 80, 0, 30, 20 }, { 110, 0, 50, 10 } }
+		)
+	end)
+
+	suite:case("take the flex basis keyword over the width, and content over a width in pixels", function()
+		const root = Node.new({ width = 200, height = 50 }, {
+			label({ flexBasis = "min-content", width = 100 }, "HH HH"),
+			label({ flexBasis = "max-content", width = 10 }, "HH HH"),
+			label({ flexBasis = "content", width = 10 }, "HH HH"),
+			label({ flexBasis = "fit-content" }, "HH HH HH HH HH HH HH HH HH HH"),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assertNear(boxesOf(root), {
+			{ 0, 0, 200, 50 },
+			{ 0, 0, 20, 50 },
+			{ 20, 0, 25.71875, 50 },
+			{ 45.71875, 0, 25.7109375, 50 },
+			{ 71.4296875, 0, 128.5703125, 50 },
+		})
+	end)
+
+	suite:case("resolve percentages against a stretch height, but not against a height from content", function(assert)
+		const root = Node.new({ width = 200, height = 100, alignItems = "flex-start" }, {
+			Node.new({ width = 40, height = "stretch" }, { label({ height = "50%" }, "HH") }),
+			Node.new({ width = 40, height = "max-content" }, { label({ height = "50%" }, "HH") }),
+			Node.new({ width = 40, height = "fit-content" }, { label({ height = "50%" }, "HH") }),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), {
+			{ 0, 0, 200, 100 },
+			{ 0, 0, 40, 100 },
+			{ 0, 0, 20, 50 },
+			{ 40, 0, 40, 10 },
+			{ 0, 0, 20, 10 },
+			{ 80, 0, 40, 10 },
+			{ 0, 0, 20, 10 },
+		})
+	end)
+
+	suite:case("make a stretch flex basis definite where the column is", function(assert)
+		const root = Node.new(
+			{ flexDirection = "column", width = 100, height = 100 },
+			{ Node.new({ flexBasis = "stretch", flexShrink = 0 }, { label({ height = "50%" }, "HH") }) }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 100, 100 }, { 0, 0, 100, 100 }, { 0, 0, 20, 50 } })
+	end)
+
+	suite:case("treat stretch as auto where the container's main size is not known", function(assert)
+		const root = Node.new({ flexDirection = "column", width = 100 }, {
+			Node.new({ flexBasis = "stretch" }, { label({ height = "50%" }, "HH") }),
+			Node.new({ height = "stretch" }, { label({ height = "50%" }, "HH") }),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(
+			boxesOf(root),
+			{ { 0, 0, 100, 20 }, { 0, 0, 100, 10 }, { 0, 0, 20, 10 }, { 0, 10, 100, 10 }, { 0, 0, 20, 10 } }
+		)
+	end)
+
+	suite:case("resolve stretch against a container that got its width from its content", function(assert)
+		const root = Node.new(
+			{ width = 300, flexDirection = "column", alignItems = "flex-start" },
+			{ Node.new({}, { label({ width = "stretch" }, "HH HH"), Node.new({ width = 30 }) }) }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 300, 10 }, { 0, 0, 70, 10 }, { 0, 0, 49, 10 }, { 49, 0, 21, 10 } })
+	end)
+
+	suite:case(
+		"apply the limits and the box sizing to a stretch size, which includes padding and border",
+		function(assert)
+			const root = Node.new({ width = 200, height = 100 }, {
+				Node.new({
+					width = "stretch",
+					maxWidth = 50,
+					height = "stretch",
+					minHeight = 120,
+					boxSizing = "content-box",
+					padding = 5,
+				}),
+				Node.new({
+					width = "stretch",
+					height = "stretch",
+					maxHeight = 30,
+					boxSizing = "content-box",
+					padding = 5,
+					margin = 3,
+				}),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 200, 100 }, { 0, 0, 60, 130 }, { 63, 3, 134, 40 } })
+		end
+	)
+
+	suite:case("give an item of a column with a definite height the stretch height as its flex basis", function()
+		const root = Node.new({ flexDirection = "column", width = 100, height = 100 }, {
+			Node.new({ height = "stretch", marginTop = 10 }, { label({ height = "50%" }, "H") }),
+			Node.new({ height = 20 }),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assertNear(boxesOf(root), {
+			{ 0, 0, 100, 100 },
+			{ 0, 10, 100, 73.6328125 },
+			{ 0, 0, 10, 36.8125 },
+			{ 0, 83.6328125, 100, 16.3671875 },
+		})
+	end)
+
+	suite:case("pass a stretch size through the aspect ratio to the other axis", function(assert)
+		const root = Node.new({ width = 200, height = 100, alignItems = "flex-start" }, {
+			Node.new({ width = "stretch", aspectRatio = 4, flexShrink = 0 }),
+			Node.new({ height = "stretch", aspectRatio = 0.5 }),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 200, 100 }, { 0, 0, 200, 50 }, { 200, 0, 50, 100 } })
+	end)
+
+	suite:case("pass a stretch or keyword width of a column item through its aspect ratio", function(assert)
+		const root = Node.new({ width = 200, height = 300, flexDirection = "column", alignItems = "flex-start" }, {
+			Node.new({ width = "stretch", aspectRatio = 4, flexShrink = 0 }),
+			label({ width = "min-content", aspectRatio = 0.5 }, "HH HH"),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 200, 300 }, { 0, 0, 200, 50 }, { 0, 50, 20, 40 } })
+	end)
+
+	suite:case("size a column that fits its content by the keyword widths of its items", function(assert)
+		const root = Node.new({ flexDirection = "column" }, {
+			label({ width = "min-content" }, "HH HH HH"),
+			label({ width = "max-content" }, "H H"),
+			label({ width = "stretch" }, "H"),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 20, 50 }, { 0, 0, 20, 30 }, { 0, 30, 20, 10 }, { 0, 40, 20, 10 } })
+	end)
+
+	suite:case(
+		"size a row under min-content with the constraint that each item's width keyword asks for",
+		function(assert)
+			const root = Node.new(
+				{ width = "min-content", height = 30 },
+				{ label({ width = "max-content" }, "HH HH"), label({}, "HH HH") }
+			)
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 60, 30 }, { 0, 0, 30, 30 }, { 30, 0, 30, 30 } })
+		end
+	)
+
+	suite:case("size a row under max-content with min-content items at their min-content widths", function(assert)
+		const root = Node.new(
+			{ width = "max-content", height = 30 },
+			{ label({ width = "min-content" }, "HH HH"), label({ width = "fit-content" }, "HH HH") }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 60, 30 }, { 0, 0, 20, 30 }, { 20, 0, 40, 30 } })
+	end)
+
+	suite:case(
+		"size a wrapping row under min-content by the widest contribution, max-content items included",
+		function(assert)
+			const root = Node.new(
+				{ width = "min-content", height = 30, flexWrap = "wrap" },
+				{ label({ width = "max-content" }, "HH HH"), label({}, "HHH HH") }
+			)
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 40, 30 }, { 0, 0, 40, 10 }, { 0, 10, 40, 20 } })
+		end
+	)
+
+	suite:case("size a column under min-content by the min-content widths of fit-content items", function(assert)
+		const root = Node.new(
+			{ width = "min-content", flexDirection = "column" },
+			{ label({ width = "fit-content" }, "HH HHH"), label({ width = "max-content" }, "HH HH") }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 40, 30 }, { 0, 0, 40, 20 }, { 0, 20, 40, 10 } })
+	end)
+
+	suite:case("size containers whose width is a keyword by their own items", function(assert)
+		const root = Node.new({ width = 300, height = 100, alignItems = "flex-start" }, {
+			Node.new(
+				{ width = "max-content", flexWrap = "wrap" },
+				{ Node.new({ width = 50, height = 10 }), Node.new({ width = 50, height = 10 }) }
+			),
+			Node.new(
+				{ width = "min-content", flexWrap = "wrap" },
+				{ Node.new({ width = 50, height = 10 }), Node.new({ width = 40, height = 10 }) }
+			),
+			Node.new(
+				{ width = "fit-content", flexDirection = "column" },
+				{ label({}, "HH HH"), label({ width = "50%" }, "H") }
+			),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), {
+			{ 0, 0, 300, 100 },
+			{ 0, 0, 100, 10 },
+			{ 0, 0, 50, 10 },
+			{ 50, 0, 50, 10 },
+			{ 100, 0, 50, 20 },
+			{ 0, 0, 50, 10 },
+			{ 0, 10, 40, 10 },
+			{ 150, 0, 40, 20 },
+			{ 0, 0, 40, 10 },
+			{ 0, 10, 20, 10 },
+		})
+	end)
+
+	suite:case("give stretch items of a wrapping row the height of the container before their line", function(assert)
+		const root = Node.new({ width = 100, height = 100, flexWrap = "wrap", alignContent = "flex-start" }, {
+			Node.new({ width = 60, height = "stretch", marginBottom = 10 }),
+			label({ width = 60 }, "HH"),
+			label({ width = 60, height = "max-content" }, "HH"),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 100, 100 }, { 0, 0, 60, 90 }, { 0, 100, 60, 10 }, { 0, 110, 60, 10 } })
+	end)
+
+	suite:case(
+		"keep min-content and max-content widths in a wrapping column, and fit fit-content ones to the line",
+		function(assert)
+			const root = Node.new(
+				{ flexDirection = "column", flexWrap = "wrap", width = 100, height = 30, alignContent = "flex-start" },
+				{
+					label({ width = "min-content", height = 20 }, "HH HH"),
+					Node.new({ width = 70, height = 20 }),
+					label({ width = "max-content", height = 20 }, "H H"),
+					label({ width = "fit-content", height = 20 }, "H H"),
+				}
+			)
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(
+				boxesOf(root),
+				{ { 0, 0, 100, 30 }, { 0, 0, 20, 20 }, { 20, 0, 70, 20 }, { 90, 0, 20, 20 }, { 110, 0, 20, 20 } }
+			)
+		end
+	)
+
+	suite:case("stretch stretch items of a wrapping column to their line", function(assert)
+		const root = Node.new({ flexDirection = "column", flexWrap = "wrap", width = 100, height = 40 }, {
+			Node.new({ width = "stretch", height = 20, marginLeft = 10 }),
+			Node.new({ width = 30, height = 20 }),
+			Node.new({ width = "stretch", height = 30 }),
+			Node.new({ width = 130, height = 5 }),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(
+			boxesOf(root),
+			{ { 0, 0, 100, 40 }, { 10, 0, 90, 20 }, { 0, 20, 30, 20 }, { 100, 0, 130, 30 }, { 100, 30, 130, 5 } }
+		)
+	end)
+
+	suite:case("line up the baseline of an item with a stretch height with the others", function(assert)
+		const root = Node.new(
+			{ width = 200, height = 60, alignItems = "baseline" },
+			{ label({ height = "stretch", paddingTop = 20 }, "HH"), label({}, "HH"), label({ paddingTop = 5 }, "HH") }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 200, 60 }, { 0, 0, 20, 60 }, { 20, 20, 20, 10 }, { 40, 15, 20, 15 } })
+	end)
+	suite:case("treat a stretch height as auto in a row whose height is known but not definite", function(assert)
+		const root = Node.new({ flexDirection = "column", width = 100 }, {
+			Node.new(
+				{ flexWrap = "wrap", alignContent = "flex-start" },
+				{ label({ width = 100, height = "stretch" }, "H"), Node.new({ width = 100, height = 30 }) }
+			),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 100, 40 }, { 0, 0, 100, 40 }, { 0, 0, 100, 10 }, { 0, 10, 100, 30 } })
+	end)
+
+	suite:case("line up an item with a stretch height by its baseline at that height", function(assert)
+		const root = Node.new({ width = 200, height = 60, alignItems = "baseline" }, {
+			Node.new(
+				{ height = "stretch", flexDirection = "column", justifyContent = "flex-end" },
+				{ label({}, "HH") }
+			),
+			label({}, "HH"),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 200, 60 }, { 0, 0, 20, 60 }, { 0, 50, 20, 10 }, { 20, 50, 20, 10 } })
+	end)
+
+	suite:case(
+		"fit fit-content and auto widths in a wrapping column into their line, but not min-content or max-content ones",
+		function(assert)
+			const root = Node.new({
+				flexDirection = "column",
+				flexWrap = "wrap",
+				width = 50,
+				height = 30,
+				alignContent = "flex-start",
+				alignItems = "flex-start",
+			}, {
+				label({ width = "min-content", height = 10 }, "HH HH"),
+				Node.new({ width = 80, height = 10 }),
+				label({ height = 10 }, "HH HH"),
+				label({ width = "fit-content", height = 10 }, "HH HH"),
+				label({ width = "max-content", height = 10 }, "H H"),
+				Node.new({ width = 80, height = 10 }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), {
+				{ 0, 0, 50, 30 },
+				{ 0, 0, 20, 10 },
+				{ 0, 10, 80, 10 },
+				{ 0, 20, 40, 10 },
+				{ 80, 0, 40, 10 },
+				{ 80, 10, 20, 10 },
+				{ 80, 20, 80, 10 },
+			})
+		end
+	)
+
+	suite:case(
+		"stretch an item whose height is stretch to a line of no definite height, counting its auto margins as 0",
+		function(assert)
+			const root = Node.new({ width = 200, flexWrap = "nowrap", alignItems = "stretch" }, {
+				Node.new({ width = 30, height = 30 }),
+				label({ width = 30, height = "stretch", marginTop = "auto", marginBottom = "auto" }, "H"),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 200, 30 }, { 0, 0, 30, 30 }, { 30, 0, 30, 30 } })
+		end
+	)
+
+	suite:case(
+		"stretch an item whose height is stretch whatever its alignment, though an auto margin would take the room",
+		function(assert)
+			const root = Node.new({ width = 200, flexWrap = "nowrap", alignItems = "center" }, {
+				Node.new({ width = 30, height = 30 }),
+				label({ width = 30, height = "stretch", marginBottom = "auto" }, "H"),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 200, 30 }, { 0, 0, 30, 30 }, { 30, 0, 30, 30 } })
+		end
+	)
+
+	suite:case(
+		"stretch an item whose height is stretch to its line in a container that wraps, despite an auto margin",
+		function(assert)
+			const root = Node.new({ width = 200, flexWrap = "wrap", alignItems = "stretch" }, {
+				Node.new({ width = 30, height = 30 }),
+				label({ width = 30, height = "stretch", marginTop = "auto" }, "H"),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 200, 30 }, { 0, 0, 30, 30 }, { 30, 0, 30, 30 } })
+		end
+	)
+
+	suite:case(
+		"take the contribution of an item whose flex basis is a keyword from its width, not its base size",
+		function(assert)
+			const root = Node.new({ width = "min-content", height = 50, flexWrap = "nowrap" }, {
+				label({ flexBasis = "fit-content", flexGrow = 0, flexShrink = 1, width = 60 }, "H H H H H"),
+				Node.new({ width = 15 }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 75, 50 }, { 0, 0, 50, 50 }, { 50, 0, 15, 50 } })
+		end
+	)
+
+	suite:case(
+		"take the contribution of an item from the keyword in its width where its flex basis has another",
+		function(assert)
+			const root = Node.new({ width = "min-content", height = 50, flexWrap = "nowrap" }, {
+				label({ flexBasis = "min-content", flexGrow = 0, flexShrink = 1, width = "max-content" }, "H H H H H"),
+				Node.new({ width = 15 }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 65, 50 }, { 0, 0, 10, 50 }, { 10, 0, 15, 50 } })
+		end
+	)
+
+	suite:case(
+		"let the width of an item contribute more than the base size that the content keyword gives it",
+		function(assert)
+			const root = Node.new({ width = "max-content", height = 50, flexWrap = "nowrap" }, {
+				label({ flexBasis = "content", flexGrow = 0, flexShrink = 1, width = 60 }, "H H H H H"),
+				Node.new({ width = 15 }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 75, 50 }, { 0, 0, 50, 50 }, { 50, 0, 15, 50 } })
+		end
+	)
+
+	suite:case(
+		"not keep the contribution of an item that cannot shrink at a base size that its content decides",
+		function(assert)
+			const root = Node.new({ width = "min-content", height = 50, flexWrap = "nowrap" }, {
+				label({ flexBasis = "max-content", flexGrow = 0, flexShrink = 0 }, "H H H H H"),
+				Node.new({ width = 15 }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 25, 50 }, { 0, 0, 50, 50 }, { 50, 0, 0, 50 } })
+		end
+	)
+
+	suite:case(
+		"not keep a min-content width at the larger base size that content gives, in a max-content row",
+		function(assert)
+			const root = Node.new({ width = "max-content", height = 50, flexWrap = "nowrap" }, {
+				label({ flexBasis = "content", flexGrow = 0, flexShrink = 0, width = "min-content" }, "H H H H H"),
+				Node.new({ width = 15 }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 25, 50 }, { 0, 0, 50, 50 }, { 50, 0, 0, 50 } })
+		end
+	)
+
+	suite:case(
+		"take the contribution of an item from its width in a row that wraps, whatever its flex basis",
+		function(assert)
+			const root = Node.new({ width = "max-content", height = 50, flexWrap = "wrap" }, {
+				label({ flexBasis = "min-content", flexGrow = 0, flexShrink = 1, width = 60 }, "H H H H H"),
+				Node.new({ width = 15 }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 75, 50 }, { 0, 0, 10, 50 }, { 10, 0, 15, 50 } })
+		end
+	)
+
+	suite:case("keep the contribution of an item that cannot grow at a definite flex basis", function(assert)
+		const root = Node.new({ width = "min-content", height = 50, flexWrap = "nowrap" }, {
+			label({ flexBasis = 20, flexGrow = 0, flexShrink = 1, width = 60 }, "H H H H H"),
+			Node.new({ width = 15 }),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 35, 50 }, { 0, 0, 20, 50 }, { 20, 0, 15, 50 } })
+	end)
+
+	suite:case(
+		"line up an item stretched by its height of stretch by its baseline at the stretched height",
+		function(assert)
+			const root = Node.new({ width = 200, alignItems = "baseline" }, {
+				label({ width = 30, height = 100 }, "H"),
+				Node.new(
+					{ width = 40, height = "stretch", flexDirection = "column", justifyContent = "flex-end" },
+					{ label({ height = 20, flexShrink = 0 }, "HHH"), Node.new({ height = 10, flexShrink = 0 }) }
+				),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(
+				boxesOf(root),
+				{ { 0, 0, 200, 100 }, { 0, 0, 30, 100 }, { 30, -70, 40, 100 }, { 0, 70, 40, 20 }, { 0, 90, 40, 10 } }
+			)
+		end
+	)
+
+	suite:case(
+		"move an item stretched by its height of stretch by its baseline, also alone in its line",
+		function(assert)
+			const root = Node.new({ width = 200, flexWrap = "nowrap" }, {
+				Node.new({ width = 30, height = 80 }),
+				Node.new({
+					flexDirection = "column",
+					justifyContent = "flex-end",
+					width = 40,
+					height = "stretch",
+					alignSelf = "baseline",
+				}, { label({ height = 20, flexShrink = 0 }, "HHH"), Node.new({ height = 10, flexShrink = 0 }) }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(
+				boxesOf(root),
+				{ { 0, 0, 200, 80 }, { 0, 0, 30, 80 }, { 30, -50, 40, 80 }, { 0, 50, 40, 20 }, { 0, 70, 40, 10 } }
+			)
+		end
+	)
+
+	suite:case(
+		"move an item stretched by its height of stretch by its baseline from the end of a line that wraps in reverse",
+		function(assert)
+			const root = Node.new({ width = 200, flexWrap = "wrap-reverse" }, {
+				Node.new({ width = 30, height = 80 }),
+				Node.new({
+					flexDirection = "column",
+					justifyContent = "flex-end",
+					width = 40,
+					height = "stretch",
+					alignSelf = "baseline",
+				}, { label({ height = 20, flexShrink = 0 }, "HHH"), Node.new({ height = 10, flexShrink = 0 }) }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(
+				boxesOf(root),
+				{ { 0, 0, 200, 80 }, { 0, 0, 30, 80 }, { 30, 0, 40, 80 }, { 0, 50, 40, 20 }, { 0, 70, 40, 10 } }
+			)
+		end
+	)
+
+	suite:case("take the margins out of a flex basis of stretch", function(assert)
+		const root = Node.new(
+			{ width = 200, height = 20 },
+			{ Node.new({ flexBasis = "stretch", flexShrink = 0, marginLeft = 10, marginRight = 20 }) }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 200, 20 }, { 10, 0, 170, 20 } })
+	end)
+
+	suite:case("take the margins out of the room for a flex basis of fit-content", function(assert)
+		const root = Node.new(
+			{ width = 100, height = 20 },
+			{ label({ flexBasis = "fit-content", flexShrink = 0, marginLeft = 30 }, "HHHH HHHH") }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 100, 20 }, { 30, 0, 70, 20 } })
+	end)
+
+	suite:case(
+		"measure the baseline of an item stretched by its height of stretch as of a definite height",
+		function(assert)
+			-- The height becomes definite once the item is stretched, which lets its first child take the whole height, and
+			-- so makes a new line in the column for the second.
+			const root = Node.new({ width = 200, height = "max-content" }, {
+				Node.new({
+					flexDirection = "column-reverse",
+					flexWrap = "wrap",
+					alignSelf = "baseline",
+					height = "stretch",
+					minWidth = "30%",
+				}, { Node.new({ flexBasis = "stretch" }), label({}, "H") }),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 200, 10 }, { 0, -2, 60, 10 }, { 0, 0, 25, 10 }, { 25, 0, 35, 10 } })
+		end
+	)
+
+	suite:case("not fit widths of min-content and max-content into their line in a column that wraps", function(assert)
+		-- A box that fills whatever room it is measured in, and is 20 wide in content sizes, shows whether it was measured
+		-- again in the width of the line.
+		const function fill(): Node
+			const node = Node.new({})
+			node:setMeasure(function(knownWidth, _knownHeight, availableWidth)
+				return knownWidth or (if type(availableWidth) == "number" then availableWidth else 20), 10
+			end)
+			return node
+		end
+		const auto, minContent, maxContent = fill(), fill(), fill()
+		minContent:setStyle({ width = "min-content" })
+		maxContent:setStyle({ width = "max-content" })
+		const root = Node.new(
+			{ flexDirection = "column", flexWrap = "wrap", alignItems = "flex-start", width = 50, height = 100 },
+			{ Node.new({ width = 80, height = 10 }), auto, minContent, maxContent }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(
+			boxesOf(root),
+			{ { 0, 0, 50, 100 }, { 0, 0, 80, 10 }, { 0, 10, 80, 10 }, { 0, 20, 20, 10 }, { 0, 30, 20, 10 } }
+		)
+	end)
+end)

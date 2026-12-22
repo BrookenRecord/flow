@@ -75,8 +75,17 @@ const function maybe<T>(probability: number, value: T): T?
 	return if chance(probability) then value else nil
 end
 
+--- Whether `randomStyle` gives sizes sizing keywords. Without them it draws the same numbers as before it knew them, so
+--- that seeds which once found a bug still build the same trees.
+local useKeywords = false
+const SIZING_KEYWORDS = { "min-content", "max-content", "fit-content", "stretch" }
+const BASIS_KEYWORDS = { "content", table.unpack(SIZING_KEYWORDS) }
+
 const function randomStyle(): Flow.StyleInput
 	const lengths: { number | string } = { 0, 12, 33.3, 60, "50%", "33%", "100%" }
+	const keywordWidth = if useKeywords then maybe(0.15, pick(SIZING_KEYWORDS)) else nil
+	const keywordHeight = if useKeywords then maybe(0.15, pick(SIZING_KEYWORDS)) else nil
+	const keywordBasis = if useKeywords then maybe(0.1, pick(BASIS_KEYWORDS)) else nil
 	const edges: { number | string } = { 1, 5.6, "10%" }
 	return {
 		display = if chance(0.15) then "none" else "flex",
@@ -89,8 +98,8 @@ const function randomStyle(): Flow.StyleInput
 		right = maybe(0.2, pick(edges)),
 		top = maybe(0.2, pick(edges)),
 		bottom = maybe(0.2, pick(edges)),
-		width = maybe(0.5, pick(lengths)),
-		height = maybe(0.3, pick(lengths)),
+		width = keywordWidth or maybe(0.5, pick(lengths)),
+		height = keywordHeight or maybe(0.3, pick(lengths)),
 		minWidth = maybe(0.2, pick(lengths)),
 		maxWidth = maybe(0.2, pick(lengths)),
 		minHeight = maybe(0.1, pick(lengths)),
@@ -110,7 +119,7 @@ const function randomStyle(): Flow.StyleInput
 		justifyContent = maybe(0.3, pick({ "center", "flex-end", "space-between", "space-evenly", "safe center" })),
 		flexGrow = maybe(0.4, pick({ 0.5, 1, 2 })),
 		flexShrink = maybe(0.3, pick({ 0, 0.5, 3 })),
-		flexBasis = maybe(0.3, pick(lengths)),
+		flexBasis = keywordBasis or maybe(0.3, pick(lengths)),
 		alignSelf = maybe(0.2, pick({ "auto", "center", "stretch", "flex-end", "baseline", "safe end", "unsafe end" })),
 		marginLeft = maybe(0.1, "auto"),
 		marginTop = maybe(0.1, "auto"),
@@ -154,7 +163,9 @@ end
 export type Counts = { clean: number, dirty: number, raised: number, measured: number }
 
 --- Runs `steps` random steps. Raises with a description of the first wrong result. The same seed gives the same steps.
-const function run(seed: number, steps: number): Counts
+--- `keywords` gives some sizes sizing keywords.
+const function run(seed: number, steps: number, keywords: boolean?): Counts
+	useKeywords = keywords == true
 	math.randomseed(seed)
 	const counts: Counts = { clean = 0, dirty = 0, raised = 0, measured = 0 }
 	const nodes: { Node } = {}

@@ -32,6 +32,10 @@ type Node = Node.Node
 type Style = Style.Style
 
 const AUTO = Length.AUTO
+const MIN_CONTENT = Length.MIN_CONTENT
+const MAX_CONTENT = Length.MAX_CONTENT
+const FIT_CONTENT = Length.FIT_CONTENT
+const STRETCH = Length.STRETCH
 const KEYWORDS = Alignment.KEYWORDS
 const IS_SAFE = Alignment.IS_SAFE
 
@@ -87,6 +91,22 @@ const function withRatio(width: number?, height: number?, ratio: number?): (numb
 		return height * ratio, height
 	end
 	return width, height
+end
+
+--- Whether a size in the style is a sizing keyword that the content decides.
+const function isContentSized(sizing: Length.Length): boolean
+	return sizing == MIN_CONTENT or sizing == MAX_CONTENT or sizing == FIT_CONTENT
+end
+
+--- The room to measure a box in for a size in the style that `isContentSized`: none for `min-content`, any for
+--- `max-content`, and `room` for `fit-content`. https://www.w3.org/TR/css-sizing-3/#sizing-values
+const function contentRoom(sizing: Length.Length, room: number): number
+	if sizing == MIN_CONTENT then
+		return -math.huge
+	elseif sizing == MAX_CONTENT then
+		return math.huge
+	end
+	return room
 end
 
 --- The start of a box of `size` that is aligned between `start` and `finish` at `fraction`: 0, 0.5 or 1. Either end may be
@@ -325,14 +345,52 @@ const function layOutBox(
 	const startX, endX = insetModified(areaWidth, left, right, staticStart.x, staticEnd.x, staticAlignment.x, isRtl)
 	const startY, endY = insetModified(areaHeight, top, bottom, staticStart.y, staticEnd.y, staticAlignment.y, false)
 
+	-- The room that the box can fill, without its margins: the stretch-fit size on each axis.
+	-- https://www.w3.org/TR/css-sizing-4/#stretch-fit-sizing
+	const stretchX = math.max(endX - startX - (marginLeft or 0) - (marginRight or 0), 0)
+	const stretchY = math.max(endY - startY - (marginTop or 0) - (marginBottom or 0), 0)
+	const availableWidth = clamp(stretchX, minimumX, maximumX)
+	const availableHeight = clamp(stretchY, minimumY, maximumY)
+
+	-- Sizing keywords take the place of sizes in the style, before the automatic sizes below. `stretch` is the
+	-- stretch-fit size, and on the horizontal axis the others measure the content in the room that they ask for. A side
+	-- that a keyword decides passes through the aspect ratio to the other. The height of content is the same under any
+	-- constraint, so there the other keywords act as `auto`, except that they do not stretch the box: the width comes
+	-- first, as in Chrome, and the height of content is not definite. https://www.w3.org/TR/css-sizing-3/#sizing-values
+	const hasSizingKeyword = style.hasSizingKeyword
+	if hasSizingKeyword then
+		const sizingX = style.width
+		if not width and (sizingX == STRETCH or isContentSized(sizingX)) then
+			local decided = availableWidth
+			if sizingX ~= STRETCH then
+				const room = contentRoom(sizingX, availableWidth)
+				const measured =
+					compute(box, "measureWidth", true, nil, height, true, areaWidth, areaHeight, room, availableHeight)
+				decided = clamp(measured.x, minimumX, maximumX)
+			end
+			width = decided
+			if ratio and not height then
+				height = clamp((decided - sizingInset.x) / ratio + sizingInset.y, minimumY, maximumY)
+			end
+		end
+		if not height and style.height == STRETCH then
+			height = availableHeight
+			if ratio and not width then
+				width = clamp((availableHeight - sizingInset.y) * ratio + sizingInset.x, minimumX, maximumX)
+			end
+		end
+	end
+
 	-- 4.1. Automatic Sizes of Absolutely-Positioned Boxes: a box without a size of its own fills its inset-modified
 	-- containing block if neither inset is `auto` and it is aligned as `normal` or `stretch`. Otherwise it gets its
 	-- fit-content size in the same room. https://www.w3.org/TR/css-position-3/#abspos-auto-size
 	-- A side that is stretched passes through the aspect ratio to the other, unless both are stretched explicitly.
-	const stretchX = math.max(endX - startX - (marginLeft or 0) - (marginRight or 0), 0)
-	const stretchY = math.max(endY - startY - (marginTop or 0) - (marginBottom or 0), 0)
+	-- A sizing keyword has decided the width already. One that the content decides keeps a height from stretching.
 	const stretchesX = left ~= nil and right ~= nil and (alignmentX == "normal" or alignmentX == "stretch")
-	const stretchesY = top ~= nil and bottom ~= nil and (alignmentY == "normal" or alignmentY == "stretch")
+	const stretchesY = top ~= nil
+		and bottom ~= nil
+		and not (hasSizingKeyword and isContentSized(style.height))
+		and (alignmentY == "normal" or alignmentY == "stretch")
 	const stretchRatio = if alignmentX == "stretch" and alignmentY == "stretch" then nil else ratio
 	if not width and stretchesX then
 		width, height = withRatio(stretchX, height, stretchRatio)
@@ -347,8 +405,6 @@ const function layOutBox(
 	-- Percentages in the box resolve against a height that does not come from its content.
 	const isHeightDefinite = height ~= nil
 
-	const availableWidth = clamp(stretchX, minimumX, maximumX)
-	const availableHeight = clamp(stretchY, minimumY, maximumY)
 	-- The width comes first, because the height can depend on it, as that of text or of percentages in the content does.
 	if not width then
 		const measured = compute(

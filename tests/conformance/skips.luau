@@ -3,39 +3,12 @@
 --- A name without an ending such as `__border_box_ltr` stands for a whole group: the same tree recorded with both box
 --- sizings and both directions. A case that needs several things is listed under the last of these reasons that applies.
 
-const KEYWORDS = "Needs sizing keywords, such as max-content"
 const BALANCE = "Needs balanced wrapping"
 const BLOCK = "Needs block layout"
 const GRID = "Needs grid layout"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
-		flex_absolute_width_keywords = KEYWORDS,
-		flex_absolute_width_stretch_inset_margin = KEYWORDS,
-		flex_basis_content_column = KEYWORDS,
-		flex_basis_content_row = KEYWORDS,
-		flex_basis_fit_content_row = KEYWORDS,
-		flex_basis_max_content_column = KEYWORDS,
-		flex_basis_max_content_row = KEYWORDS,
-		flex_basis_min_content_column = KEYWORDS,
-		flex_basis_min_content_row = KEYWORDS,
-		flex_basis_stretch_column = KEYWORDS,
-		flex_basis_stretch_row = KEYWORDS,
-		flex_intrinsic_fractional_grow_keeps_full_contribution = KEYWORDS,
-		flex_intrinsic_min_width_floors_item_contribution = KEYWORDS,
-		flex_intrinsic_zero_grow_ignores_content_fraction = KEYWORDS,
-		flex_intrinsic_zero_grow_wrap_floors_by_content_contribution = KEYWORDS,
-		flex_intrinsic_zero_grow_wrap_multiple_items = KEYWORDS,
-		flex_item_height_stretch = KEYWORDS,
-		flex_item_width_keywords = KEYWORDS,
-		flex_item_width_stretch = KEYWORDS,
-		flex_wrap_column_stretch_width_aspect_ratio_max_height = KEYWORDS,
-		flex_wrap_column_stretch_width_measured_against_container = KEYWORDS,
-		flex_wrap_column_stretch_width_wider_sibling_in_line = KEYWORDS,
-		flex_wrap_row_stretch_height_aspect_ratio_max_width = KEYWORDS,
-		flex_wrap_row_stretch_height_measured_against_container = KEYWORDS,
-		taffy_issue_1151_negative_margin = KEYWORDS,
-
 		balance_column = BALANCE,
 		balance_column_intrinsic_line_count = BALANCE,
 		balance_column_line_count_content_measure = BALANCE,

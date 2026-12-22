@@ -724,3 +724,112 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(box.layout.x, 15)
 	end)
 end)
+
+-- Each expected layout is Chrome's.
+test.suite("Out-of-flow boxes with sizing keywords", function(suite)
+	suite:case(
+		"resolve sizing keywords in their own styles, and stretch only an automatic size between insets",
+		function(assert)
+			const root = Node.new({ width = 120, height = 120, position = "relative" }, {
+				label(
+					{ position = "absolute", height = "max-content", top = 0, bottom = 0, left = 0, width = 20 },
+					"HH"
+				),
+				label({ position = "absolute", width = "min-content", left = 0, right = 0, top = 30 }, "HH HH"),
+				Node.new(
+					{ position = "absolute", height = "stretch", top = 10, left = 40, width = 20 },
+					{ Node.new({ height = "50%" }) }
+				),
+				Node.new(
+					{ position = "absolute", height = "max-content", top = 10, left = 70, width = 20 },
+					{ label({ height = "50%" }, "H") }
+				),
+				Node.new({ position = "absolute", width = "stretch", aspectRatio = 2, left = 10, top = 60 }),
+				label({ position = "absolute", width = "min-content", aspectRatio = 0.5, left = 0, top = 70 }, "HH HH"),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), {
+				{ 0, 0, 120, 120 },
+				{ 0, 0, 20, 10 },
+				{ 0, 30, 20, 20 },
+				{ 40, 10, 20, 110 },
+				{ 0, 0, 0, 55 },
+				{ 70, 10, 20, 10 },
+				{ 0, 0, 10, 10 },
+				{ 10, 60, 110, 55 },
+				{ 0, 70, 20, 40 },
+			})
+		end
+	)
+
+	suite:case("stretch to the containing block between insets that are both auto", function(assert)
+		const root = Node.new(
+			{ width = 120, height = 120, position = "relative", justifyContent = "center", alignItems = "center" },
+			{
+				Node.new({ position = "absolute", width = "stretch", height = "stretch" }),
+				Node.new({ position = "absolute", width = "stretch", height = 20, left = 30 }),
+			}
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 120, 120 }, { 0, 0, 120, 120 }, { 30, 50, 90, 20 } })
+	end)
+
+	suite:case("stretch from the static position when both insets are auto", function(assert)
+		const root = Node.new({
+			width = 120,
+			height = 120,
+			position = "relative",
+			justifyContent = "flex-end",
+			alignItems = "center",
+			padding = 10,
+		}, {
+			Node.new({ position = "absolute", width = "stretch", height = "stretch", marginLeft = 5 }),
+			Node.new({ position = "absolute", width = "stretch", height = 10, top = 0 }),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 120, 120 }, { 5, 0, 105, 120 }, { 0, 0, 110, 10 } })
+	end)
+
+	suite:case("stretch and fit in a right-to-left containing block", function(assert)
+		const root = Node.new({ width = 120, height = 120, position = "relative", direction = "rtl" }, {
+			Node.new({ position = "absolute", width = "stretch", height = 10, marginRight = 7, direction = "rtl" }),
+			label(
+				{ position = "absolute", width = "fit-content", height = 10, top = 20, direction = "rtl" },
+				"HH HH HH HH HH HH HH HH HH HH HH HH HH"
+			),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 120, 120 }, { 0, 0, 113, 10 }, { 0, 20, 120, 10 } })
+	end)
+	suite:case("pass a stretch height through the aspect ratio to the width", function(assert)
+		const root = Node.new(
+			{ width = 120, height = 120, position = "relative" },
+			{ Node.new({ position = "absolute", height = "stretch", aspectRatio = 0.5, top = 10, left = 0 }) }
+		)
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 120, 120 }, { 0, 10, 55, 110 } })
+	end)
+
+	suite:case(
+		"size out-of-flow boxes by their width keywords also where the content is wider than the containing block",
+		function(assert)
+			const root = Node.new({ width = 50, height = 50 }, {
+				label({ position = "absolute", width = "max-content" }, "HHHH HHHH"),
+				label({ position = "absolute", top = 20, width = "min-content" }, "HHHH HHHH"),
+				label({ position = "absolute", top = 30, width = "fit-content" }, "HHHH HHHH"),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			assert.eq(boxesOf(root), { { 0, 0, 50, 50 }, { 0, 0, 80, 10 }, { 0, 20, 40, 20 }, { 0, 30, 50, 20 } })
+		end
+	)
+
+	suite:case("keep the width that a keyword gives an out-of-flow box within its limits", function(assert)
+		const root = Node.new({ width = 200, height = 50 }, {
+			label({ position = "absolute", width = "min-content", minWidth = 60 }, "HH HH"),
+			label({ position = "absolute", top = 20, width = "max-content", maxWidth = 30 }, "HH HH"),
+			label({ position = "absolute", top = 40, width = "fit-content", maxWidth = 25, minWidth = 5 }, "HHHH"),
+		})
+		Flow.computeLayout(root, { rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 200, 50 }, { 0, 0, 60, 10 }, { 0, 20, 30, 20 }, { 0, 40, 25, 10 } })
+	end)
+end)

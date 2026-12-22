@@ -851,6 +851,16 @@ test.suite("Random trees", function(suite)
 		assert.that(clean > 10000 and dirty > 100 and raised > 100 and measured > 1000)
 	end)
 
+	suite:case("get the same layout from the cache as without one, with sizing keywords", function(assert)
+		local clean, dirty = 0, 0
+		for seed = 1, 200 do
+			const counts = RandomTrees.run(seed, 200, true)
+			clean += counts.clean
+			dirty += counts.dirty
+		end
+		assert.that(clean > 5000 and dirty > 50)
+	end)
+
 	suite:case("lay out a part that leaves its tree as a fresh copy would", function()
 		-- Once reused a stored layout of a node that had been between an out-of-flow box and its containing block.
 		RandomTrees.run(540, 200)
