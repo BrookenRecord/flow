@@ -95,7 +95,11 @@ const function randomStyle(): Flow.StyleInput
 		padding = maybe(0.3, pick(edges)),
 		border = maybe(0.2, 1.5),
 		flexDirection = maybe(0.6, pick({ "row", "column", "row-reverse", "column-reverse" })),
-		flexWrap = if chance(0.1) then "wrap" else nil,
+		flexWrap = maybe(0.3, pick({ "wrap", "wrap-reverse", "nowrap" })),
+		alignContent = maybe(
+			0.3,
+			pick({ "flex-start", "center", "stretch", "space-between", "space-around", "safe end" })
+		),
 		gap = maybe(0.2, pick(edges)),
 		alignItems = maybe(0.3, pick({ "flex-start", "center", "flex-end", "stretch", "safe end" })),
 		justifyContent = maybe(0.3, pick({ "center", "flex-end", "space-between", "space-evenly", "safe center" })),

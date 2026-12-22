@@ -131,7 +131,9 @@ for _, shape in Trees.shapes do
 				tree.change()
 			end, function(tree, oldHeight)
 				expect(tree.leaves[#tree.leaves].layout.height ~= leafHeight, name)
-				expect(work.containers > 0 and work.measured <= 3, name)
+				-- A changed leaf in a column is measured for its width, for its height at that width, for its width again at
+				-- its used height (9.4 step 7), and once more when it is laid out.
+				expect(work.containers > 0 and work.measured <= 4, name)
 				expect((work.measured > 0) == hasText, name)
 				expect(tree.root.layout.height ~= oldHeight and not tree.root:isDirty(), name)
 			end)
