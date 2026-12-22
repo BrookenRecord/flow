@@ -49,6 +49,10 @@ const function isAuto(length: Length): boolean
 	return length.z == KIND_AUTO
 end
 
+const function isPercentage(length: Length): boolean
+	return length.z == KIND_PERCENT
+end
+
 --- Returns the length in pixels, or nil when it has no definite size: `auto`, or a percentage (even 0%) of a basis
 --- that is unknown (nil) or unbounded (infinite).
 const function resolve(length: Length, basis: number?): number?
@@ -77,6 +81,7 @@ return table.freeze({
 	parse = parse,
 	tryParse = tryParse,
 	isAuto = isAuto,
+	isPercentage = isPercentage,
 	resolve = resolve,
 	resolvePair = resolvePair,
 	isPixels = isPixels,

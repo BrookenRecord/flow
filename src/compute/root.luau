@@ -7,10 +7,13 @@ const Dispatch = require("./dispatch")
 const Length = require("../style/length")
 const Node = require("../tree/node")
 const describe = require("../describe")
+const flexbox = require("./flexbox").compute
 const round = require("./round")
 
 type AvailableSpace = Node.AvailableSpace
 type Node = Node.Node
+
+Dispatch.algorithms.flex = flexbox
 
 --- How to lay out a tree.
 export type LayoutOptions = {
@@ -180,6 +183,7 @@ const function computeLayout(root: Node, options: LayoutOptions?)
 		false,
 		nil,
 		nil,
+		true,
 		parentWidth,
 		parentHeight,
 		withoutMargin(width, margin.x),

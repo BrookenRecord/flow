@@ -1,7 +1,5 @@
 const Flow = require("../../src")
-const stack = require("../support/stack")
 const test = require("@std/test")
-const useAlgorithm = require("../support/useAlgorithm")
 
 const Node = Flow.Node
 
@@ -35,12 +33,14 @@ const function layoutsOf(root: Node): { Values }
 	return layouts
 end
 
---- A tree with random edges. All are multiples of `unit`, and margins may be negative.
+--- A tree with random edges. All are multiples of `unit`, and margins may be negative. Children are stacked in columns, so
+--- that no flexing makes other fractions.
 const function randomTree(depth: number, unit: number): Node
 	const function pick(minimum: number, maximum: number): number
 		return math.random(minimum // unit, maximum // unit) * unit
 	end
 	const style: Flow.StyleInput = {
+		flexDirection = "column",
 		width = pick(20, 60),
 		marginTop = pick(-4, 9),
 		marginLeft = pick(-4, 9),
@@ -64,22 +64,20 @@ const function randomTree(depth: number, unit: number): Node
 end
 
 test.suite("Rounding", function(suite)
-	useAlgorithm(suite, stack)
-
 	suite:case("keeps touching boxes together", function(assert)
 		const boxes = { Node.new({ height = 33.3 }), Node.new({ height = 33.3 }), Node.new({ height = 33.3 }) }
-		const root = Node.new({ width = 10.4 }, boxes)
+		const root = Node.new({ flexDirection = "column", width = 10.4 }, boxes)
 		Flow.computeLayout(root)
 		assert.eq(boxOf(root), { 0, 0, 10, 100 })
-		assert.eq(boxOf(boxes[1]), { 0, 0, 0, 33 })
-		assert.eq(boxOf(boxes[2]), { 0, 33, 0, 34 })
-		assert.eq(boxOf(boxes[3]), { 0, 67, 0, 33 })
+		assert.eq(boxOf(boxes[1]), { 0, 0, 10, 33 })
+		assert.eq(boxOf(boxes[2]), { 0, 33, 10, 34 })
+		assert.eq(boxOf(boxes[3]), { 0, 67, 10, 33 })
 	end)
 
 	suite:case("rounds where an edge is on the page, not in its parent", function(assert)
 		const inner = Node.new({ margin = 0.4, width = 10, height = 10.4 })
-		const middle = Node.new({ margin = 0.4 }, { inner })
-		const outer = Node.new({ margin = 0.4 }, { middle })
+		const middle = Node.new({ flexDirection = "column", margin = 0.4 }, { inner })
+		const outer = Node.new({ flexDirection = "column", margin = 0.4 }, { middle })
 		Flow.computeLayout(outer)
 		-- On the page they start at 0.4, 0.8 and 1.2, and end at 12.4, 12 and 11.6 from the top.
 		assert.eq(boxOf(outer), { 0, 0, 12, 12 })
@@ -135,12 +133,12 @@ test.suite("Rounding", function(suite)
 				for _ = 1, 10 do
 					table.insert(boxes, Node.new({ height = math.random(0, 400) / 10 }))
 				end
-				const parent = Node.new({}, boxes)
+				const parent = Node.new({ flexDirection = "column" }, boxes)
 				local root = parent
 				for _ = 1, 5 do
-					root = Node.new({ paddingTop = math.random(0, 400) / 10 }, { root })
+					root = Node.new({ flexDirection = "column", paddingTop = math.random(0, 400) / 10 }, { root })
 				end
-				Flow.computeLayout(Node.new({ marginTop = origin }, { root }))
+				Flow.computeLayout(Node.new({ flexDirection = "column", marginTop = origin }, { root }))
 				local y = 0
 				for index, box in boxes do
 					assert.eq(box.layout.y, y, `origin {origin}, trial {trial}, box {index}`)
@@ -158,7 +156,7 @@ test.suite("Rounding", function(suite)
 			local root = Node.new({ width = math.random(0, 400) / 10 })
 			const boxes = { root }
 			for _ = 1, 5 do
-				root = Node.new({ paddingLeft = math.random(0, 400) / 10 }, { root })
+				root = Node.new({ flexDirection = "column", paddingLeft = math.random(0, 400) / 10 }, { root })
 				table.insert(boxes, root)
 			end
 			Flow.computeLayout(root)
@@ -186,7 +184,7 @@ test.suite("Rounding", function(suite)
 	suite:case("keeps whole pixels where 32-bit numbers have no fractions", function(assert)
 		for _, size in { 8_388_608, 8_388_609, 10_000_000 } do
 			const first, second = Node.new({ width = size, height = size }), Node.new({ width = 10, height = 10 })
-			const root = Node.new({}, { first, second })
+			const root = Node.new({ flexDirection = "column" }, { first, second })
 			Flow.computeLayout(root)
 			assert.eq(boxOf(root), { 0, 0, size, size + 10 })
 			assert.eq(boxOf(first), { 0, 0, size, size })
@@ -241,8 +239,8 @@ test.suite("Rounding", function(suite)
 
 	suite:case("keeps hidden subtrees at zero when their parent has a fraction", function(assert)
 		const deep = Node.new({ width = 3.7, padding = 0.6 })
-		const hidden = Node.new({ margin = 0.6, display = "none" }, { deep })
-		Flow.computeLayout(Node.new({ margin = 0.6, padding = 0.6 }, { hidden }))
+		const hidden = Node.new({ flexDirection = "column", margin = 0.6, display = "none" }, { deep })
+		Flow.computeLayout(Node.new({ flexDirection = "column", margin = 0.6, padding = 0.6 }, { hidden }))
 		for _, node in { hidden, deep } do
 			for name, value in copyOf(node) do
 				assert.eq(value, 0, name)
@@ -307,7 +305,7 @@ test.suite("Rounding", function(suite)
 		for _, rounding in { true, false } do
 			for index, style in styles do
 				const inner = Node.new(style)
-				const node = Node.new(style, { inner })
+				const node = Node.new(table.clone(style), { inner })
 				Flow.computeLayout(node, { width = 10, height = 10, rounding = rounding })
 				for _, layout in layoutsOf(node) do
 					for name, value in layout do

@@ -26,12 +26,14 @@ const MAX_MEASUREMENTS = 9
 --- A measurement is three vectors in a row: the two of its key, then the size.
 const VECTORS_PER_MEASUREMENT = 3
 
--- Flags in `z` of the first vector of a key. They tell a missing number from 0, and a known size from available space.
+-- Flags in `z` of the first vector of a key. They tell a missing number from 0, a known size from available space, and a
+-- definite height from one that comes from content.
 const IGNORE_SIZE_STYLES = 1
 const KNOWN_WIDTH = 2
 const KNOWN_HEIGHT = 4
 const PARENT_WIDTH = 8
 const PARENT_HEIGHT = 16
+const INDEFINITE_HEIGHT = 32
 
 --- `z` of the second vector of a key: which sides of a measurement are correct.
 const SIDES: { [Request]: number } = {
@@ -48,6 +50,7 @@ const function toKey(
 	ignoreSizeStyles: boolean,
 	knownWidth: number?,
 	knownHeight: number?,
+	isKnownHeightDefinite: boolean,
 	parentWidth: number?,
 	parentHeight: number?,
 	availableWidth: number,
@@ -65,6 +68,9 @@ const function toKey(
 	end
 	if parentHeight then
 		flags += PARENT_HEIGHT
+	end
+	if not isKnownHeightDefinite then
+		flags += INDEFINITE_HEIGHT
 	end
 	return vector.create(knownWidth or availableWidth, knownHeight or availableHeight, flags),
 		vector.create(parentWidth or 0, parentHeight or 0, SIDES[request])
