@@ -46,6 +46,15 @@ const function boxesOf(root: Node): { { number } }
 	return boxes
 end
 
+--- Lays out small trees that balance no lines, as often as the pools take to drop the sets that other trees left. Cases
+--- about the pools call it first, so that they do not depend on what the cases before them left there, also when one of
+--- those failed midway.
+const function settlePools()
+	for _ = 1, 10 do
+		Flow.computeLayout(Node.new({ width = 10 }, { Node.new({ width = 5, height = 5 }) }))
+	end
+end
+
 -- Each expected height is Chrome's.
 test.suite("Flexbox percentages of heights", function(suite)
 	--- The height of `probe` after a layout of `root`.
@@ -364,6 +373,7 @@ test.suite("Flexbox items in pools", function(suite)
 	end
 
 	suite:case("drop the large sets of a tree after other trees are laid out a few times", function(assert)
+		settlePools()
 		Flow.computeLayout(row(text("HH"), 200))
 		const large = largest()
 		assert.that(large ~= nil and large.capacity == 200)
@@ -387,6 +397,7 @@ test.suite("Flexbox items in pools", function(suite)
 	end)
 
 	suite:case("keep the sets of a large tree that is laid out again", function(assert)
+		settlePools()
 		const tree = row(text("HH"), 200)
 		Flow.computeLayout(tree)
 		const large = largest()
@@ -2490,6 +2501,8 @@ test.suite("Flexbox balanced lines", function(suite)
 	end)
 
 	suite:case("keep no working arrays for trees that are no longer laid out", function(assert)
+		settlePools()
+		assert.eq(#Flexbox.balancePool, 0)
 		const tree = Node.new({ width = 120, flexWrap = "balance" }, itemsOf({ 50, 30, 30, 30 }))
 		Flow.computeLayout(tree)
 		assert.eq(#Flexbox.balancePool, 1)
@@ -2500,6 +2513,7 @@ test.suite("Flexbox balanced lines", function(suite)
 	end)
 
 	suite:case("drop working arrays that many lines made large, once small containers use them", function(assert)
+		settlePools()
 		const widths = table.create(40, 5)
 		Flow.computeLayout(Node.new({ width = 400, flexWrap = "balance", flexLineCount = 20 }, itemsOf(widths)))
 		-- 40 items in 20 lines fill 760 places of one array, though few items.

@@ -632,6 +632,10 @@ test.suite("Caches in overlapping layouts", function(suite)
 	suite:beforeEach(function()
 		calls = {}
 	end)
+	-- Some cases wrap the algorithm for flex containers. This puts it back also when a layout in between raises.
+	suite:afterEach(function()
+		Dispatch.algorithms.flex = flexbox
+	end)
 
 	--- Lays out a tree in a new coroutine, up to the first yield. Returns a function that runs the rest.
 	const function start(root: Node, width: number): () -> ()
