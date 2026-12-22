@@ -112,6 +112,23 @@ test.suite("Cached layouts", function(suite)
 		assert.eq({ callsAtDepth(2), callsAtDepth(12) }, { 3, 3 })
 	end)
 
+	suite:case("keep the baseline with a measurement, and with a full layout", function(assert)
+		const node = Node.new({ alignItems = "baseline" }, { label("a", "HH", { paddingTop = 5 }) })
+		node._dirty = false
+		const baseline = compute(node, "measureBaseline", false, nil, nil, true, nil, nil, 100, 100)
+		assert.that(baseline == vector.create(20, 15, 13))
+		-- Other requests are answered from it.
+		taken()
+		assert.eq(compute(node, "measureWidth", false, nil, nil, true, nil, nil, 100, 100).x, 20)
+		assert.eq(taken(), {})
+		-- A full layout gives the same baseline, also when the cache has it.
+		for _ = 1, 2 do
+			const size = compute(node, "layout", false, nil, nil, true, nil, nil, 100, 100)
+			assert.that(size == baseline)
+			assert.eq(node._baseline, 13)
+		end
+	end)
+
 	suite:case("remember measurements for an earlier size of the window", function(assert)
 		const node = label("a", "HH HH HH")
 		const root = Node.new({ flexDirection = "column" }, { node })
@@ -232,7 +249,8 @@ test.suite("Cache keys", function(suite)
 			{ parentHeight = 80 },
 			{ parentHeight = math.huge },
 		}
-		for _, request in { "layout" :: Request, "measureWidth", "measureHeight", "measureBoth" } do
+		const requests: { Request } = { "layout", "measureWidth", "measureHeight", "measureBoth", "measureBaseline" }
+		for _, request in requests do
 			for index, first in changes do
 				for other = 1, index - 1 do
 					const node = parent()
@@ -317,6 +335,11 @@ test.suite("Cache keys", function(suite)
 		assert.eq({ second("measureWidth", "measureBoth"), second("measureHeight", "measureBoth") }, { 2, 2 })
 		-- A measurement stores no layout, so it cannot stand in for one.
 		assert.eq({ second("measureBoth", "layout"), second("layout", "measureBoth") }, { 2, 2 })
+		-- A measurement with the baseline has both sides too, but one without has no baseline.
+		for _, next in { "measureWidth" :: Request, "measureHeight", "measureBoth" } do
+			assert.eq({ second("measureBaseline", next), second(next, "measureBaseline") }, { 1, 2 }, next)
+		end
+		assert.eq({ second("measureBaseline", "layout"), second("layout", "measureBaseline") }, { 2, 2 })
 	end)
 
 	suite:case("give algorithms the numbers that are in them", function(assert)

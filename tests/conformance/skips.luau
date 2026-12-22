@@ -3,7 +3,6 @@
 --- A name without an ending such as `__border_box_ltr` stands for a whole group: the same tree recorded with both box
 --- sizings and both directions. A case that needs several things is listed under the last of these reasons that applies.
 
-const BASELINES = "Needs baseline alignment"
 const OUT_OF_FLOW = "Needs out-of-flow positioning"
 const KEYWORDS = "Needs sizing keywords, such as max-content"
 const BALANCE = "Needs balanced wrapping"
@@ -12,36 +11,6 @@ const GRID = "Needs grid layout"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
-		align_baseline = BASELINES,
-		align_baseline_child = BASELINES,
-		align_baseline_child_auto_margin_cross_end = BASELINES,
-		align_baseline_child_auto_margin_cross_start = BASELINES,
-		align_baseline_child_margin = BASELINES,
-		align_baseline_child_margin_percent = BASELINES,
-		align_baseline_child_multiline = BASELINES,
-		align_baseline_child_multiline_no_override_on_secondline = BASELINES,
-		align_baseline_child_multiline_override = BASELINES,
-		align_baseline_child_padding = BASELINES,
-		align_baseline_child_top = BASELINES,
-		align_baseline_child_top2 = BASELINES,
-		align_baseline_double_nested_child = BASELINES,
-		align_baseline_multiline = BASELINES,
-		align_baseline_multiline_column__border_box_rtl = BASELINES,
-		align_baseline_multiline_column__content_box_rtl = BASELINES,
-		align_baseline_multiline_column2__border_box_rtl = BASELINES,
-		align_baseline_multiline_column2__content_box_rtl = BASELINES,
-		align_baseline_multiline_row_and_column = BASELINES,
-		align_baseline_nested_child = BASELINES,
-		align_baseline_nested_column = BASELINES,
-		align_baseline_nested_container = BASELINES,
-		align_self_baseline = BASELINES,
-		flex_align_items_baseline_text = BASELINES,
-		flex_container_baseline_column_reverse = BASELINES,
-		flex_container_baseline_column_reverse_wrap_reverse = BASELINES,
-		flex_container_baseline_wrap_reverse_multiline = BASELINES,
-		flex_container_baseline_wrap_reverse_multiline_column = BASELINES,
-		flex_container_baseline_wrap_reverse_multiline_text = BASELINES,
-
 		absolute_aspect_ratio_aspect_ratio_overrides_height_of_full_inset = OUT_OF_FLOW,
 		absolute_aspect_ratio_fill_height = OUT_OF_FLOW,
 		absolute_aspect_ratio_fill_height_from_inset = OUT_OF_FLOW,

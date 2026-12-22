@@ -12,6 +12,9 @@
 ---   before a change, does not add to it.
 --- - **A full layout is stored in the private fields of the node and its descendants,** not here. It counts only while
 ---   nothing can have overwritten any of them: see `find` and `Counters.lastDisturbed`.
+--- - **A result answers only for what it has.** A measurement stores which sides are correct, and whether it has the
+---   baseline. A measurement of one side never answers for the other, and one without the baseline never for a request
+---   of it.
 
 const Contract = require("../compute/contract")
 const Counters = require("./counters")
@@ -23,7 +26,8 @@ type Request = Contract.Request
 --- The most measurements to keep for each node. One layout can ask for several combinations of known sizes and available
 --- space. More places would keep more of them, but take more memory and make every search that finds nothing longer.
 const MAX_MEASUREMENTS = 9
---- A measurement is three vectors in a row: the two of its key, then the size.
+--- A measurement is three vectors in a row: the two of its key, then the size, with the baseline in `z` if it was asked
+--- for.
 const VECTORS_PER_MEASUREMENT = 3
 
 -- Flags in `z` of the first vector of a key. They tell a missing number from 0, a known size from available space, and a
@@ -35,12 +39,13 @@ const PARENT_WIDTH = 8
 const PARENT_HEIGHT = 16
 const INDEFINITE_HEIGHT = 32
 
---- `z` of the second vector of a key: which sides of a measurement are correct.
+--- `z` of the second vector of a key: which sides of a measurement are correct, and whether it has the baseline.
 const SIDES: { [Request]: number } = {
 	layout = 0,
 	measureWidth = 1,
 	measureHeight = 2,
 	measureBoth = 3,
+	measureBaseline = 4,
 }
 
 --- Converts the arguments of `Contract.Algorithm` to a key: the space, with a known size in place of the available one,
@@ -118,7 +123,8 @@ const function find(node: Node, request: Request, space: vector, parentSize: vec
 			and node._layoutSpace == space
 			and node._layoutParentSize == parentSize
 		then
-			return node._size
+			const size = node._size
+			return vector.create(size.x, size.y, node._baseline)
 		end
 		node._layoutStoredBy = 0
 		node._publishedWith = nil
@@ -129,12 +135,18 @@ const function find(node: Node, request: Request, space: vector, parentSize: vec
 	if measurements == nil then
 		return nil
 	end
-	-- A measurement of both sides also answers for one.
+	-- A measurement of both sides also answers for one, and one with the baseline answers for all three. Only one with the
+	-- baseline answers for the baseline.
+	const isBaseline = request == "measureBaseline"
 	const bothSides = vector.create(parentSize.x, parentSize.y, SIDES.measureBoth)
+	const withBaseline = vector.create(parentSize.x, parentSize.y, SIDES.measureBaseline)
 	for index = 1, #measurements, VECTORS_PER_MEASUREMENT do
 		if measurements[index] == space then
 			const measuredFor = measurements[index + 1]
-			if measuredFor == parentSize or measuredFor == bothSides then
+			if
+				measuredFor == parentSize
+				or (not isBaseline and (measuredFor == bothSides or measuredFor == withBaseline))
+			then
 				const slot = index // VECTORS_PER_MEASUREMENT
 				node._recentMeasurements = bit32.bor(node._recentMeasurements, bit32.lshift(1, slot))
 				return measurements[index + 2]

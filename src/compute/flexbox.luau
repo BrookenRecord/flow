@@ -68,6 +68,9 @@ type Items = {
 
 	--- Whether the cross size is that of the line.
 	read stretches: { boolean },
+	--- Whether the item takes part in baseline alignment.
+	--- https://www.w3.org/TR/css-flexbox-1/#baseline-participation
+	read alignsBaseline: { boolean },
 	read grow: { number },
 	read shrink: { number },
 
@@ -85,6 +88,10 @@ type Items = {
 	read targetCross: { number },
 	--- The distance from the start of the line to that of the item's margin box.
 	read offsetCross: { number },
+	--- For items that take part in baseline alignment, the distance from the start of the margin box on the cross axis, its
+	--- top or left, to the baseline. In a row, 0 where no other item of the line takes part, which aligns the item as if it
+	--- had its baseline there.
+	read baseline: { number },
 
 	--- The last item of each line. Lines hold the items in order, so line `n` starts after the last item of line `n - 1`.
 	read lineLast: { number },
@@ -92,6 +99,11 @@ type Items = {
 	--- The distance from the cross-start edge of the content box to that of the line. In a right-to-left column, both are
 	--- on the right.
 	read lineStart: { number },
+	--- For the items of the line that take part in baseline alignment, the largest distance from the cross-start edge of the
+	--- axis, top or left, of a margin box to the baseline, and the largest from the baseline to the other edge. Both are
+	--- `-math.huge` in a line without such items.
+	read lineBeforeBaseline: { number },
+	read lineAfterBaseline: { number },
 	--- What `alignMainAxis` returns for the line.
 	read lineBefore: { number },
 	read lineBetween: { number },
@@ -121,6 +133,7 @@ const function createItems(): Items
 		transferredMinCross = {},
 		transferredMaxCross = {},
 		stretches = {},
+		alignsBaseline = {},
 		grow = {},
 		shrink = {},
 		baseSize = {},
@@ -132,9 +145,12 @@ const function createItems(): Items
 		targetMain = {},
 		targetCross = {},
 		offsetCross = {},
+		baseline = {},
 		lineLast = {},
 		lineCross = {},
 		lineStart = {},
+		lineBeforeBaseline = {},
+		lineAfterBaseline = {},
 		lineBefore = {},
 		lineBetween = {},
 	}
@@ -337,9 +353,10 @@ const function generateItems(
 			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowY, transferredLowX
 			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighY, transferredHighX
 		end
-		items.stretches[index] = crossStyle == AUTO
-			and not bit32.btest(autoMargins, CROSS_BOTH)
-			and alignmentOf(style, containerStyle) == "stretch"
+		const alignment = alignmentOf(style, containerStyle)
+		const hasAutoCrossMargin = bit32.btest(autoMargins, CROSS_BOTH)
+		items.stretches[index] = crossStyle == AUTO and not hasAutoCrossMargin and alignment == "stretch"
+		items.alignsBaseline[index] = alignment == "baseline" and not hasAutoCrossMargin
 		items.grow[index], items.shrink[index] = style.item.flexGrow, style.item.flexShrink
 	end
 	return index
@@ -849,14 +866,107 @@ const function determineHypotheticalCrossSizes(
 	end
 end
 
---- 9.4. Cross Size Determination, step 8: the cross size of a line that fits its items.
---- https://www.w3.org/TR/css-flexbox-1/#algo-cross-line
-const function largestCrossSize(items: Items, first: number, last: number): number
-	local largest = 0
-	for index = first, last do
-		largest = math.max(largest, items.targetCross[index] + items.marginCross[index])
+--- The first baseline of an item, from the top of its border box, as `Dispatch.compute` gave it for an item of the given
+--- height.
+---
+--- The baseline of a scroll container is clamped to its border box. Overflow that is hidden or scrolls on either axis
+--- makes one, because visible overflow on the other axis then computes to auto.
+--- https://www.w3.org/TR/css-align-3/#baseline-export
+const function itemBaseline(node: Node, baseline: number, height: number): number
+	const style = node._style
+	const x, y = style.overflowX, style.overflowY
+	if x == "hidden" or x == "scroll" or y == "hidden" or y == "scroll" then
+		return clamp(baseline, 0, height)
 	end
-	return largest
+	return baseline
+end
+
+--- 9.4. Cross Size Determination, step 8, first part: the baselines of the items that take part in baseline alignment,
+--- from the cross-start edge of the axis, top or left, to the baseline. https://www.w3.org/TR/css-flexbox-1/#algo-cross-line
+---
+--- In a row, items are found at their hypothetical cross sizes. Those are already the used ones, because such items are not
+--- stretched. In a full layout, the items are laid out at those sizes, which step 11 asks for again. Otherwise they are
+--- only measured, so that nothing is written. Measuring is not enough in a full layout: the container would ask each item
+--- for the same thing twice. `innerWidth` and `percentHeight` are as for the final layout of the items.
+---
+--- The specification collects only items whose inline axis is parallel to the main axis, which leaves out the items of a
+--- column. Chrome lines those up as well, by baselines synthesized from their border boxes: on the left, because the
+--- alphabetic baseline of vertical text is on that side, as a vertical writing mode is assumed for a horizontal box. Flow
+--- does the same. https://www.w3.org/TR/css-align-3/#baseline-export
+const function findBaselines(
+	items: Items,
+	line: number,
+	first: number,
+	last: number,
+	isRow: boolean,
+	isLayout: boolean,
+	innerWidth: number?,
+	percentHeight: number?
+)
+	local participants = 0
+	for index = first, last do
+		if items.alignsBaseline[index] then
+			participants += 1
+		end
+	end
+	local before, after = -math.huge, -math.huge
+	if participants == 0 then
+		items.lineBeforeBaseline[line], items.lineAfterBaseline[line] = before, after
+		return
+	end
+	for index = first, last do
+		if not items.alignsBaseline[index] then
+			continue
+		end
+		-- One item alone in a row is put at the cross-start of the line, which a baseline of 0 does.
+		local baseline = 0
+		if not isRow then
+			baseline = items.marginStart[index].x
+		elseif participants > 1 then
+			const node = items.nodes[index]
+			const width, height = items.targetMain[index], items.targetCross[index]
+			const result = Dispatch.compute(
+				node,
+				if isLayout then "layout" else "measureBaseline",
+				true,
+				width,
+				height,
+				isHeightDefinite(items, index, true, false),
+				innerWidth,
+				percentHeight,
+				width,
+				height
+			)
+			baseline = itemBaseline(node, result.z, result.y) + items.marginStart[index].y
+		end
+		items.baseline[index] = baseline
+		before = math.max(before, baseline)
+		after = math.max(after, items.targetCross[index] + items.marginCross[index] - baseline)
+	end
+	items.lineBeforeBaseline[line], items.lineAfterBaseline[line] = before, after
+end
+
+--- 9.4. Cross Size Determination, step 8: the cross size of a line that fits its items. `withBaselines` asks for the
+--- items that take part in baseline alignment to share their baseline. Then they need room before it for the one that
+--- reaches furthest before it, and room after it for the one that reaches furthest after it.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-cross-line
+---
+--- 9.9.2 sizes a column from the contributions of its items alone, without their baselines, and so does Chrome where the
+--- column does not wrap, and for the min-content width of one that does.
+--- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
+const function largestCrossSize(items: Items, first: number, last: number, withBaselines: boolean): number
+	local largest, above, below = 0, -math.huge, -math.huge
+	for index = first, last do
+		const outer = items.targetCross[index] + items.marginCross[index]
+		if withBaselines and items.alignsBaseline[index] then
+			const baseline = items.baseline[index]
+			above = math.max(above, baseline)
+			below = math.max(below, outer - baseline)
+		else
+			largest = math.max(largest, outer)
+		end
+	end
+	return math.max(largest, above + below)
 end
 
 --- 9.4. Cross Size Determination, step 9: with `align-content: stretch`, lines share the cross space that they leave, so
@@ -1017,6 +1127,7 @@ end
 --- stand for, but not those of `start` and `end`. https://www.w3.org/TR/css-flexbox-1/#flex-wrap-property
 const function alignCrossAxis(
 	items: Items,
+	line: number,
 	first: number,
 	last: number,
 	container: Style,
@@ -1026,6 +1137,14 @@ const function alignCrossAxis(
 )
 	-- The cross axis of a column runs from right to left in a right-to-left container.
 	const isFlipped = not isRow and container.direction == "rtl"
+	-- `baseline` lines up the baselines of the items that take part, and puts the item that reaches furthest from the
+	-- baseline towards the cross-start against the cross-start of the line. That is the bottom or the right where
+	-- `wrap-reverse` or a right-to-left column puts it there, but not both.
+	-- https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-baseline
+	-- Chrome measures how far the items reach with their hypothetical cross sizes, which differ from the used ones where an
+	-- item of a column that wraps is fitted into its line.
+	const before, after = items.lineBeforeBaseline[line], items.lineAfterBaseline[line]
+	const isBaselineAtEnd = isWrapReverse ~= isFlipped
 	for index = first, last do
 		const freeSpace = lineCross - items.targetCross[index] - items.marginCross[index]
 		const auto = items.autoMargins[index]
@@ -1049,6 +1168,11 @@ const function alignCrossAxis(
 
 		const style = items.nodes[index]._style
 		local keyword, isSafe = alignmentOf(style, container)
+		if items.alignsBaseline[index] then
+			const baseline = items.baseline[index]
+			items.offsetCross[index] = if isBaselineAtEnd then lineCross - after - baseline else before - baseline
+			continue
+		end
 		if isSafe and freeSpace < 0 then
 			keyword = "start"
 		end
@@ -1209,6 +1333,73 @@ const function layOutItems(
 		node._marginStart = marginStart
 		node._marginEnd = items.marginEnd[index]
 	end
+end
+
+--- 8.5. Flex Container Baselines: the first baseline of the container, from the top of its border box. It comes from the
+--- startmost line, at the top of a row or the inline-start of a column: the first line, or the last with `wrap-reverse`.
+--- In a row, it is the baseline that the items of that line which take part in baseline alignment share.
+--- Otherwise it is that of the startmost item: the one at the top of a column, or at the inline-start of a row. That is
+--- the last item of the line where `flexDirection` is reversed, and the first otherwise. An item without a baseline has
+--- one at the bottom of its border box. A container without items has none either, which it reports in the same way.
+--- https://www.w3.org/TR/css-flexbox-1/#flex-baselines
+---
+--- Relative offsets move boxes after layout, so they leave the baseline where it was.
+---
+--- After a full layout, the items have their baselines stored. Otherwise the item is measured, with the parameters that
+--- its full layout would have, and `innerWidth` and `percentHeight` are as for that layout.
+const function firstBaseline(
+	items: Items,
+	count: number,
+	lineCount: number,
+	isRow: boolean,
+	isReverse: boolean,
+	isWrapReverse: boolean,
+	isLaidOut: boolean,
+	isMainDefinite: boolean,
+	contentTop: number,
+	innerWidth: number?,
+	percentHeight: number?,
+	height: number
+): number
+	if count == 0 then
+		return height
+	end
+	const line = if isWrapReverse then lineCount else 1
+	const first = if line == 1 then 1 else items.lineLast[line - 1] + 1
+	const last = items.lineLast[line]
+	local chosen = if isReverse then last else first
+	local top = contentTop + items.lineBefore[line]
+	if isRow then
+		for index = first, last do
+			if items.alignsBaseline[index] then
+				chosen = index
+				break
+			end
+		end
+		top = contentTop + items.lineStart[line] + items.offsetCross[chosen]
+	end
+	top += items.marginStart[chosen].y
+
+	const node = items.nodes[chosen]
+	if isLaidOut then
+		return top + itemBaseline(node, node._baseline, node._size.y)
+	end
+	const targetMain, targetCross = items.targetMain[chosen], items.targetCross[chosen]
+	const width = if isRow then targetMain else targetCross
+	const itemHeight = if isRow then targetCross else targetMain
+	const result = Dispatch.compute(
+		node,
+		"measureBaseline",
+		true,
+		width,
+		itemHeight,
+		isHeightDefinite(items, chosen, isRow, isMainDefinite),
+		innerWidth,
+		percentHeight,
+		width,
+		itemHeight
+	)
+	return top + itemBaseline(node, result.z, result.y)
 end
 
 --- The area that the items and their own overflow cover, for `_overflowStart` and `_overflowEnd`.
@@ -1432,8 +1623,9 @@ const function flexbox(
 	if height then
 		height = clamp(height, minimum.y, maximum.y)
 	end
+	const isSizeOnly = request ~= "layout" and request ~= "measureBaseline"
 	if
-		(width and height and request ~= "layout" and not growsWithContent)
+		(width and height and isSizeOnly and not growsWithContent)
 		or (width and request == "measureWidth")
 		or (height and request == "measureHeight" and not growsWithContent)
 	then
@@ -1526,7 +1718,7 @@ const function flexbox(
 			availableCross
 		)
 		if request == "measureWidth" and not dependsOnHeight and (not isWrap or spaceX == -math.huge) then
-			const widest = largestCrossSize(items, 1, count)
+			const widest = largestCrossSize(items, 1, count, false)
 			release(items, count)
 			return vector.create(clamp(widest + insetCross, minCross, maxCross), 0)
 		end
@@ -1555,7 +1747,7 @@ const function flexbox(
 			items.targetMain[index] = items.hypotheticalMain[index]
 		end
 		determineHypotheticalCrossSizes(items, count, false, innerWidth, percentHeight, nil, availableCross, false)
-		contentCross = largestCrossSize(items, 1, count)
+		contentCross = largestCrossSize(items, 1, count, false)
 		if request == "measureWidth" then
 			release(items, count)
 			return vector.create(clamp((contentCross or 0) + insetCross, minCross, maxCross), 0)
@@ -1670,15 +1862,21 @@ const function flexbox(
 		percentMain ~= nil
 	)
 
-	-- Step 8: the cross size of each line. The line of a container that does not wrap has the inner cross size of the
-	-- container if that is known, and is otherwise clamped by the limits of the container.
+	-- Step 8: the cross size of each line, which needs the baselines of the items first. The line of a container that does
+	-- not wrap has the inner cross size of the container if that is known, and is otherwise clamped by the limits of the
+	-- container.
+	first = 1
+	for line = 1, lineCount do
+		findBaselines(items, line, first, lineLast[line], isRow, request == "layout", knownInnerWidth, percentHeight)
+		first = lineLast[line] + 1
+	end
 	const knownCross = if isRow then height else width
 	local outerCross = 0
 	if isWrap then
 		first = 1
 		local total = sumOfGaps(crossGap, lineCount)
 		for line = 1, lineCount do
-			const cross = largestCrossSize(items, first, lineLast[line])
+			const cross = largestCrossSize(items, first, lineLast[line], true)
 			items.lineCross[line] = cross
 			total += cross
 			first = lineLast[line] + 1
@@ -1692,7 +1890,7 @@ const function flexbox(
 			-- The automatic width of a column is its fit-content width, as for a row in 9.3. Its min-content width is that
 			-- of its widest item, which can have a line of its own.
 			if not isRow and availableWidth < math.huge and availableWidth > -math.huge then
-				const widest = largestCrossSize(items, 1, count) + insetCross
+				const widest = largestCrossSize(items, 1, count, false) + insetCross
 				outerCross = math.min(outerCross, math.max(widest, availableWidth))
 			end
 			outerCross = clamp(outerCross, minCross, maxCross)
@@ -1703,7 +1901,7 @@ const function flexbox(
 		local lineCross = innerCross or 0
 		if not innerCross or (growsWithContent and isRow) then
 			lineCross = clamp(
-				math.max(contentCross or largestCrossSize(items, 1, count), innerCross or 0),
+				math.max(contentCross or largestCrossSize(items, 1, count, isRow), innerCross or 0),
 				math.max(minCross - insetCross, 0),
 				math.max(maxCross - insetCross, 0)
 			)
@@ -1721,7 +1919,7 @@ const function flexbox(
 	-- https://www.w3.org/TR/css-flexbox-1/#algo-visibility
 
 	const size = if isRow then vector.create(outerMain, outerCross) else vector.create(outerCross, outerMain)
-	if request ~= "layout" then
+	if isSizeOnly then
 		release(items, count)
 		return size
 	end
@@ -1752,13 +1950,33 @@ const function flexbox(
 	-- 9.6. Cross-Axis Alignment, steps 13 and 14: auto margins and `align-self` in each line.
 	first = 1
 	for line = 1, lineCount do
-		alignCrossAxis(items, first, lineLast[line], style, isRow, isWrapReverse, items.lineCross[line])
+		alignCrossAxis(items, line, first, lineLast[line], style, isRow, isWrapReverse, items.lineCross[line])
 		first = lineLast[line] + 1
 	end
 
 	-- Step 16: `align-content`.
 	const innerSize = vector.max(size - inset, vector.zero)
 	alignLines(items, lineCount, style, isWrap, isWrapReverse, crossGap, if isRow then innerSize.y else innerSize.x)
+
+	-- 8.5. Flex Container Baselines, for a parent that measures. A full layout finds it after placing the items.
+	if request == "measureBaseline" then
+		const baseline = firstBaseline(
+			items,
+			count,
+			lineCount,
+			isRow,
+			isReverse,
+			isWrapReverse,
+			false,
+			percentMain ~= nil,
+			insetStart.y,
+			knownInnerWidth,
+			percentHeight,
+			size.y
+		)
+		release(items, count)
+		return vector.create(size.x, size.y, baseline)
+	end
 
 	-- The final layout of every item, then its position, with relative offsets.
 	-- https://www.w3.org/TR/css-position-3/#relpos-insets
@@ -1797,13 +2015,33 @@ const function flexbox(
 	const clientSize = vector.max(size - borderStart - borderEnd - scrollbarSize, vector.zero)
 	node._overflowStart, node._overflowEnd =
 		scrollableOverflow(items, count, style, isRow, isReverse, paddingBoxStart, clientSize, paddingStart, paddingEnd)
+	const result = vector.create(
+		size.x,
+		size.y,
+		firstBaseline(
+			items,
+			count,
+			lineCount,
+			isRow,
+			isReverse,
+			isWrapReverse,
+			true,
+			percentMain ~= nil,
+			insetStart.y,
+			knownInnerWidth,
+			percentHeight,
+			size.y
+		)
+	)
+	-- With the precision of a result, so that it is the baseline that a measurement gives.
+	node._baseline = result.z
 	release(items, count)
 
 	-- 4.1. Absolutely-Positioned Flex Children, and children with `display: none`. https://www.w3.org/TR/css-flexbox-1/#abspos-items
 	if count < #node._children then
 		layOutOthers(node, innerSize, insetStart)
 	end
-	return size
+	return result
 end
 
 return table.freeze({

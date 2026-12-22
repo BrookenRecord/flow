@@ -218,13 +218,17 @@ Put results in the pull request, not in docs or comments.
 
 ## Architecture
 
-- **One contract for every algorithm.** A parent asks a child for a size, or for a full layout, under given constraints.
-  An algorithm never knows which kind of child it has. That is what lets them nest.
+- **One contract for every algorithm.** A parent asks a child for a size, for a size with the first baseline, or for a
+  full layout, under given constraints. An algorithm never knows which kind of child it has. That is what lets them nest.
 - **A known size is the size the node gets.** A known width is always definite. A known height may come from the node's
   content, and then the parent says that it is not definite: the node takes it, but its children's percentages do not
   resolve against it (CSS Sizing, definite sizes). The cache keys that flag only where it can matter.
-- **A full layout writes, measuring never does.** In a full layout a node writes its own size, padding, border, scrollbar
-  and overflow. Its parent writes its position and margin, unless the node is hidden.
+- **A full layout writes, measuring never does.** In a full layout a node writes its own size, padding, border, scrollbar,
+  overflow and first baseline. Its parent writes its position and margin, unless the node is hidden. A parent that needs
+  baselines while it is only measured asks for `"measureBaseline"`, never for a full layout: that would overwrite children
+  whose stored layout still counts, and a later cache hit would publish it.
+- **A baseline measurement and a full layout agree to the last bit.** Both return the baseline in `z`, and the full
+  layout stores the same 32-bit number, so a parent gets the same answer however it asked.
 - **Hosts see only finished layouts.** Algorithms write to private fields. Once the whole tree has succeeded, one walk
   copies them to `node.layout` and marks the nodes clean. It skips the descendants of a node when they are clean and their
   `node.layout` is already what the walk would write.
