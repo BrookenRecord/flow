@@ -18,7 +18,7 @@ const REPOSITORY = "https://github.com/DioxusLabs/taffy"
 const COMMIT = "c74da34971bf2dceb597dedb937e7dbbf83a96dc"
 
 --- The directories of Taffy's `tests/xml` to import.
-const SUITES = { "leaf" }
+const SUITES = { "leaf", "flex" }
 
 const function fail(problem: string): never
 	io.ewrite(`{problem}\n`)

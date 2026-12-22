@@ -6,7 +6,8 @@ const text = require("../support/text")
 
 type Node = Flow.Node
 
---- A node to create. The style is not a `Flow.StyleInput`, because cases may use properties that Flow rejects.
+--- A node to create. The style is not a `Flow.StyleInput`, because cases may use properties that Flow rejects. One of
+--- them, `writingMode`, goes to the measure function instead.
 export type Input = {
 	read style: { read [string]: unknown },
 	--- Spaces are where lines may break. They take no room.
@@ -23,6 +24,9 @@ export type Expected = {
 	--- How far the node can be scrolled. Only recorded for scroll containers.
 	read scrollWidth: number?,
 	read scrollHeight: number?,
+	--- The sizes of a grid's tracks, such as `"40px 12.5px"`. Nothing compares them, so a case that has them always fails.
+	read resolvedRows: string?,
+	read resolvedColumns: string?,
 	read children: { Expected }?,
 }
 
@@ -39,15 +43,35 @@ export type Check = { read name: string, read isSkipped: boolean, read run: () -
 
 const TOLERANCE = 0.1
 
+--- Separates the writing mode from the style. Only the mode that the cases use is supported, and only for text.
+const function splitStyle(input: Input): ({ read [string]: unknown }, "vertical-lr"?)
+	const writingMode = input.style.writingMode
+	if writingMode == nil then
+		return input.style, nil
+	elseif writingMode ~= "vertical-lr" then
+		error(`The harness does not support writing mode {tostring(writingMode)}`, 0)
+	elseif not input.text then
+		error("The harness supports writing modes only for text", 0)
+	end
+	const style: { [string]: unknown } = {}
+	for property, value in input.style do
+		if property ~= "writingMode" then
+			style[property] = value
+		end
+	end
+	return style, "vertical-lr"
+end
+
 const function build(input: Input): Node
 	const children: { Node } = {}
 	for _, child in input.children or {} do
 		table.insert(children, build(child))
 	end
+	const style, writingMode = splitStyle(input)
 	-- `Node.new` raises an error for properties and values it does not know.
-	const node = Flow.Node.new(input.style :: Flow.StyleInput, children)
+	const node = Flow.Node.new(style :: Flow.StyleInput, children)
 	if const words = input.text then
-		node:setMeasure(text(words))
+		node:setMeasure(text(words, nil, writingMode))
 	end
 	return node
 end
@@ -80,6 +104,9 @@ const function compare(node: Node, expected: Expected, path: string, problems: {
 	if const scrollHeight = expected.scrollHeight then
 		check("scrollHeight", scrollHeight, scroll.y)
 	end
+	if expected.resolvedRows or expected.resolvedColumns then
+		table.insert(problems, `{path}: expected grid track sizes, which the harness does not compare`)
+	end
 
 	const expectedChildren = expected.children or {}
 	if #node._children ~= #expectedChildren then
@@ -107,12 +134,20 @@ const function run(case: Case): string?
 	return if #problems > 0 then table.concat(problems, "\n") else nil
 end
 
---- Returns one check for each case. `skips` maps the names of cases that should fail to the reason. A skipped case still
---- runs, and its check fails when the case passes.
+--- Returns the name that a case shares with the other recordings of the same tree: its own without the box sizing and
+--- direction at the end, such as `__border_box_ltr`.
+const function groupOf(name: string): string?
+	return string.match(name, "^(.+)__%a+_box_%a+$")
+end
+
+--- Returns one check for each case. `skips` maps the names of cases that should fail to the reason, or the name of a
+--- group when all of its cases should. A skipped case still runs, and its check fails when the case passes.
 const function createChecks(cases: { read Case }, skips: { read [string]: string }): { Check }
 	const checks: { Check } = {}
 	for _, case in cases do
-		const isSkipped = skips[case.name] ~= nil
+		const group = groupOf(case.name)
+		const isGroupSkipped = group ~= nil and skips[group] ~= nil
+		const isSkipped = isGroupSkipped or skips[case.name] ~= nil
 		table.insert(checks, {
 			name = case.name,
 			isSkipped = isSkipped,
@@ -121,35 +156,45 @@ const function createChecks(cases: { read Case }, skips: { read [string]: string
 				if not isSkipped then
 					return problem
 				end
-				return if problem then nil else "This case passes: remove it from the skip list"
+				if problem then
+					return nil
+				elseif isGroupSkipped then
+					return `This case passes: skip only the cases of {group} that fail`
+				end
+				return "This case passes: remove it from the skip list"
 			end,
 		})
 	end
 	return checks
 end
 
---- Returns the skips that name no case, as `suite.case`. Both tables are by suite.
-const function findUnknownSkips(
+--- Returns the skips that do nothing, as `suite.name`: those that name neither a case nor a group, and cases whose group
+--- is skipped too. Both tables are by suite.
+const function findUselessSkips(
 	suites: { read [string]: { read Case } },
 	skips: { read [string]: { read [string]: string } }
 ): { string }
-	const unknown: { string } = {}
+	const useless: { string } = {}
 	for suite, reasons in skips do
 		const names: { [string]: boolean } = {}
 		for _, case in suites[suite] or {} do
 			names[case.name] = true
+			if const group = groupOf(case.name) then
+				names[group] = true
+			end
 		end
 		for name in reasons do
-			if not names[name] then
-				table.insert(unknown, `{suite}.{name}`)
+			const group = groupOf(name)
+			if not names[name] or (group and reasons[group]) then
+				table.insert(useless, `{suite}.{name}`)
 			end
 		end
 	end
-	table.sort(unknown)
-	return unknown
+	table.sort(useless)
+	return useless
 end
 
 return table.freeze({
 	createChecks = createChecks,
-	findUnknownSkips = findUnknownSkips,
+	findUselessSkips = findUselessSkips,
 })

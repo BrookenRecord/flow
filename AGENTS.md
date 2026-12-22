@@ -171,6 +171,10 @@ Test behaviour through the public API where possible. A bug fix starts with a te
 **Unit tests** use Lute's `@std/test`. See `tests/style/length.test.luau`. Note the argument order of
 `assert.throwsWith(expectedEnding, func, ...)`.
 
+Test files can share modules: one worker of `lute test` runs several files, and which ones differs between machines. A
+test therefore undoes what it changes in shared state, also when it fails. Register algorithms for a suite with
+`tests/support/useAlgorithm.luau`.
+
 **Snapshots** suit output that is easier to read than to assert, such as a whole layout tree. A `*.snap.luau` script
 prints; Lute compares its output with the `.snap` file beside it.
 
@@ -186,6 +190,9 @@ prints; Lute compares its output with the `.snap` file beside it.
 - Never edit `tests/conformance/cases/`. Import it again, from the commit that `importTaffy` names.
 - Cases for unsupported features go in `tests/conformance/skips.luau` with a reason that says what they need. Skipped
   cases still run, and one that passes fails the run.
+- Taffy records each tree four times, with both box sizings and both directions. To skip all four, name their group: the
+  name without the ending, such as `__border_box_ltr`.
+- The harness has to compare everything a case expects. It fails cases with grid track sizes, which it cannot compare.
 - When a case fails, find out why. Never change the result, the tolerance or the skip list to hide it.
 
 ## Benchmarks

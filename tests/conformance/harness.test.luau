@@ -1,10 +1,8 @@
-const Dispatch = require("../../src/compute/dispatch")
 const harness = require("./harness")
 const stack = require("../support/stack")
 const test = require("@std/test")
-
--- Gives nodes with children a layout, so that comparing them can be tested.
-Dispatch.algorithms.flex = stack
+const text = require("../support/text")
+const useAlgorithm = require("../support/useAlgorithm")
 
 const function createCase(input: harness.Input, expected: harness.Expected, rounding: boolean?): harness.Case
 	return {
@@ -34,6 +32,9 @@ const FIRST: harness.Expected = { x = 1, y = 0, width = 10, height = 10 }
 const GRANDCHILD: harness.Expected = { x = 0, y = 0, width = 4, height = 4 }
 
 test.suite("Conformance harness", function(suite)
+	-- Gives nodes with children a layout, so that comparing them can be tested.
+	useAlgorithm(suite, stack)
+
 	suite:case("accepts a matching box and names every value that differs", function(assert)
 		assert.eq(check(createCase(BOX, { x = 5, y = 6, width = 30, height = 20 })), nil)
 		assert.eq(
@@ -118,6 +119,58 @@ test.suite("Conformance harness", function(suite)
 		end
 	end)
 
+	suite:case("fails a case with grid track sizes, because nothing compares them", function(assert)
+		const tracks: { { rows: string?, columns: string? } } =
+			{ { rows = "20px", columns = "30px" }, { rows = "20px" }, { columns = "30px" } }
+		for _, track in tracks do
+			const expected: harness.Expected = {
+				x = 5,
+				y = 6,
+				width = 30,
+				height = 20,
+				resolvedRows = track.rows,
+				resolvedColumns = track.columns,
+			}
+			assert.eq(
+				check(createCase(BOX, expected)),
+				"root: expected grid track sizes, which the harness does not compare"
+			)
+		end
+	end)
+
+	suite:case("turns text on its side for the vertical writing mode", function(assert)
+		const function vertical(style: { [string]: unknown }, width: number, height: number): string?
+			style.writingMode = "vertical-lr"
+			const input: harness.Input = { style = style, text = "HH HHH H" }
+			return check(createCase(input, { x = 0, y = 0, width = width, height = height }))
+		end
+		assert.eq(vertical({}, 10, 60), nil)
+		-- A maximum below the length of all words breaks the lines, which makes the text wider.
+		assert.eq(vertical({ maxHeight = 50 }, 20, 50), nil)
+		assert.eq(vertical({ height = 30 }, 30, 30), nil)
+		-- The width does not break any.
+		assert.eq(vertical({ width = 30 }, 30, 60), nil)
+		-- No line is shorter than the longest word, in however little space.
+		const measure = text("HH HHH H", nil, "vertical-lr")
+		for _, height in { "min-content", 10 } :: { number | "min-content" } do
+			const measuredWidth, measuredHeight = measure(nil, nil, "max-content", height)
+			assert.eq(measuredWidth, 30)
+			assert.eq(measuredHeight, 30)
+		end
+	end)
+
+	suite:case("rejects other writing modes, and any on a box without text", function(assert)
+		const expected: harness.Expected = { x = 0, y = 0, width = 10, height = 10 }
+		assert.eq(
+			check(createCase({ style = { writingMode = "vertical-rl" }, text = "H" }, expected)),
+			"Error: The harness does not support writing mode vertical-rl"
+		)
+		assert.eq(
+			check(createCase({ style = { writingMode = "vertical-lr", width = 10, height = 10 } }, expected)),
+			"Error: The harness supports writing modes only for text"
+		)
+	end)
+
 	suite:case("fails when Flow raises an error", function(assert)
 		const case = createCase({ style = { nonsense = 1 } }, { x = 0, y = 0, width = 0, height = 0 })
 		assert.strContains(check(case) or "", 'Unknown style property "nonsense"')
@@ -135,12 +188,49 @@ test.suite("Conformance harness", function(suite)
 		assert.eq(harness.createChecks({ right }, {})[1].isSkipped, false)
 	end)
 
-	suite:case("finds skips that name no case", function(assert)
-		const suites = { leaf = { createCase(BOX, { x = 0, y = 0, width = 0, height = 0 }) } }
-		assert.eq(harness.findUnknownSkips(suites, { leaf = { example = "reason" } }), {})
+	suite:case("skips every case of a group, and fails those that pass", function(assert)
+		const function variant(name: string, x: number): harness.Case
+			return {
+				name = name,
+				rounding = true,
+				viewport = { width = 100, height = 200 },
+				input = BOX,
+				expected = { x = x, y = 6, width = 30, height = 20 },
+			}
+		end
+		const checks = harness.createChecks({
+			variant("example__border_box_ltr", 0),
+			variant("example__content_box_rtl", 5),
+			variant("example_other__border_box_ltr", 0),
+		}, { example = "reason" })
+		assert.eq(checks[1].isSkipped, true)
+		assert.eq(checks[1].run(), nil)
+		assert.eq(checks[2].isSkipped, true)
+		assert.eq(checks[2].run(), "This case passes: skip only the cases of example that fail")
+		assert.eq(checks[3].isSkipped, false)
+		assert.eq(checks[3].run(), "root: expected x 0, got 5")
+	end)
+
+	suite:case("finds skips that name neither a case nor a group, or repeat their group", function(assert)
+		const case = createCase(BOX, { x = 0, y = 0, width = 0, height = 0 })
+		const variant: harness.Case = {
+			name = "box__border_box_ltr",
+			rounding = case.rounding,
+			viewport = case.viewport,
+			input = case.input,
+			expected = case.expected,
+		}
+		const suites = { leaf = { case, variant } }
+		const function find(leaf: { [string]: string }): { string }
+			return harness.findUselessSkips(suites, { leaf = leaf })
+		end
+		assert.eq(find({ example = "reason", box = "reason" }), {})
+		assert.eq(find({ box__border_box_ltr = "reason" }), {})
 		assert.eq(
-			harness.findUnknownSkips(suites, { leaf = { other = "reason" }, flex = { example = "reason" } }),
+			harness.findUselessSkips(suites, { leaf = { other = "reason" }, flex = { example = "reason" } }),
 			{ "flex.example", "leaf.other" }
 		)
+		assert.eq(find({ box__border_box_rtl = "reason" }), { "leaf.box__border_box_rtl" })
+		assert.eq(find({ box = "reason", box__border_box_ltr = "other reason" }), { "leaf.box__border_box_ltr" })
 	end)
 end)

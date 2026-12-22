@@ -36,6 +36,6 @@ for name, cases in suites do
 	end)
 end
 
-test.case("every skip names a conformance case", function(assert)
-	assert.eq(harness.findUnknownSkips(suites, skips), {})
+test.case("every skip names cases that nothing else skips", function(assert)
+	assert.eq(harness.findUselessSkips(suites, skips), {})
 end)
