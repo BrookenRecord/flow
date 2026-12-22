@@ -85,6 +85,8 @@ local useBalance = false
 const WRAPS: { index<Flow.StyleInput, "flexWrap"> } = { "wrap", "wrap-reverse", "nowrap" }
 const BALANCED_WRAPS: { index<Flow.StyleInput, "flexWrap"> } =
 	{ "wrap", "wrap-reverse", "nowrap", "balance", "wrap-reverse balance" }
+--- Whether `randomStyle` gives some items an `order`, which it draws as for keywords.
+local useOrder = false
 const BASIS_KEYWORDS = { "content", table.unpack(SIZING_KEYWORDS) }
 
 const function randomStyle(): Flow.StyleInput
@@ -130,6 +132,7 @@ const function randomStyle(): Flow.StyleInput
 		marginLeft = maybe(0.1, "auto"),
 		marginTop = maybe(0.1, "auto"),
 		flexLineCount = if useBalance then maybe(0.4, pick({ 2, 3, 7 })) else nil,
+		order = if useOrder then maybe(0.3, pick({ -1, 1, 2 })) else nil,
 	}
 end
 
@@ -170,10 +173,12 @@ end
 export type Counts = { clean: number, dirty: number, raised: number, measured: number }
 
 --- Runs `steps` random steps. Raises with a description of the first wrong result. The same seed gives the same steps.
---- `keywords` gives some sizes sizing keywords, and `balance` some containers balanced lines and a number of lines.
-const function run(seed: number, steps: number, keywords: boolean?, balance: boolean?): Counts
+--- `keywords` gives some sizes sizing keywords, `balance` some containers balanced lines and a number of lines, and
+--- `order` some items an order.
+const function run(seed: number, steps: number, keywords: boolean?, balance: boolean?, order: boolean?): Counts
 	useKeywords = keywords == true
 	useBalance = balance == true
+	useOrder = order == true
 	math.randomseed(seed)
 	const counts: Counts = { clean = 0, dirty = 0, raised = 0, measured = 0 }
 	const nodes: { Node } = {}

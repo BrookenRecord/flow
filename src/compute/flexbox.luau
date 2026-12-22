@@ -55,6 +55,11 @@ type Items = {
 	--- The `age` of the pool when a container last used at least half of the arrays.
 	lastFilled: number,
 	read nodes: { Node },
+	--- Room for `sortByOrder` to merge into. It holds no nodes outside of that function.
+	read sorting: { Node },
+	--- The `order` of each item while `sortByOrder` runs, and room to merge those into.
+	read orders: { number },
+	read sortingOrders: { number },
 	--- Margins by side, with 0 for `auto` until the free space is known. The sums for each axis leave `auto` out.
 	read marginStart: { vector },
 	read marginEnd: { vector },
@@ -131,6 +136,9 @@ const function createItems(): Items
 		lastTaken = 0,
 		lastFilled = 0,
 		nodes = {},
+		sorting = {},
+		orders = {},
+		sortingOrders = {},
 		marginStart = {},
 		marginEnd = {},
 		marginMain = {},
@@ -379,23 +387,114 @@ const function alignmentOf(style: Style, container: Style): (Keyword, boolean)
 	return if keyword == "normal" then "stretch" else keyword, IS_SAFE[alignment]
 end
 
---- 9.1. Initial Setup, step 1: turns the children into items. Those that are hidden or out of flow do not take part.
+--- 5.4. Display Order: puts the in-flow children into `items.nodes` in order-modified document order: by ascending `order`,
+--- and otherwise in the order of the children. Returns the number of items.
+--- https://www.w3.org/TR/css-flexbox-1/#order-property https://www.w3.org/TR/css-display-3/#order-modified-document-order
+---
+--- A natural merge sort: it is stable, needs no memory but pooled arrays, and takes O(n log r) steps for r stretches of
+--- items that are in order. Items that are in order already, as they often are, are only collected, and a few items
+--- moved by `order` cost a pass or two. It compares orders copied into an array, which is quicker than reading them from
+--- the styles.
+const function sortByOrder(items: Items, children: { read Node }): number
+	local nodes, otherNodes = items.nodes, items.sorting
+	local orders, otherOrders = items.orders, items.sortingOrders
+	local count = 0
+	local isSorted = true
+	for _, node in children do
+		const style = node._style
+		if style.display == "none" or style.position == "absolute" or style.position == "fixed" then
+			continue
+		end
+		const order = style.item.order or 0
+		if count > 0 and order < orders[count] then
+			isSorted = false
+		end
+		count += 1
+		nodes[count] = node
+		orders[count] = order
+	end
+	if isSorted then
+		return count
+	end
+	-- Merges each pair of runs, the longest stretches that are in order, into the other arrays, then swaps them, until a
+	-- pass finds only one pair.
+	while true do
+		local first, merges = 1, 0
+		while first <= count do
+			local middle = first + 1
+			while middle <= count and orders[middle - 1] <= orders[middle] do
+				middle += 1
+			end
+			local finish = middle
+			if finish <= count then
+				finish += 1
+				while finish <= count and orders[finish - 1] <= orders[finish] do
+					finish += 1
+				end
+			end
+			local left, right = first, middle
+			for target = first, finish - 1 do
+				-- Taking from the left on a tie keeps items of the same order in the order of the children.
+				if right >= finish or (left < middle and orders[left] <= orders[right]) then
+					otherNodes[target], otherOrders[target] = nodes[left], orders[left]
+					left += 1
+				else
+					otherNodes[target], otherOrders[target] = nodes[right], orders[right]
+					right += 1
+				end
+			end
+			merges += 1
+			first = finish
+		end
+		nodes, otherNodes = otherNodes, nodes
+		orders, otherOrders = otherOrders, orders
+		if merges == 1 then
+			break
+		end
+	end
+	if nodes ~= items.nodes then
+		table.move(nodes, 1, count, 1, items.nodes)
+	end
+	-- `sorting` would keep the nodes in memory, as `release` explains.
+	const sorting = items.sorting :: { Node? }
+	for index = 1, count do
+		sorting[index] = nil
+	end
+	return count
+end
+
+--- 9.1. Initial Setup, step 1: turns the children into items. Those that are hidden or out of flow do not take part. The
+--- items are in order-modified document order, which every later stage follows.
 --- https://www.w3.org/TR/css-flexbox-1/#algo-anon-box
 ---
---- Returns the number of items. `innerWidth` and `percentHeight` are what percentages resolve against.
+--- Returns the number of items. `innerWidth` and `percentHeight` are what percentages resolve against. `isOrdered` sorts the
+--- items first, which is only needed where one has an `order`.
 const function generateItems(
 	items: Items,
 	container: Node,
 	isRow: boolean,
 	innerWidth: number?,
-	percentHeight: number?
+	percentHeight: number?,
+	isOrdered: boolean
 ): number
 	const containerStyle = container._style
+	local source: { read Node } = container._children
+	local last = #source
+	if isOrdered then
+		last = sortByOrder(items, source)
+		source = items.nodes
+	end
 	local index = 0
-	for _, node in container._children do
+	for position = 1, last do
+		const node = source[position]
 		const style = node._style
-		if style.display == "none" or style.position == "absolute" or style.position == "fixed" then
-			continue
+		-- `items.nodes` holds only items. Most containers have no `order`, and pay only one test for it on each item.
+		if not isOrdered then
+			if style.display == "none" or style.position == "absolute" or style.position == "fixed" then
+				continue
+			elseif style.item.order then
+				return generateItems(items, container, isRow, innerWidth, percentHeight, true)
+			end
 		end
 		index += 1
 		items.nodes[index] = node
@@ -2304,7 +2403,7 @@ const function flexbox(
 	const items = take()
 
 	-- 9.1. Initial Setup
-	const count = generateItems(items, node, isRow, innerWidth, percentHeight)
+	const count = generateItems(items, node, isRow, innerWidth, percentHeight, false)
 
 	-- 9.4. Cross Size Determination, step 7, comes first in columns: Chrome gives column items their widths before
 	-- their heights, which the heights of text depend on. A column that is measured for its width needs no heights,

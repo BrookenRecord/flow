@@ -2513,3 +2513,197 @@ test.suite("Flexbox balanced lines", function(suite)
 		end
 	end)
 end)
+
+-- Each expected position is Chrome's, as for the trees in `tests/conformance/trees/order.luau`.
+test.suite("Flexbox order", function(suite)
+	--- Items of the given main sizes and orders, 10 on the other axis.
+	const function itemsOf(isRow: boolean, sizes: { number }, orders: { number }): { Node }
+		const items: { Node } = {}
+		for index, size in sizes do
+			const order = orders[index]
+			table.insert(
+				items,
+				Node.new(
+					if isRow
+						then { width = size, height = 10, order = order }
+						else { width = 10, height = size, order = order }
+				)
+			)
+		end
+		return items
+	end
+
+	--- The main position of each child after a layout of `root`.
+	const function mainPositions(root: Node, isRow: boolean): { number }
+		Flow.computeLayout(root)
+		const positions: { number } = {}
+		for _, child in root._children do
+			table.insert(positions, if isRow then child.layout.x else child.layout.y)
+		end
+		return positions
+	end
+
+	suite:case("place items by ascending order in rows and columns", function(assert)
+		for _, direction in { "row", "column" } :: { Direction } do
+			const isRow = direction == "row"
+			const root = Node.new(
+				{ flexDirection = direction, width = 100, height = 100 },
+				itemsOf(isRow, { 10, 20, 30 }, { 2, 0, 1 })
+			)
+			assert.eq(mainPositions(root, isRow), { 50, 0, 20 }, direction)
+		end
+	end)
+
+	suite:case("reverse the order-modified order in reversed directions", function(assert)
+		for _, direction in { "row-reverse", "column-reverse" } :: { Direction } do
+			const isRow = direction == "row-reverse"
+			const root = Node.new(
+				{ flexDirection = direction, width = 100, height = 100 },
+				itemsOf(isRow, { 10, 20, 30 }, { 2, 0, 1 })
+			)
+			assert.eq(mainPositions(root, isRow), { 40, 80, 50 }, direction)
+		end
+	end)
+
+	suite:case("put negative orders before the others", function(assert)
+		const root = Node.new({ width = 100 }, itemsOf(true, { 10, 20, 30 }, { 0, 0, -1 }))
+		assert.eq(mainPositions(root, true), { 30, 40, 0 })
+	end)
+
+	suite:case("keep the order of the children between items of the same order", function(assert)
+		const root = Node.new({ width = 100 }, itemsOf(true, { 10, 10, 10, 10, 10 }, { 1, 0, 1, 0, -2 }))
+		assert.eq(mainPositions(root, true), { 30, 10, 40, 20, 0 })
+	end)
+
+	suite:case("sort many items as a stable sort would", function(assert)
+		math.randomseed(7)
+		const kinds: { [string]: (index: number) -> number } = {
+			random = function()
+				return math.random(-5, 5)
+			end,
+			descending = function(index)
+				return -index
+			end,
+			["one moved"] = function(index)
+				return if index == 150 then -1 else 0
+			end,
+			["runs of three"] = function(index)
+				return index % 3
+			end,
+		}
+		for kind, orderOf in kinds do
+			const sizes: { number } = {}
+			const orders: { number } = {}
+			const expected: { number } = {}
+			for index = 1, 201 do
+				sizes[index] = index
+				orders[index] = orderOf(index)
+				expected[index] = index
+			end
+			table.sort(expected, function(a, b)
+				return if orders[a] ~= orders[b] then orders[a] < orders[b] else a < b
+			end)
+			const root = Node.new({ width = 100000 }, itemsOf(true, sizes, orders))
+			const positions = mainPositions(root, true)
+			local main = 0
+			for _, index in expected do
+				assert.eq(positions[index], main, `{kind}: item {index}`)
+				main += sizes[index]
+			end
+		end
+	end)
+
+	suite:case("break lines in the order-modified order", function(assert)
+		-- In the order of the children, 30 | 30, 20. In order, 30, 20 | 30.
+		const root = Node.new({ width = 50, flexWrap = "wrap" }, itemsOf(true, { 30, 30, 20 }, { 1, 0, 0 }))
+		Flow.computeLayout(root)
+		const children = root._children
+		assert.eq({ boxOf(children[1]), boxOf(children[2]), boxOf(children[3]) }, {
+			{ 0, 10, 30, 10 },
+			{ 0, 0, 30, 10 },
+			{ 30, 0, 20, 10 },
+		})
+	end)
+
+	suite:case("take the baseline of a container from its first item in order", function(assert)
+		const inner = Node.new(
+			{ flexDirection = "column" },
+			{ label({ paddingTop = 20 }, "H"), label({ order = -1 }, "H") }
+		)
+		const beside = label(nil, "H")
+		const root = Node.new({ alignItems = "baseline", width = 100 }, { inner, beside })
+		Flow.computeLayout(root)
+		-- The baseline of the item at the top is 8 below it, as that of `beside` is.
+		assert.eq(inner.layout.y, 0)
+		assert.eq(beside.layout.y, 0)
+	end)
+
+	suite:case("give auto margins to items in their order", function(assert)
+		const first = Node.new({ width = 10, height = 10, marginRight = "auto" })
+		const last = Node.new({ width = 10, height = 10, order = -1 })
+		const root = Node.new({ width = 100 }, { first, last })
+		Flow.computeLayout(root)
+		assert.eq(last.layout.x, 0)
+		assert.eq(first.layout.x, 10)
+	end)
+
+	suite:case("leave out-of-flow and hidden children out of the order", function(assert)
+		const box = Node.new({ position = "absolute", width = 5, height = 5, order = -5 })
+		const hidden = Node.new({ display = "none", width = 5, order = -5 })
+		const item = Node.new({ width = 10, height = 10, order = 3 })
+		const other = Node.new({ width = 10, height = 10 })
+		const root = Node.new(
+			{ position = "relative", width = 100, justifyContent = "flex-end" },
+			{ box, hidden, item, other }
+		)
+		Flow.computeLayout(root)
+		assert.eq(boxOf(box), { 95, 0, 5, 5 })
+		assert.eq(boxOf(other), { 80, 0, 10, 10 })
+		assert.eq(boxOf(item), { 90, 0, 10, 10 })
+	end)
+
+	suite:case("keep no nodes in the pooled arrays after sorting", function(assert)
+		Flow.computeLayout(Node.new({ width = 100 }, itemsOf(true, { 10, 20, 30, 40 }, { 3, -1, 2, 0 })))
+		for _, items in Flexbox.pool do
+			assert.eq(next(items.nodes), nil)
+			assert.eq(next(items.sorting), nil)
+		end
+	end)
+
+	suite:case("lay out the parent again when only the order of a child changes", function(assert)
+		const items = itemsOf(true, { 10, 20, 30 }, {})
+		const root = Node.new({ width = 100 }, items)
+		assert.eq(mainPositions(root, true), { 0, 10, 30 })
+		items[3]:setStyle({ width = 30, height = 10, order = -1 })
+		assert.that(root:isDirty())
+		assert.eq(mainPositions(root, true), { 30, 40, 0 })
+		items[3]:setStyle({ width = 30, height = 10 })
+		assert.eq(mainPositions(root, true), { 0, 10, 30 })
+	end)
+
+	suite:case("lay out items of one order as if they had none, to the last bit", function(assert)
+		const function build(order: number?): Node
+			const children: { Node } = {}
+			for index = 1, 9 do
+				table.insert(
+					children,
+					Node.new({
+						order = order,
+						flexGrow = index % 3,
+						flexBasis = `{index * 7.3}%`,
+						margin = index * 0.37,
+						alignSelf = if index % 4 == 0 then "baseline" else "auto",
+					}, { label({ padding = index * 0.13 }, string.rep("H ", index)) })
+				)
+			end
+			return Node.new(
+				{ width = 333.3, flexWrap = "wrap", gap = 1.7, alignItems = "center", justifyContent = "space-around" },
+				children
+			)
+		end
+		const plain, ordered = build(nil), build(4)
+		Flow.computeLayout(plain, { rounding = false })
+		Flow.computeLayout(ordered, { rounding = false })
+		assert.eq(boxesOf(ordered), boxesOf(plain))
+	end)
+end)

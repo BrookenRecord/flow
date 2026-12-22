@@ -5,6 +5,7 @@
 const Flow = require("../src")
 const Trees = require("./trees")
 
+type Node = Flow.Node
 type Tree = Trees.Tree
 
 const _, filter = ...
@@ -170,3 +171,50 @@ for _, shape in Trees.shapes do
 		end)
 	end
 end
+
+--- Laying out a wrapping row of 1,000 boxes at a new width each time, with items that `order` moves.
+const function orderCase(name: string, orderOf: (index: number) -> number?)
+	report(name, function()
+		const children = table.create<<Node>>(1000)
+		-- The item that comes first in order.
+		local first: Node? = nil
+		local least = math.huge
+		for index = 1, 1000 do
+			const order = orderOf(index)
+			children[index] = Flow.Node.new({ width = 10 + index % 7, height = 10, order = order })
+			if (order or 0) < least then
+				first, least = children[index], order or 0
+			end
+		end
+		const root = Flow.Node.new({ flexWrap = "wrap" }, children)
+		local width = 300
+		const function layOut()
+			Flow.computeLayout(root, { width = width })
+		end
+		for _ = 1, WIDTHS do
+			layOut()
+			width += 1
+		end
+		return measure(
+			RELAYOUTS,
+			function(index)
+				width = 300 + index % WIDTHS
+			end,
+			layOut,
+			function()
+				expect(work.containers >= 1 and not root:isDirty(), name)
+				expect(first ~= nil and first.layout.x == 0 and first.layout.y == 0, name)
+			end
+		)
+	end)
+end
+
+orderCase("order, none: root resized", function()
+	return nil
+end)
+orderCase("order, 1 in 20 moved: root resized", function(index)
+	return if index % 20 == 0 then -1 else nil
+end)
+orderCase("order, descending: root resized", function(index)
+	return -index
+end)

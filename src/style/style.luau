@@ -94,6 +94,13 @@ export type StyleInput = {
 	read flexBasis: LengthInput?,
 	--- `"auto"`, the default, follows the `alignItems` of the parent.
 	read alignSelf: ("auto" | ItemAlignment)?,
+	--- A whole number, 0 by default, which may be negative. As in Chrome, which keeps it as a 32-bit integer, one beyond
+	--- that range is clamped to it. A container lays out its items by ascending `order`, and those with the same in the
+	--- order of its children: in order-modified document order. That order decides the lines, the positions and the first
+	--- baseline. Out-of-flow children are not items, and `order` does not move them. Hosts that draw in the order of the
+	--- children differ from CSS, which paints all the children of a flex container in order-modified document order.
+	--- https://www.w3.org/TR/css-flexbox-1/#order-property https://www.w3.org/TR/css-display-3/#order-modified-document-order
+	read order: number?,
 }
 
 --- The part of a parsed style that only matters to a node with children.
@@ -114,6 +121,9 @@ type ItemStyle = {
 	read flexShrink: number,
 	read flexBasis: Length,
 	read alignSelf: "auto" | ItemAlignment,
+	--- Missing for 0, which is also what lets layout skip sorting with one test per item. The other four fields fill a
+	--- table's power of two, so only styles that set `order` pay for a fifth.
+	read order: number?,
 }
 
 --- A parsed style: frozen, with shorthands expanded and defaults filled in. Lengths still need `Length.resolve`.
@@ -233,6 +243,12 @@ const LINE_COUNT: Rule = {
 		return type(value) == "number" and value >= 1 and math.isfinite(value) and value == math.floor(value)
 	end,
 }
+const ORDER: Rule = {
+	expected = "a finite whole number",
+	accepts = function(value)
+		return type(value) == "number" and math.isfinite(value) and value == math.floor(value)
+	end,
+}
 const RATIO: Rule = {
 	expected = "a finite number above 0",
 	accepts = function(value)
@@ -290,6 +306,7 @@ addGroupedRule(oneOf({ "auto", table.unpack(Alignment.ITEM_ALIGNMENTS) }), { "al
 addGroupedRule(oneOf(Alignment.CONTENT_ALIGNMENTS), { "alignContent", "justifyContent" })
 addGroupedRule(AMOUNT, { "flexGrow", "flexShrink" })
 addGroupedRule(BASIS, { "flexBasis" })
+addGroupedRule(ORDER, { "order" })
 
 const ZERO = Length.parse(0)
 
@@ -377,18 +394,37 @@ const function parseContainer(input: StyleInput): ContainerStyle
 	return table.freeze(container)
 end
 
+--- An item group while `parseItem` fills it in.
+type ParsedItem = {
+	flexGrow: number,
+	flexShrink: number,
+	flexBasis: Length,
+	alignSelf: "auto" | ItemAlignment,
+	order: number?,
+}
+
+-- The range of a 32-bit integer, to which Chrome clamps `order`. https://www.w3.org/TR/css-values-4/#numeric-ranges
+const MIN_ORDER = -2 ^ 31
+const MAX_ORDER = 2 ^ 31 - 1
+
 --- Reads the item group of a style whose values are valid.
 const function parseItem(input: StyleInput): ItemStyle
-	const anySet = input.flexGrow or input.flexShrink or input.flexBasis or input.alignSelf
+	-- An order of 0 is the default, which the group does not store.
+	const order = if input.order == 0 then nil else input.order
+	const anySet = input.flexGrow or input.flexShrink or input.flexBasis or input.alignSelf or order
 	if anySet == nil then
 		return DEFAULT_ITEM
 	end
-	const item: ItemStyle = {
+	const item: ParsedItem = {
 		flexGrow = input.flexGrow or DEFAULT_ITEM.flexGrow,
 		flexShrink = input.flexShrink or DEFAULT_ITEM.flexShrink,
 		flexBasis = sizeOr(input.flexBasis, DEFAULT_ITEM.flexBasis),
 		alignSelf = input.alignSelf or DEFAULT_ITEM.alignSelf,
 	}
+	-- Added afterwards, so that the constructor makes room for only four fields.
+	if order then
+		item.order = math.clamp(order, MIN_ORDER, MAX_ORDER)
+	end
 	return table.freeze(item)
 end
 
