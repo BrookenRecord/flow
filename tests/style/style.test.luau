@@ -618,13 +618,23 @@ test.suite("Style.parse errors", function(suite)
 		end
 	end)
 
-	suite:case("read negative and large orders, and keep no field for an order of 0", function(assert)
-		assert.eq(Style.parse({ order = -3 }).item.order, -3)
-		assert.eq(Style.parse({ order = 2 ^ 40 }).item.order, 2 ^ 40)
-		assert.eq(Style.parse({ order = 0, flexGrow = 1 }).item.order, nil)
-		assert.that(Style.equals(Style.parse({ order = 0 }), Style.parse({})))
-		assert.that(not Style.equals(Style.parse({ order = 1 }), Style.parse({})))
-	end)
+	suite:case(
+		"read negative and large orders, clamp them as Chrome does, and keep no field for an order of 0",
+		function(assert)
+			assert.eq(Style.parse({ order = -3 }).item.order, -3)
+			assert.eq(Style.parse({ order = 2 ^ 31 - 1 }).item.order, 2 ^ 31 - 1)
+			assert.eq(Style.parse({ order = -2 ^ 31 }).item.order, -2 ^ 31)
+			-- Chrome clamps orders to the range of a 32-bit integer.
+			assert.eq(Style.parse({ order = 2 ^ 40 }).item.order, 2 ^ 31 - 1)
+			assert.eq(Style.parse({ order = -2 ^ 40 }).item.order, -2 ^ 31)
+			assert.eq(Style.parse({ order = 0, flexGrow = 1 }).item.order, nil)
+			assert.that(Style.equals(Style.parse({ order = 0 }), Style.parse({})))
+			-- Setting only the default shares the table of defaults.
+			assert.that(rawequal(Style.parse({ order = 0 }).item, Style.parse({}).item))
+			assert.that(rawequal(Style.parse({ order = -0 }).item, Style.parse({}).item))
+			assert.that(not Style.equals(Style.parse({ order = 1 }), Style.parse({})))
+		end
+	)
 
 	suite:case("reject an invalid shorthand even when longhands override it", function(assert)
 		const input = { padding = -1, paddingTop = 0, paddingRight = 0, paddingBottom = 0, paddingLeft = 0 }

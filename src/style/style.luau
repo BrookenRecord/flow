@@ -94,10 +94,11 @@ export type StyleInput = {
 	read flexBasis: LengthInput?,
 	--- `"auto"`, the default, follows the `alignItems` of the parent.
 	read alignSelf: ("auto" | ItemAlignment)?,
-	--- A whole number, 0 by default, which may be negative. A container lays out its items by ascending `order`, and
-	--- those with the same in the order of its children: in order-modified document order. That order decides the lines,
-	--- the positions and the first baseline. Out-of-flow children are not items, and `order` does not move them.
-	--- Hosts that draw in the order of the children differ from CSS, which paints items in this order too.
+	--- A whole number, 0 by default, which may be negative. As in Chrome, which keeps it as a 32-bit integer, one beyond
+	--- that range is clamped to it. A container lays out its items by ascending `order`, and those with the same in the
+	--- order of its children: in order-modified document order. That order decides the lines, the positions and the first
+	--- baseline. Out-of-flow children are not items, and `order` does not move them. Hosts that draw in the order of the
+	--- children differ from CSS, which paints all the children of a flex container in order-modified document order.
 	--- https://www.w3.org/TR/css-flexbox-1/#order-property https://www.w3.org/TR/css-display-3/#order-modified-document-order
 	read order: number?,
 }
@@ -402,9 +403,15 @@ type ParsedItem = {
 	order: number?,
 }
 
+-- The range of a 32-bit integer, to which Chrome clamps `order`. https://www.w3.org/TR/css-values-4/#numeric-ranges
+const MIN_ORDER = -2 ^ 31
+const MAX_ORDER = 2 ^ 31 - 1
+
 --- Reads the item group of a style whose values are valid.
 const function parseItem(input: StyleInput): ItemStyle
-	const anySet = input.flexGrow or input.flexShrink or input.flexBasis or input.alignSelf or input.order
+	-- An order of 0 is the default, which the group does not store.
+	const order = if input.order == 0 then nil else input.order
+	const anySet = input.flexGrow or input.flexShrink or input.flexBasis or input.alignSelf or order
 	if anySet == nil then
 		return DEFAULT_ITEM
 	end
@@ -415,9 +422,8 @@ const function parseItem(input: StyleInput): ItemStyle
 		alignSelf = input.alignSelf or DEFAULT_ITEM.alignSelf,
 	}
 	-- Added afterwards, so that the constructor makes room for only four fields.
-	const order = input.order
-	if order and order ~= 0 then
-		item.order = order
+	if order then
+		item.order = math.clamp(order, MIN_ORDER, MAX_ORDER)
 	end
 	return table.freeze(item)
 end
