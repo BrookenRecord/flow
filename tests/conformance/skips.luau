@@ -12,12 +12,6 @@ const GRID = "Needs grid layout"
 -- Chrome recorded the text of these cases in a flex container, where it is an anonymous item that stretches to the height
 -- from the aspect ratio. A leaf with an aspect ratio grows with its content instead, as a block does.
 const TEXT_ITEM = "Needs the text node to be a flex container, whose text stretches to the height from the aspect ratio"
--- Chrome resolves percentages in a box with an aspect ratio against the height from the ratio, also where the content made
--- the box taller. Flow takes that height as not definite, so they do not resolve. The unit tests "leave percentages
--- unresolved in an item whose content made it taller than its ratio", in `tests/compute/flexbox.test.luau`, and "leave
--- percentages unresolved in a box whose content made it taller than its ratio", in `tests/compute/outOfFlow.test.luau`,
--- pin what Flow does instead.
-const RATIO_PERCENTAGE = "Needs percentages to resolve against the height from the aspect ratio of a box that grew"
 const RATIO_STRETCH = "Needs a line height from a stretch that did not change the container's size to count as indefinite "
 	.. "for items with an aspect ratio, so that percentages resolve against the height from the ratio"
 -- CSS Flexbox 2, 6.1: `flexLineCount` shares the definite cross space between the lines of any container that wraps.
@@ -88,11 +82,6 @@ const skips: { [string]: { [string]: string } } = {
 		absolute_safe_justify_content_end_overflow = STATIC_SAFE,
 	},
 	aspectRatio = {
-		abs_grown_pct_col = RATIO_PERCENTAGE,
-		abs_grown_pct_row = RATIO_PERCENTAGE,
-		inflow_col_grown_pct = RATIO_PERCENTAGE,
-		row_pct_in_ratio_item_tall = RATIO_PERCENTAGE,
-
 		random_2103_2 = RATIO_STRETCH,
 
 		random_84_1 = RATIO_OWN_WIDTH,
