@@ -13976,6 +13976,20 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	root_ratio_min_equals_max_pct = {
+		children = { { height = 20, width = 5, x = 0, y = 0 }, { height = 10, width = 5, x = 0, y = 20 } },
+		height = 40,
+		width = 60,
+		x = 0,
+		y = 0,
+	},
+	root_ratio_min_equals_max_below_pct = {
+		children = { { height = 10, width = 5, x = 0, y = 0 }, { height = 5, width = 5, x = 0, y = 10 } },
+		height = 20,
+		width = 60,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts

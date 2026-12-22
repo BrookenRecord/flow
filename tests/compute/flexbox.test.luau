@@ -533,6 +533,17 @@ test.suite("Flexbox details", function(suite)
 		)
 	end)
 
+	suite:case("size a percentage flex basis of an unknown height by the content, not by the height", function(assert)
+		-- A percentage flex basis of an indefinite main size acts as `content`, so the item is as tall as its text, 10,
+		-- rather than the 30 of its height. https://www.w3.org/TR/css-flexbox-1/#flex-basis-property
+		const root = build({
+			style = { flexDirection = "column", alignItems = "flex-start" },
+			children = { { style = { height = 30, flexBasis = "50%", width = 20 }, words = "HH" } },
+		})
+		Flow.computeLayout(root, { width = 400, height = 400, rounding = false })
+		assert.eq(boxesOf(root), { { 0, 0, 20, 10 }, { 0, 0, 20, 10 } })
+	end)
+
 	suite:case("not count a height that a minimum and an equal maximum decide as definite", function(assert)
 		assert.eq(
 			layOut({

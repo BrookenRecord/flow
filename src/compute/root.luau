@@ -262,7 +262,9 @@ const function computeLayout(root: Node, options: LayoutOptions?)
 		end
 		-- CSS Sizing 3, 5.2.1: percentages and `stretch` in the items of a root whose width comes from its content act
 		-- as `auto` while it is measured, and resolve against its width in its layout, as a parent does for a child by
-		-- measuring it first. Chrome agrees. Only a root with such items needs that extra measurement.
+		-- measuring it first. Chrome agrees. Items that resolve nothing against the width do not need the extra
+		-- measurement. Neither does a percentage gap of the root itself, which flexbox already resolves once the width
+		-- is known.
 		-- https://www.w3.org/TR/css-sizing-3/#percentage-sizing
 		if not knownWidth and not Length.resolve(style.width, parentWidth) and needsWidthFirst(root) then
 			knownWidth = Dispatch.compute(
