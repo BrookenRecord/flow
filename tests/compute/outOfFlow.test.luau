@@ -158,8 +158,10 @@ test.suite("Out-of-flow boxes", function(suite)
 		-- Insets that stretch one side give the other through the ratio, also past the containing block.
 		assert.eq(sized({ position = "absolute", aspectRatio = 2, left = 0, right = 0 }, "H"), { 200, 100 })
 		assert.eq(sized({ position = "absolute", aspectRatio = 2, top = 0, bottom = 0 }, "H"), { 400, 200 })
-		-- With a definite height, the content can widen the box past its width, as in flow layout.
-		assert.eq(sized({ position = "absolute", aspectRatio = 1, width = 30, height = 10 }, "HHHHHH"), { 60, 10 })
+		-- With a definite height, the content can widen the box, but not past a width of its own (CSS Sizing 4, 4.2).
+		-- Chrome 156 makes the second box 60 wide.
+		assert.eq(sized({ position = "absolute", aspectRatio = 1, height = 10 }, "HHHHHH"), { 60, 10 })
+		assert.eq(sized({ position = "absolute", aspectRatio = 1, width = 30, height = 10 }, "HHHHHH"), { 30, 10 })
 	end)
 
 	suite:case("leave percentages unresolved in a box whose content made it taller than its ratio", function(assert)
@@ -572,16 +574,38 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(boxOf(container), { 0, 0, 0, 0 })
 	end)
 
-	suite:case("take safe alignment for their static position only from their own alignSelf", function(assert)
-		-- As in Chrome: the parent's `safe end` aligns the box as `end`, but only its own makes that safe.
+	suite:case("take safe alignment for their static position also from the parent's alignItems", function(assert)
+		-- The parent's `safe end` keeps the box that overflows it at the start. Chrome 156 takes `safe` only from
+		-- the box's own `alignSelf`, and puts it at -130.
 		const box = Node.new({ position = "absolute", width = 10, height = 150 })
 		const parent = Node.new({ height = 20, alignItems = "safe end" }, { box })
 		const root = Node.new({ position = "relative", width = 300, height = 300, paddingTop = 100 }, { parent })
 		Flow.computeLayout(root)
-		assert.eq(box.layout.y, -130)
-		box:setStyle({ position = "absolute", width = 10, height = 150, alignSelf = "safe end" })
-		Flow.computeLayout(root)
 		assert.eq(box.layout.y, -100)
+		box:setStyle({ position = "absolute", width = 10, height = 150, alignSelf = "end" })
+		Flow.computeLayout(root)
+		assert.eq(box.layout.y, -130)
+	end)
+
+	suite:case("keep a static position that overflows at the start where justifyContent is safe", function(assert)
+		-- As an item in flow would be. Chrome 156 ignores `safe` here, and puts both boxes at -30.
+		const function xIn(justifyContent: index<Flow.StyleInput, "justifyContent">): number
+			const box = Node.new({ position = "absolute", width = 80, height = 10 })
+			const root = Node.new({
+				position = "relative",
+				flexDirection = "row-reverse",
+				justifyContent = justifyContent,
+				width = 50,
+				height = 10,
+			}, { box })
+			Flow.computeLayout(root)
+			return box.layout.x
+		end
+		-- `space-between` falls back to `safe flex-start` for a single item.
+		assert.eq(xIn("space-between"), 0)
+		assert.eq(xIn("safe end"), 0)
+		-- Without `safe`, the box overflows at the end of the main axis, which is the left in row-reverse.
+		assert.eq(xIn("flex-start"), -30)
 	end)
 
 	suite:case("are not written by measurements", function(assert)

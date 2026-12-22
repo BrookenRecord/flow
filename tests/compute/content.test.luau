@@ -246,23 +246,31 @@ test.suite("Scroll sizes", function(suite)
 			)
 			assert.eq(scrolled({ flexWrap = "wrap-reverse" }), { 85, 35 })
 
-			-- An empty item counts in a scroll container, and in no other box.
-			const function empty(overflow: "visible" | "hidden"): { number }
-				const box = Node.new(
-					{ width = 50, height = 20, overflow = overflow, alignItems = "flex-start" },
-					{ Node.new({ width = 80, height = 0, marginBottom = 30, flexShrink = 0 }) }
-				)
-				Flow.computeLayout(box)
-				return scrollOf(box)
-			end
-			assert.eq(empty("hidden"), { 80, 30 })
-			assert.eq(empty("visible"), { 50, 20 })
-
 			const small = Node.new({ width = 50, height = 40, border = 2, overflow = "scroll", scrollbarWidth = 15 })
 			Flow.computeLayout(small)
 			assert.eq(scrollOf(small), { 31, 21 })
 		end
 	)
+
+	suite:case("take in the margin areas of flex items in every box, as CSS Overflow 3 does", function(assert)
+		const function scrolled(overflow: "visible" | "hidden", item: Flow.StyleInput): { number }
+			const box = Node.new({ width = 50, height = 20, overflow = overflow, alignItems = "flex-start" }, {
+				Node.new(item),
+			})
+			Flow.computeLayout(box)
+			return scrollOf(box)
+		end
+		-- An item of 40 by 10 with margins that reach past the box. Chrome 156 counts them only in a scroll container,
+		-- and gives 50 by 20 for the visible box.
+		const item: Flow.StyleInput = { width = 40, height = 10, marginRight = 30, marginBottom = 25, flexShrink = 0 }
+		assert.eq(scrolled("visible", item), { 70, 35 })
+		assert.eq(scrolled("hidden", item), { 70, 35 })
+		-- A border box with zero area does not count, but the margin area of an empty item does. Chrome 156 counts it
+		-- only in a scroll container, and gives 50 by 20 for the visible box.
+		const empty: Flow.StyleInput = { width = 80, height = 0, marginBottom = 30, flexShrink = 0 }
+		assert.eq(scrolled("visible", empty), { 80, 30 })
+		assert.eq(scrolled("hidden", empty), { 80, 30 })
+	end)
 
 	suite:case("are rounded by their edges, like the box", function(assert)
 		math.randomseed(1)

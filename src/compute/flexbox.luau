@@ -709,9 +709,11 @@ const function determineBaseSizes(
 		if const basis = Length.resolve(flexBasis, percentMain) then
 			-- A. A definite flex basis is the base size.
 			base = if style.boxSizing == "content-box" then basis + insetMain else basis
-		elseif preferredMain and (flexBasis == AUTO or (isRow and Length.isPercentage(flexBasis))) then
-			-- `auto` stands for the main size in the style. https://www.w3.org/TR/css-flexbox-1/#flex-basis-property
-			-- In Chrome, so does a percentage of an unknown width. The specification makes that `content`.
+		elseif preferredMain and flexBasis == AUTO then
+			-- `auto` stands for the main size in the style. A percentage of an unknown main size acts as `content`.
+			-- https://www.w3.org/TR/css-flexbox-1/#flex-basis-property
+			-- Chrome 156 uses the main size in the style for a percentage of an unknown width. Flow follows the
+			-- specification, which treats both axes alike.
 			base = preferredMain
 		elseif percentMain and style.hasSizingKeyword and flexBasis == STRETCH then
 			base = math.max(percentMain - items.marginMain[index], 0)
@@ -1662,12 +1664,13 @@ const function alignMainAxis(
 			return freeSpace / (count + 1), gap + freeSpace / (count + 1)
 		end
 	elseif keyword == "space-around" or keyword == "space-evenly" then
-		-- Without space to distribute between items, these act as `safe center`.
-		-- https://www.w3.org/TR/css-align-3/#distribution-values
-		-- `space-between` acts as `safe flex-start` in the specification, but Chrome lets it overflow at the end.
+		-- Without space to distribute between items, these act as `safe center`, and `space-between` as
+		-- `safe flex-start`. https://www.w3.org/TR/css-align-3/#distribution-values
+		-- Chrome 156 lets `space-between` overflow at the end instead. Flow follows the specification, which keeps
+		-- the start of the content reachable.
 		keyword, isSafe = "center", true
 	elseif keyword == "space-between" then
-		keyword, isSafe = "flex-start", false
+		keyword, isSafe = "flex-start", true
 	end
 	if isSafe and freeSpace < 0 then
 		keyword = "start"
@@ -1797,12 +1800,15 @@ const function alignLines(
 	elseif freeSpace > 0 and lineCount > 1 and keyword == "space-evenly" then
 		before, between = freeSpace / (lineCount + 1), between + freeSpace / (lineCount + 1)
 	else
-		-- Without space to distribute between lines, these act as `safe center`, and `stretch` as `flex-start`.
-		-- https://www.w3.org/TR/css-align-3/#distribution-values
-		-- `space-between` acts as `safe flex-start` in the specification, but Chrome lets it overflow at the end.
+		-- Without space to distribute between lines, these act as `safe center`, `space-between` as
+		-- `safe flex-start`, and `stretch` as `flex-start`. https://www.w3.org/TR/css-align-3/#distribution-values
+		-- Chrome 156 lets `space-between` overflow at the end instead. Flow follows the specification, which keeps
+		-- the start of the content reachable.
 		if keyword == "space-around" or keyword == "space-evenly" then
 			keyword, isSafe = "center", true
-		elseif keyword == "space-between" or keyword == "stretch" or keyword == "normal" then
+		elseif keyword == "space-between" then
+			keyword, isSafe = "flex-start", true
+		elseif keyword == "stretch" or keyword == "normal" then
 			keyword = "flex-start"
 		end
 		if isSafe and freeSpace < 0 then
@@ -2018,15 +2024,16 @@ const function scrollableOverflow(
 			itemStart = vector.min((node._overflowStart + node._borderStart) * visible, vector.zero)
 			itemEnd = vector.max((node._overflowEnd + node._borderStart) * visible, size)
 		end
-		-- CSS Overflow 3 counts the margin area of every flex item, and ignores border boxes with zero area. Chrome 156
-		-- counts margin areas only in scroll containers, so that elsewhere an empty item makes no overflow. Flow follows
-		-- Chrome here.
-		if not isScroller and (itemEnd.x <= 0 or itemEnd.y <= 0) then
-			continue
-		end
+		-- CSS Overflow 3 counts the margin area of every flex item. Only border boxes with zero area are left out, and
+		-- an empty item's margin area is not a border box, so it counts too. Chrome 156 counts margin areas only in
+		-- scroll containers, so that elsewhere an empty item makes no overflow. Flow follows the specification in every
+		-- box, so that hosts have one rule, and so that a box keeps its scroll size when it becomes a scroll container.
 		itemStart += position
 		itemEnd += position
-		if isScroller then
+		if not isScroller then
+			itemStart = vector.min(itemStart, position - vector.max(items.marginStart[index], vector.zero))
+			itemEnd = vector.max(itemEnd, position + size + vector.max(items.marginEnd[index], vector.zero))
+		else
 			-- The margin of an item and the padding after it can be scrolled to as well.
 			const outerStart = position - vector.max(paddingStart + items.marginStart[index], vector.zero)
 			const outerEnd = position + size + vector.max(paddingEnd + items.marginEnd[index], vector.zero)
@@ -2134,14 +2141,17 @@ const function flexbox(
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
 		--
 		-- 4.3. Automatic Content-based Minimum Sizes: unless the style sets a minimum, or the content can be scrolled, the
-		-- content can make the box larger than the aspect ratio does. As in `leaf.luau`, Chrome takes the width to be the
-		-- axis that the ratio decides wherever the height is definite, also where the width has a size of its own. Items
-		-- see the height from the aspect ratio. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+		-- content can make the box larger than the aspect ratio does, on the ratio-dependent axis. A width of its own
+		-- leaves none (4.2). Items see the height from the aspect ratio.
+		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+		-- As in `leaf.luau`, Chrome 156 takes the width to be ratio-dependent wherever the height is definite, and
+		-- widens it. Flow follows the specification, so that a box keeps its own width. The guard is on any known
+		-- width, also one from the parent, because a known size is the size the node gets.
 		if const ratio = style.aspectRatio then
 			const canGrow = not isScrollContainer(style)
 			if height and hasDefiniteHeight then
 				local decided = width or (clamp(height, minimum.y, maximum.y) - sizingInset.y) * ratio + sizingInset.x
-				if canGrow and style.minWidth == AUTO then
+				if canGrow and style.minWidth == AUTO and not width then
 					const content = Dispatch.compute(
 						node,
 						"measureWidth",
@@ -2680,12 +2690,14 @@ end
 
 --- 4.1. Absolutely-Positioned Flex Children: the static position of an out-of-flow child is where it would be as the sole
 --- flex item of the container, in its content box, aligned on the main axis by `justify-content` and on the cross axis by
---- its own `align-self`. `stretch` aligns as `flex-start`, because such a child is not stretched. Distributions take
---- their fallback alignments for a single item. https://www.w3.org/TR/css-flexbox-1/#abspos-items
+--- its `align-self`, where `auto` takes the parent's `align-items`. Safety counts on both axes. `stretch` aligns as
+--- `flex-start`, because such a child is not stretched. Distributions take their fallback alignments for a single item,
+--- which are safe (CSS Box Alignment 3). https://www.w3.org/TR/css-flexbox-1/#abspos-items
 --- https://www.w3.org/TR/css-align-3/#distribution-values
 ---
---- Chrome ignores `safe` in `justify-content` here, but not in `align-self`, and so does Flow. See
---- `OutOfFlow.StaticPosition` for what this returns.
+--- Chrome 156 ignores `safe` in `justify-content` here, and with it the safe fallbacks of the distributions. Flow follows
+--- the specifications, so that the box lands where an item in flow would. See `OutOfFlow.StaticPosition` for what this
+--- returns.
 const function staticPosition(container: Node, child: Node): (vector, vector, vector, vector)
 	const style = container._style
 	const containerStyle = style.container
@@ -2708,7 +2720,12 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	-- `start` and `end` follow the direction of the container, `flex-start` and `flex-end` the flex direction too.
 	const isMainRtl = isRow and isRtl
 	const isMainReversed = isReverse ~= isMainRtl
-	const justify = KEYWORDS[containerStyle.justifyContent]
+	const justifyValue = containerStyle.justifyContent
+	const justify = KEYWORDS[justifyValue]
+	const isMainSafe = IS_SAFE[justifyValue]
+		or justify == "space-between"
+		or justify == "space-around"
+		or justify == "space-evenly"
 	local main = edgeOf(isMainReversed)
 	if justify == "start" then
 		main = edgeOf(isMainRtl)
@@ -2725,11 +2742,11 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	const isCrossRtl = not isRow and isRtl
 	const flexWrap = containerStyle.flexWrap
 	const isCrossReversed = (flexWrap == "wrap-reverse" or flexWrap == "wrap-reverse balance") ~= isCrossRtl
-	-- Chrome takes `safe` only from the box's own `alignSelf`, and not from the `alignItems` that `auto` stands for,
-	-- although the specification makes `auto` behave as the parent's `align-items` here.
-	local align = alignmentOf(child._style, style)
-	const ownAlignment = child._style.item.alignSelf
-	const isSafe = ownAlignment ~= "auto" and IS_SAFE[ownAlignment]
+	-- CSS Box Alignment 3, align-self: `auto` behaves as the parent's `align-items`, safety included, because the
+	-- static position places the box as a flex item. https://www.w3.org/TR/css-align-3/#align-self-property
+	-- Chrome 156 takes `safe` only from the box's own `alignSelf`. Flow follows the specification, so that `auto`
+	-- means the same for a box in and out of flow.
+	local align, isSafe = alignmentOf(child._style, style)
 	if align == "self-start" or align == "self-end" then
 		const isFlipped = not isRow and child._style.direction ~= style.direction
 		align = if (align == "self-end") ~= isFlipped then "end" else "start"
@@ -2746,10 +2763,11 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	end
 
 	const safe = if isSafe then 1 else 0
+	const mainSafe = if isMainSafe then 1 else 0
 	if isRow then
-		return start, finish, vector.create(main, cross), vector.create(0, safe)
+		return start, finish, vector.create(main, cross), vector.create(mainSafe, safe)
 	end
-	return start, finish, vector.create(cross, main), vector.create(safe, 0)
+	return start, finish, vector.create(cross, main), vector.create(safe, mainSafe)
 end
 
 --- See `Content.ScrollOrigin`.

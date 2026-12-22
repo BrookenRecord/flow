@@ -486,14 +486,15 @@ test.suite("Flexbox details", function(suite)
 		)
 	end)
 
-	suite:case("let space-between overflow at the end when there is no space to distribute", function(assert)
-		-- The specification falls back to `safe flex-start`, which would keep the item at the start.
+	suite:case("keep space-between at the start when there is no space to distribute", function(assert)
+		-- `space-between` falls back to `safe flex-start`. Chrome 156 lets the item overflow at the end, which is the
+		-- left in row-reverse.
 		assert.eq(
 			layOut({
 				style = { flexDirection = "row-reverse", justifyContent = "space-between", width = 50, height = 10 },
 				children = { { style = { width = 80, height = 10, flexShrink = 0 } } },
 			})[2],
-			{ -30, 0, 80, 10 }
+			{ 0, 0, 80, 10 }
 		)
 	end)
 
@@ -512,12 +513,23 @@ test.suite("Flexbox details", function(suite)
 		)
 	end)
 
-	suite:case("use the width for a percentage flex basis of a row of unknown width", function(assert)
-		-- The specification uses the content instead, which is 0 here.
+	suite:case("resolve a percentage flex basis against the width that a parent found for a row", function(assert)
 		const item: Spec = { style = { width = 30, flexBasis = "50%", height = 10 } }
 		assert.eq(
 			layOut({ style = { width = 150 }, children = { { style = { flexShrink = 0 }, children = { item } } } }),
 			{ { 0, 0, 150, 10 }, { 0, 0, 30, 10 }, { 0, 0, 15, 10 } }
+		)
+	end)
+
+	suite:case("size a percentage flex basis by the content in a row whose width is not known yet", function(assert)
+		-- The root's width comes from its items, so the flex basis acts as `content`: 60 wide, and with a shrink factor
+		-- below 1 it shrinks by only half of the 40 it overflows. Chrome 156 takes the width, 20, as the basis.
+		assert.eq(
+			layOut({
+				style = {},
+				children = { { style = { width = 20, flexBasis = "50%", flexShrink = 0.5 }, words = "HHHHHH" } },
+			}),
+			{ { 0, 0, 20, 10 }, { 0, 0, 40, 10 } }
 		)
 	end)
 
@@ -713,15 +725,23 @@ test.suite("Flexbox aspect ratios", function(suite)
 		)
 	end)
 
-	suite:case("let content widen a container with a definite height through its minimum width", function(assert)
-		-- CSS Sizing 4, 4.3: with a definite height, Chrome takes the width to be the side that the ratio decides, also
-		-- where it has a size of its own.
+	suite:case("let content widen a container with a definite height only where it has no width", function(assert)
+		-- CSS Sizing 4, 4.3: with a definite height, the width is the side that the ratio decides, which the content
+		-- can make larger. A width of its own leaves no such side (4.2), so the item shrinks. Chrome 156 makes the
+		-- second container 60 wide, and the item with it.
+		assert.eq(
+			layOut({
+				style = { height = 10, aspectRatio = 1 },
+				children = { { style = { width = 60, height = 5 } } },
+			}),
+			{ { 0, 0, 60, 10 }, { 0, 0, 60, 5 } }
+		)
 		assert.eq(
 			layOut({
 				style = { width = 30, height = 10, aspectRatio = 1 },
 				children = { { style = { width = 60, height = 5 } } },
 			}),
-			{ { 0, 0, 60, 10 }, { 0, 0, 60, 5 } }
+			{ { 0, 0, 30, 10 }, { 0, 0, 30, 5 } }
 		)
 	end)
 
@@ -871,8 +891,8 @@ test.suite("Flexbox lines", function(suite)
 			{ value = "flex-end", tops = { -10, 10, 20, 0 } },
 			{ value = "center", tops = { -5, 15, 15, -5 } },
 			{ value = "safe center", tops = { 0, 20, 20, 0 } },
-			-- The specification falls back to `safe flex-start`, which would keep the lines at the start.
-			{ value = "space-between", tops = { 0, 20, 10, -10 } },
+			-- `safe flex-start`. Chrome 156 lets the lines overflow at the end: { 0, 20, 10, -10 }.
+			{ value = "space-between", tops = { 0, 20, 20, 0 } },
 			{ value = "space-around", tops = { 0, 20, 20, 0 } },
 			{ value = "space-evenly", tops = { 0, 20, 20, 0 } },
 		}
