@@ -49,6 +49,11 @@ const function boxesOf(root: Node): { { number } }
 end
 
 test.suite("Out-of-flow boxes", function(suite)
+	-- Some cases wrap the algorithm for flex containers. This puts it back also when a layout in between raises.
+	suite:afterEach(function()
+		Dispatch.algorithms.flex = flexbox
+	end)
+
 	suite:case("are placed in the padding box of the nearest positioned ancestor", function(assert)
 		const box = Node.new({ position = "absolute", left = "10%", top = "10%", width = "50%", height = "50%" })
 		const middle = Node.new({ margin = 7, padding = 3 }, { box })
