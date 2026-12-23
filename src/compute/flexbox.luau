@@ -347,8 +347,9 @@ const function clamp(size: number, minimum: number, maximum: number): number
 end
 
 --- The inner height that the aspect ratio gives a node of the given width, within the limits of its height. Percentages in
---- the node resolve against it where the height of the node is not definite. It reads the style also where the parent
---- asks the node to ignore its size styles, because the parent applied the same limits with the same percentage basis.
+--- the node resolve against it, and a column that wraps breaks its lines at it, where the height of the node is not
+--- definite or not known. It reads the style also where the parent asks the node to ignore its size styles, because the
+--- parent applied the same limits with the same percentage basis.
 ---
 --- CSS Sizing 4, 4.2: the height that an aspect ratio gives from a definite width is definite, and a known width always
 --- is. Where the content made the node taller (4.3), percentages still resolve against the height from the ratio, as in
@@ -2454,20 +2455,30 @@ const function flexbox(
 	-- its inner height if that is definite, except where a column measures the height of an item. Without either, the
 	-- column puts all its items in one line. The specification breaks lines against the inner main size in any case,
 	-- which is the size of the content where that decides.
+	-- With an aspect ratio and a known width, lines break at the height that the ratio gives, also where the content then
+	-- makes the column taller than that, whether it is measured or laid out.
 	const breakHeight = if request == "layout" or hasDefiniteHeight then height else nil
 	local columnLimit: number? = nil
-	if isWrap and not isRow and not breakHeight then
-		const sizingInset = if style.boxSizing == "content-box" then paddingBorder.y else 0
-		const minHeight = Length.resolve(style.minHeight, parentHeight) or 0
-		const maxHeight = Length.resolve(style.maxHeight, parentHeight)
-		local limit = Length.resolve(style.height, parentHeight)
-		if limit then
-			limit = math.max(math.min(limit, maxHeight or math.huge), minHeight)
-		elseif maxHeight then
-			limit = math.max(maxHeight, minHeight)
-		end
-		if limit then
-			columnLimit = math.max(limit + sizingInset - inset.y, 0)
+	if isWrap and not isRow then
+		const ratio = style.aspectRatio
+		if ratio and width and percentHeight then
+			-- Its inner height if that is definite, and otherwise the one from the ratio.
+			columnLimit = percentHeight
+		elseif not breakHeight then
+			const sizingInset = if style.boxSizing == "content-box" then paddingBorder.y else 0
+			const minHeight = Length.resolve(style.minHeight, parentHeight) or 0
+			const maxHeight = Length.resolve(style.maxHeight, parentHeight)
+			local limit = Length.resolve(style.height, parentHeight)
+			if limit then
+				limit = math.max(math.min(limit, maxHeight or math.huge), minHeight)
+			elseif ratio and width then
+				columnLimit = heightFromRatio(style, ratio, width, parentHeight, paddingBorder, inset.y)
+			elseif maxHeight then
+				limit = math.max(maxHeight, minHeight)
+			end
+			if limit then
+				columnLimit = math.max(limit + sizingInset - inset.y, 0)
+			end
 		end
 	end
 	const canBreak = isWrap and (isRow or breakHeight ~= nil or columnLimit ~= nil)

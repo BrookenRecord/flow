@@ -14409,6 +14409,50 @@ const trees: { harness.Tree } = {
 			children = { { style = { height = "50%", width = 5 } }, { style = { height = 5, width = 5 } } },
 		},
 	},
+	-- A column that wraps breaks its lines at the height from its ratio, also where an item is taller. Three lines, although
+	-- the last two items fit in one of 30 pixels.
+	{
+		name = "root_ratio_wrap_column",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { aspectRatio = 1, flexDirection = "column", flexWrap = "wrap", width = 20 },
+			children = {
+				{ style = { height = 30, width = 5 } },
+				{ style = { height = 10, width = 5 } },
+				{ style = { height = 15, width = 5 } },
+			},
+		},
+	},
+	{
+		name = "ratio_wrap_column_in_row",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { aspectRatio = 1, flexDirection = "column", flexWrap = "wrap", width = 20 },
+					children = {
+						{ style = { height = 30, width = 5 } },
+						{ style = { height = 10, width = 5 } },
+						{ style = { height = 15, width = 5 } },
+					},
+				},
+			},
+		},
+	},
+	{
+		name = "ratio_wrap_column_in_column",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { flexDirection = "column" },
+			children = {
+				{
+					style = { aspectRatio = 1, flexDirection = "column", flexWrap = "wrap", width = 60 },
+					children = { { style = { height = 40, width = 20 } }, { style = { height = 70, width = 10 } } },
+				},
+			},
+		},
+	},
 	-- Limits that leave one height give the width through the ratio.
 	{
 		name = "root_ratio_min_equals_max_width",
@@ -14429,6 +14473,31 @@ const trees: { harness.Tree } = {
 					style = { aspectRatio = 2, width = 20 },
 					children = { { style = { height = "50%", width = 5 } }, { style = { height = 30, width = 5 } } },
 				},
+			},
+		},
+	},
+	-- A row finds the baseline of an item whose limits decide its height in the layout that the item gets.
+	{
+		name = "baseline_ratio_max_height_lines",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { alignItems = "baseline", height = 200 },
+			children = {
+				{
+					style = {
+						aspectRatio = 2,
+						flexDirection = "column",
+						flexWrap = "wrap",
+						maxHeight = 20,
+						width = 100,
+					},
+					children = {
+						{ style = { height = 8, width = 3 } },
+						{ style = { height = 8, width = 4 } },
+						{ style = { height = 30, width = 5 } },
+					},
+				},
+				{ style = { width = 10 } },
 			},
 		},
 	},
