@@ -881,6 +881,23 @@ const function determineBaseSizes(
 			-- which matters to the intrinsic size of a row.
 			base = transfer(items, index, isRow, true, ratio, cross)
 			isContentBasis = isRow
+			-- E. `min-content` and `max-content` are not `content`: they size the item as they would its width, so its
+			-- min-content size can add to the width from the ratio (CSS Sizing 4, 4.3). Flow follows Gecko here. WebKit
+			-- counts the content too, but takes the max-content size for `max-content`. In Chrome the content adds no
+			-- more than the width in the style. A flex basis of `auto` with the same keywords in the width, and one of
+			-- `fit-content`, stay with B: browsers disagree on those.
+			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+			if
+				isRow
+				and (flexBasis == MIN_CONTENT or flexBasis == MAX_CONTENT)
+				and items.minMain[index] == -math.huge
+				and not isScrollContainer(style)
+			then
+				base = math.max(
+					base,
+					measureMain(node, isRow, cross, hasDefiniteCross, innerWidth, percentHeight, -math.huge, room)
+				)
+			end
 		else
 			-- C and E. The content decides, as `content` asks. D is about vertical text, which the measure function deals
 			-- with.

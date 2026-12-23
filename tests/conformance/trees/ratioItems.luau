@@ -706,6 +706,47 @@ const trees: { harness.Tree } = {
 			},
 		},
 	},
+	-- The min-content width adds to the width from the ratio, unless the item has a minimum or can be scrolled. WebKit takes
+	-- the width of the text whatever the ratio.
+	{
+		name = "row_keyword_basis",
+		viewport = VIEWPORT,
+		input = {
+			style = { height = 40, width = 100 },
+			children = {
+				{ style = { aspectRatio = 2, flexBasis = "max-content", maxHeight = 4 }, text = "HH HHH" },
+				{ style = { width = 20 } },
+			},
+		},
+	},
+	{
+		name = "row_keyword_basis_min_content",
+		viewport = VIEWPORT,
+		input = {
+			style = { height = 40, width = 100 },
+			children = {
+				{ style = { aspectRatio = 2, flexBasis = "min-content", maxHeight = 4 }, text = "HH HHH" },
+				{ style = { width = 20 } },
+			},
+		},
+	},
+	{
+		name = "row_keyword_basis_no_minimum",
+		viewport = VIEWPORT,
+		input = {
+			style = { height = 40, width = 100 },
+			children = {
+				{
+					style = { aspectRatio = 2, flexBasis = "min-content", maxHeight = 4, minWidth = 0 },
+					text = "HH HHH",
+				},
+				{
+					style = { aspectRatio = 2, flexBasis = "min-content", maxHeight = 4, overflow = "hidden" },
+					text = "HH HHH",
+				},
+			},
+		},
+	},
 }
 
 return trees

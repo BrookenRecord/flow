@@ -634,6 +634,36 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	row_keyword_basis = {
+		children = {
+			{ height = 4, scrollHeight = 16, scrollWidth = 0, width = 30, x = 0, y = 0 },
+			{ height = 40, width = 20, x = 30, y = 0 },
+		},
+		height = 40,
+		width = 100,
+		x = 0,
+		y = 0,
+	},
+	row_keyword_basis_min_content = {
+		children = {
+			{ height = 4, scrollHeight = 16, scrollWidth = 0, width = 30, x = 0, y = 0 },
+			{ height = 40, width = 20, x = 30, y = 0 },
+		},
+		height = 40,
+		width = 100,
+		x = 0,
+		y = 0,
+	},
+	row_keyword_basis_no_minimum = {
+		children = {
+			{ height = 4, scrollHeight = 16, scrollWidth = 22, width = 8, x = 0, y = 0 },
+			{ height = 4, scrollHeight = 16, scrollWidth = 22, width = 8, x = 8, y = 0 },
+		},
+		height = 40,
+		width = 100,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts
