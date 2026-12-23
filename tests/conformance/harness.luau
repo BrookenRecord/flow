@@ -98,6 +98,7 @@ const function splitStyle(input: Input): ({ read [string]: unknown }, "vertical-
 	return style, "vertical-lr"
 end
 
+--- Creates the nodes of a tree through Flow's public API.
 const function build(input: Input): Node
 	const children: { Node } = {}
 	for _, child in input.children or {} do
@@ -391,6 +392,7 @@ const function fromRecording(trees: { read Tree }, layouts: { read [string]: Exp
 end
 
 return table.freeze({
+	build = build,
 	createChecks = createChecks,
 	fromRecording = fromRecording,
 	findUselessSkips = findUselessSkips,
