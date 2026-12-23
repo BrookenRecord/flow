@@ -7,19 +7,20 @@ const command = require("./lib/command")
 const fs = require("@std/fs")
 const io = require("@std/io")
 const json = require("@std/json")
-const net = require("@lute/net")
+const pageServer = require("./lib/pageServer")
 const path = require("@std/path")
 const process = require("@std/process")
+const source = require("./lib/source")
 const system = require("@std/system")
-const task = require("@lute/task")
 
 const DEFAULT_PORT = 8797
+
+const isIdentifier, toSource = source.isIdentifier, source.toSource
 
 const root = command.findRoot()
 const conformance = path.join(root, "tests", "conformance")
 const treesDirectory = path.join(conformance, "trees")
 const output = path.join(conformance, "recorded")
-const page = fs.readFileToString(path.join(root, ".lute", "lib", "chromePage.html"))
 
 const function fail(problem: string): never
 	io.ewrite(`{problem}\n`)
@@ -40,84 +41,6 @@ const function readTrees(): { [string]: { unknown } }
 		end
 	end
 	return suites
-end
-
--- Words that cannot be the key of a table without brackets.
-const RESERVED: { [string]: boolean } = {
-	["and"] = true,
-	["break"] = true,
-	["do"] = true,
-	["else"] = true,
-	["elseif"] = true,
-	["end"] = true,
-	["false"] = true,
-	["for"] = true,
-	["function"] = true,
-	["if"] = true,
-	["in"] = true,
-	["local"] = true,
-	["nil"] = true,
-	["not"] = true,
-	["or"] = true,
-	["repeat"] = true,
-	["return"] = true,
-	["then"] = true,
-	["true"] = true,
-	["until"] = true,
-	["while"] = true,
-}
-table.freeze(RESERVED)
-
-const function isIdentifier(key: string): boolean
-	return string.match(key, "^[%a_][%w_]*$") ~= nil and not RESERVED[key]
-end
-
---- Writes a value that came from JSON as Luau source. Keys are sorted, so that recording again changes only results.
-const function serialize(value: unknown, out: { string })
-	if type(value) == "number" then
-		table.insert(
-			out,
-			if value == math.floor(value) then string.format("%d", value) else string.format("%.17g", value)
-		)
-	elseif type(value) == "string" then
-		table.insert(out, string.format("%q", value))
-	elseif type(value) == "boolean" then
-		table.insert(out, tostring(value))
-	elseif type(value) == "table" then
-		const items = value :: { [unknown]: unknown }
-		const list = value :: { unknown }
-		table.insert(out, "{ ")
-		if #list > 0 then
-			for _, item in ipairs(list) do
-				serialize(item, out)
-				table.insert(out, ", ")
-			end
-		else
-			const keys: { string } = {}
-			for key in items do
-				-- `json.deserialize` marks objects with a key that is not a string.
-				if type(key) == "string" then
-					table.insert(keys, key)
-				end
-			end
-			table.sort(keys)
-			for _, key in keys do
-				table.insert(out, if isIdentifier(key) then key else `["{key}"]`)
-				table.insert(out, " = ")
-				serialize(items[key], out)
-				table.insert(out, ", ")
-			end
-		end
-		table.insert(out, "}")
-	else
-		error(`Cannot write a {type(value)}`)
-	end
-end
-
-const function toSource(value: unknown): string
-	const out: { string } = {}
-	serialize(value, out)
-	return table.concat(out)
 end
 
 --- The module of a suite: the layout that Chrome gave each tree, by its name. The trees stay in their own module.
@@ -223,43 +146,24 @@ const port = if args[2] then tonumber(args[2]) or fail(`Not a port: {args[2]}`) 
 const suites = readTrees()
 const treesJson = json.serialize(suites :: json.Value)
 
-local server: net.Server
-const function stop()
-	-- After the answer has gone out.
-	task.delay(0.1, function()
-		server.close()
-	end)
-end
-
-server = net.server.serve({
-	-- Only this machine can reach the page.
-	hostname = "127.0.0.1",
-	port = port,
-	handler = function(request: net.ReceivedRequest): net.ServerResponse
-		if request.method == "GET" and request.path == "/" then
-			return { status = 200, body = page, headers = { ["content-type"] = "text/html; charset=utf-8" } }
-		elseif request.method == "GET" and request.path == "/trees" then
-			return { status = 200, body = treesJson, headers = { ["content-type"] = "application/json" } }
-		elseif request.method == "POST" and request.path == "/results" then
-			const sent = json.deserialize(request.body)
-			if type(sent) ~= "table" then
-				fail("Chrome sent results that are not an object")
-			end
-			const fields = sent :: { [string]: unknown }
-			const ratio, results = fields.devicePixelRatio, fields.suites
-			if type(ratio) ~= "number" or type(results) ~= "table" then
-				fail("Chrome sent no device pixel ratio or no suites")
-			end
-			save(suites, results :: { [string]: unknown }, ratio :: number)
-			io.write(`Wrote {path.format(output)}\n`)
-			stop()
-			return "Saved. This page can be closed."
-		elseif request.method == "POST" and request.path == "/failed" then
-			io.ewrite(`The page failed: {request.body}\n`)
-			stop()
-			process.exit(1)
+const server = pageServer.serve("recordChrome.js", port, {
+	["GET /trees"] = function()
+		return { status = 200, body = treesJson, headers = { ["content-type"] = "application/json" } }
+	end,
+	["POST /results"] = function(request, page)
+		const sent = json.deserialize(request.body)
+		if type(sent) ~= "table" then
+			fail("Chrome sent results that are not an object")
 		end
-		return { status = 404, body = "Not found" }
+		const fields = sent :: { [string]: unknown }
+		const ratio, results = fields.devicePixelRatio, fields.suites
+		if type(ratio) ~= "number" or type(results) ~= "table" then
+			fail("Chrome sent no device pixel ratio or no suites")
+		end
+		save(suites, results :: { [string]: unknown }, ratio :: number)
+		io.write(`Wrote {path.format(output)}\n`)
+		pageServer.stop(page)
+		return "Saved. This page can be closed."
 	end,
 })
-io.write(`Open http://127.0.0.1:{server.port}/ in Chrome to record the layouts.\n`)
+io.write(`Open {pageServer.address(server)} in Chrome to record the layouts.\n`)
