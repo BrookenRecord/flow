@@ -9,7 +9,8 @@ const process = require("@std/process")
 const task = require("@lute/task")
 
 export type Server = net.Server
-export type Handler = (request: net.ReceivedRequest, server: Server) -> net.ServerResponse
+export type Response = net.ServerResponse
+export type Handler = (request: net.ReceivedRequest, server: Server) -> Response
 
 const function stop(server: Server)
 	-- After the answer has gone out.

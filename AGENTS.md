@@ -30,6 +30,7 @@ Run `rokit install` once to get the pinned tools. Nothing else needs installing.
 | `lute run bench [text]` | Prints layout times and memory, or only the times of cases whose name contains the text |
 | `lute run importTaffy <checkout>` | Converts Taffy's recorded test cases. `.lute/importTaffy.luau` names the commit |
 | `lute run recordChrome [port]` | Serves a page on this machine that lays out Flow's own trees; open it in Chrome to record its results |
+| `lute run compareBrowsers [seed] [port]` | Lays out random trees in Flow, Chrome, WebKit and Gecko, and prints those on which all browsers agree and Flow differs |
 
 Run `check` and `test` before calling work finished. CI runs the same two commands. For a quicker loop, call Lute directly:
 
@@ -191,6 +192,9 @@ block, as a leaf does in Flow.
 
 - `lute run test` checks every case and prints how many passed and were skipped. It needs no Taffy checkout and no
   Chrome.
+- The cases show only what someone thought of. To look for other mistakes, for example after changing how an algorithm
+  sizes or places nodes, run `compareBrowsers` with a few new seeds. Where all browsers agree and Flow differs, Flow is
+  almost always wrong. Its header says how to run it with fewer browsers, or on one tree again.
 - Never edit `tests/conformance/cases/` or `tests/conformance/recorded/`. Import Taffy's again, from the commit that
   `importTaffy` names. Record Flow's again with `recordChrome`, after changing a module in `tests/conformance/trees/`.
 - Add a tree to Flow's suites when Flow and Chrome disagree on it and no case shows that. Cut it down to the smallest
