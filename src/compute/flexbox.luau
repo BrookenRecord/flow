@@ -2476,15 +2476,16 @@ const function flexbox(
 	-- Whether the height that items get theirs from is definite: see `isHeightDefinite`.
 	const isLineHeightDefinite = definiteHeight ~= nil and not (isRow and isWrap)
 	-- Lines break against the inner main size. A column that is laid out breaks them against its height even where that
-	-- is not definite, as in Chrome. A column that is only measured does so only where its height is definite. Otherwise
-	-- it breaks them against the height or maximum height in its style, even where the parent applies those and only
-	-- asks for the size of the content. Their percentages resolve against the height that the parent passes for them:
-	-- its inner height if that is definite, except where a column measures the height of an item. Without either, the
-	-- column puts all its items in one line. The specification breaks lines against the inner main size in any case,
-	-- which is the size of the content where that decides.
+	-- is not definite, as in Chrome, and so does one that is measured for its baseline, which has to be that of the
+	-- layout. A column that is only sized does so only where its height is definite. Otherwise it breaks them against the
+	-- height or maximum height in its style, even where the parent applies those and only asks for the size of the
+	-- content. Their percentages resolve against the height that the parent passes for them: its inner height if that is
+	-- definite, except where a column measures the height of an item. Without either, the column puts all its items in one
+	-- line. The specification breaks lines against the inner main size in any case, which is the size of the content where
+	-- that decides.
 	-- With an aspect ratio and a known width, lines break at the height that the ratio gives, also where the content then
 	-- makes the column taller than that, whether it is measured or laid out.
-	const breakHeight = if request == "layout" or hasDefiniteHeight then height else nil
+	const breakHeight = if not isSizeOnly or hasDefiniteHeight then height else nil
 	local columnLimit: number? = nil
 	if isWrap and not isRow then
 		const ratio = style.aspectRatio

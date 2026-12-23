@@ -1783,6 +1783,22 @@ test.suite("Flexbox baselines", function(suite)
 		assert.eq(callsFor("baseline"), callsFor("flex-start"))
 	end)
 
+	suite:case("break columns into the same lines to measure their baseline as to lay them out", function(assert)
+		const huge = math.huge
+		for _, isDefinite in { true, false } do
+			-- The first line is at the end of the content, so its position depends on whether the items share it.
+			const column = Node.new(
+				{ flexDirection = "column", flexWrap = "wrap", justifyContent = "flex-end" },
+				{ Node.new({ width = 5, height = 20 }), Node.new({ width = 5, height = 15 }) }
+			)
+			const function baselineOf(request: Contract.Request): number
+				return compute(column, request, true, 80, 30, isDefinite, 80, nil, 80, huge).z
+			end
+			assert.eq(baselineOf("measureBaseline"), 30)
+			assert.eq(baselineOf("layout"), 30)
+		end
+	end)
+
 	suite:case("measure a container for its baseline without writing to any node", function(assert)
 		const inner = Node.new(
 			{ alignItems = "baseline", flexWrap = "wrap" },
