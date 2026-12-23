@@ -14333,6 +14333,21 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	stretch_pct_min_over_max_height = {
+		children = {
+			{
+				children = { { height = 50, width = 5, x = 0, y = 0 }, { height = 30, width = 5, x = 5, y = 0 } },
+				height = 100,
+				width = 20,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 100,
+		width = 20,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts

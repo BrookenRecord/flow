@@ -1475,7 +1475,13 @@ const function determineHypotheticalCrossSizes(
 		-- A stretched item gets the cross size of the line. When that is known already, its content does not matter, but
 		-- its minimum still counts where the container can grow with its content, as one with an aspect ratio can. An item
 		-- that also takes part in baseline alignment, as one with a cross size of `stretch` can, needs its size for that.
-		if lineCross and items.crossSizing[index] == STRETCHED and not items.alignsBaseline[index] then
+		-- So does one with an aspect ratio in a row whose height is not definite: see `isHeightDefinite`.
+		if
+			lineCross
+			and items.crossSizing[index] == STRETCHED
+			and not items.alignsBaseline[index]
+			and (isLineHeightDefinite or not isRow or not items.nodes[index]._style.aspectRatio)
+		then
 			items.targetCross[index] = math.max(items.transferredMinCross[index], items.insetCross[index])
 			items.grewByLine[index] = false
 			continue

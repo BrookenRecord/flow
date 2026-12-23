@@ -14409,6 +14409,20 @@ const trees: { harness.Tree } = {
 			children = { { style = { height = "50%", width = 5 } }, { style = { height = 5, width = 5 } } },
 		},
 	},
+	-- The line stretches an item past the height from its ratio, also in a row that its limits leave one height.
+	{
+		name = "stretch_pct_min_over_max_height",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { maxHeight = 10, minHeight = 100 },
+			children = {
+				{
+					style = { aspectRatio = 2, width = 20 },
+					children = { { style = { height = "50%", width = 5 } }, { style = { height = 30, width = 5 } } },
+				},
+			},
+		},
+	},
 }
 
 return trees
