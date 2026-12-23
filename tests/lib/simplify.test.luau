@@ -58,17 +58,15 @@ test.suite("Simplifying trees", function(suite)
 		)
 	end)
 
-	suite:case("makes an only child the root, which stays a containing block", function(assert)
+	suite:case("makes an only child the root", function(assert)
 		const child: harness.Input = {
 			style = { width = 50, flexGrow = 1, position = "absolute", left = 5 },
 			children = { { style = {} } },
 		}
 		const root: harness.Input = { style = { position = "relative" }, children = { child } }
-		const expected = { style = { position = "relative", width = 50 }, children = { { style = {} } } }
+		const expected = { style = { width = 50 }, children = { { style = {} } } }
 		const sources = toSources(simplified(root))
 		assert.neq(table.find(sources, source.toSource(expected)), nil)
-		-- Without its position, the root would not contain absolute boxes.
-		assert.eq(table.find(sources, source.toSource({ style = {}, children = { child } })), nil)
 	end)
 
 	suite:case("gives trees the same numbers, and leaves out 0", function(assert)

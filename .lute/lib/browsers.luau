@@ -1,5 +1,6 @@
 --- Lays out trees in every browser that has the page of `lute run compareBrowsers` open.
 
+const JobQueue = require("./jobQueue")
 const agreement = require("./agreement")
 const harness = require("../../tests/conformance/harness")
 const io = require("@std/io")
@@ -11,26 +12,13 @@ const time = require("@lute/time")
 
 type Engine = agreement.Engine
 type Handler = pageServer.Handler
-
---- What a browser made of a tree. `unsupported` lists the declarations that it does not support, such as `width: stretch`.
-export type Layout = { read boxes: agreement.Boxes, read unsupported: { read string } }
-
---- Trees that each browser lays out in one go.
-type Job = {
-	read body: string,
-	read count: number,
-	--- When each browser last got the job.
-	read sent: { [Engine]: time.Instant },
-	read layouts: { [Engine]: { Layout } },
-}
+type Job = JobQueue.Job
 
 type BrowsersData = {
 	read server: pageServer.Server,
 	--- The browsers to wait for. Others get no work.
 	read engines: { Engine },
-	read jobs: { Job },
-	--- The versions of the browsers that have opened the page.
-	read versions: { [Engine]: string },
+	read queue: JobQueue.JobQueue,
 }
 
 const Browsers = {}
@@ -39,8 +27,6 @@ export type Browsers = setmetatable<BrowsersData, typeof(Browsers)>
 
 --- How long a request for work is held, in seconds.
 const HOLD = 20
---- A browser that has not answered for this long gets the job again, because its answer or the job may be lost.
-const RETRY = 15
 --- How often to look for new work or answers. Every round of simplifying waits for this.
 const TICK = 0.01
 
@@ -57,27 +43,11 @@ const function identify(userAgent: string): (Engine?, string)
 	return nil, ""
 end
 
---- The first job that a browser has to do.
-const function takeJob(jobs: { Job }, engine: Engine): number?
-	for id, job in jobs do
-		const sent = job.sent[engine]
-		if not job.layouts[engine] and (sent == nil or time.since(sent) > RETRY) then
-			job.sent[engine] = time.now()
-			return id
-		end
-	end
-	return nil
-end
-
-const function toJson(value: json.Value): pageServer.Response
-	return { status = 200, body = json.serialize(value), headers = { ["content-type"] = "application/json" } }
-end
-
 --- Serves the page. Pages stay open between runs, and reload when `run` in the answer to them changes.
 function Browsers.new(port: number, engines: { Engine }): Browsers
-	const jobs: { Job } = {}
+	const queue = JobQueue.new(`{process.pid()}-{os.time()}`)
+	const start = time.now()
 	const versions: { [Engine]: string } = {}
-	const run = tostring(process.pid())
 
 	const function engineOf(userAgent: string?): Engine?
 		const engine, version = identify(userAgent or "")
@@ -95,45 +65,50 @@ function Browsers.new(port: number, engines: { Engine }): Browsers
 		const engine = engineOf(request.headers["user-agent"])
 		-- A page from another run is about to reload, and would lose a job.
 		const pageRun = request.query.run or ""
-		const isOld = pageRun ~= "" and pageRun ~= run
-		const start = time.now()
-		while not isOld and time.since(start) < HOLD do
-			if const id = engine and takeJob(jobs, engine) then
-				return `\{"run":"{run}","id":{id},"trees":{jobs[id].body}}`
+		const isOld = pageRun ~= "" and pageRun ~= queue.run
+		const asked = time.now()
+		while not isOld and time.since(asked) < HOLD do
+			if const job = engine and queue:take(engine, time.since(start)) then
+				return `\{"run":"{queue.run}","id":{job.id},"trees":{job.trees}}`
 			end
 			task.wait(TICK)
 		end
-		return toJson({ run = run })
+		return json.serialize({ run = queue.run })
 	end
 
 	const takeAnswer: Handler = function(request)
 		const engine = engineOf(request.headers["user-agent"])
-		const answer = json.deserialize(request.body) :: { [string]: unknown }
-		const job = jobs[answer.job :: number]
-		const layouts = answer.layouts :: { Layout }
-		-- A job from an earlier run may be answered late.
-		if engine and job and #layouts == job.count then
-			job.layouts[engine] = layouts
+		const outcome = if engine then queue:answer(engine, request.body) else "ignored"
+		if outcome == "malformed" then
+			const problem = `Got an answer that is not the layouts of a job: {string.sub(request.body, 1, 200)}`
+			io.ewrite(`{problem}\n`)
+			return { status = 400, body = problem }
 		end
-		return "Thanks"
+		return if outcome == "stored" then "Thanks" else { status = 409, body = "Nobody waits for this answer" }
+	end
+
+	const fail: Handler = function(request, server)
+		if request.query.run ~= queue.run then
+			return { status = 409, body = "This is another run" }
+		end
+		return pageServer.fail(request, server)
 	end
 
 	const server = pageServer.serve("compareBrowsers.js", port, {
 		["GET /job"] = sendJob,
 		["POST /answer"] = takeAnswer,
+		["POST /failed"] = fail,
 	})
-	return setmetatable({ server = server, engines = engines, jobs = jobs, versions = versions }, Browsers)
+	return setmetatable({ server = server, engines = engines, queue = queue }, Browsers)
 end
 
 --- Hands trees to the browsers, and returns the job to wait for.
 function Browsers.submit(self: Browsers, trees: { harness.Tree }): Job
-	const job: Job = { body = json.serialize(trees :: json.Value), count = #trees, sent = {}, layouts = {} }
-	table.insert(self.jobs, job)
-	return job
+	return self.queue:add(trees)
 end
 
 --- Waits until every browser has laid out the trees of a job, and returns the layouts of each.
-function Browsers.wait(self: Browsers, job: Job): { read [Engine]: { read Layout } }
+function Browsers.wait(self: Browsers, job: Job): { read [Engine]: { read JobQueue.Layout } }
 	const start = time.now()
 	local isReported = false
 	while true do

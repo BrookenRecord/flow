@@ -33,6 +33,14 @@ test.suite("Agreement of layouts", function(suite)
 		assert.eq(kindOf({ flow = A }), "allAgree")
 	end)
 
+	suite:case("tells when Flow has no layout", function(assert)
+		const groups = agreement.group({ chrome = A, webkit = A, gecko = B })
+		assert.eq(agreement.describe(groups), "Chrome = WebKit | Gecko")
+		assert.eq(agreement.classify(groups), "flowFailed")
+		assert.eq(agreement.classify(agreement.group({ chrome = A, webkit = A })), "flowFailed")
+		assert.eq(agreement.classify({}), "flowFailed")
+	end)
+
 	suite:case("allows for the units of browsers", function(assert)
 		const function isSame(boxes: agreement.Boxes): boolean
 			return #agreement.group({ flow = A, chrome = boxes }) == 1

@@ -10,7 +10,7 @@ type Style = { [string]: unknown }
 
 --- How likely each profile makes what the others leave out or use less. Missing values take the defaults of `create`.
 type Profile = {
-	--- Leaves out margins, padding and borders.
+	--- Leaves out margins, padding and borders, and gives the root and the lengths ordinary sizes.
 	read isPlain: boolean?,
 	read wrap: number?,
 	read column: number?,
@@ -20,6 +20,8 @@ type Profile = {
 	read absolute: number?,
 }
 
+--- Each profile but the last stresses one feature, so that its trees show where a mistake is. `mixed` is for mistakes that
+--- need several of them together.
 const PROFILES: { [string]: Profile } = {
 	simple = { isPlain = true },
 	base = {},
@@ -29,35 +31,45 @@ const PROFILES: { [string]: Profile } = {
 	keywords = { keyword = 0.4 },
 	ratio = { ratio = 0.35 },
 	abs = { absolute = 0.25 },
+	mixed = { keyword = 0.25, ratio = 0.2, absolute = 0.2 },
 }
 table.freeze(PROFILES)
 
 --- The names of the profiles, in the order to show them in.
-const NAMES = table.freeze({ "simple", "base", "wrap", "column", "baseline", "keywords", "ratio", "abs" })
+const NAMES = table.freeze({ "simple", "base", "wrap", "column", "baseline", "keywords", "ratio", "abs", "mixed" })
 
---- The room that each tree is laid out in, on both axes.
-const VIEWPORT = 400
+--- The rooms that trees are laid out in. The first is the only one of plain trees.
+const VIEWPORTS = {
+	{ width = 400, height = 400 },
+	{ width = 400, height = 100 },
+	{ width = 120, height = 400 },
+	{ width = 150, height = 80 },
+}
 
 const POSITIONS = { "start", "end", "flex-start", "flex-end", "center" }
 const CONTENT_ALIGNMENTS = { "normal", "stretch", "space-between", "space-around", "space-evenly" }
 for _, position in POSITIONS do
 	table.insert(CONTENT_ALIGNMENTS, position)
 	table.insert(CONTENT_ALIGNMENTS, `safe {position}`)
+	table.insert(CONTENT_ALIGNMENTS, `unsafe {position}`)
 end
-const ITEM_ALIGNMENTS = { "normal", "stretch", "baseline", "self-start", "self-end", table.unpack(POSITIONS) }
-for _, position in { "center", "end", "flex-end" } do
+const ITEM_ALIGNMENTS = { "normal", "stretch", "baseline" }
+for _, position in { "self-start", "self-end", table.unpack(POSITIONS) } do
+	table.insert(ITEM_ALIGNMENTS, position)
 	table.insert(ITEM_ALIGNMENTS, `safe {position}`)
+	table.insert(ITEM_ALIGNMENTS, `unsafe {position}`)
 end
 const KEYWORDS = { "min-content", "max-content", "fit-content", "stretch" }
 const BASIS_KEYWORDS = { "content", table.unpack(KEYWORDS) }
 
 const PIXELS = { 0, 5, 10, 20, 30, 40, 50, 60, 80, 100, 120 }
 const PERCENTAGES = { "10%", "25%", "50%", "100%" }
+const FRACTIONS = { 7.3, 12.5, 33.3, 66.7 }
 const ROOT_SIZES = { 50, 100, 150, 200, 300 }
-const FACTORS = { 0.25, 0.5, 1, 2, 3 }
+const FACTORS = { 0, 0.25, 0.5, 1, 2, 3 }
 const MARGINS: { unknown } = { 5, 10, -5, -10, 3, "10%" }
 const PADDINGS: { unknown } = { 1, 5, 10, "10%" }
-const INSETS: { unknown } = { 0, 5, 20, "10%" }
+const INSETS: { unknown } = { 0, 5, 20, -5, 7.3, "10%", "-10%" }
 const GAPS: { unknown } = { 5, 10, "10%" }
 
 --- Returns a generator of numbers from 0 up to 1. `math.random` may differ between runtimes, so this is sfc32, which
@@ -100,7 +112,19 @@ const function create(profileName: string, seed: number, index: number): harness
 	end
 
 	const function length(): unknown
-		return if chance(0.25) then pick(PERCENTAGES) else pick(PIXELS)
+		if chance(0.25) then
+			return pick(PERCENTAGES)
+		end
+		return pick(if not profile.isPlain and chance(0.1) then FRACTIONS else PIXELS)
+	end
+
+	const function rootLength(probability: number): unknown
+		if not chance(probability) then
+			return nil
+		elseif not profile.isPlain and chance(0.25) then
+			return if chance(0.5) then pick(KEYWORDS) else pick(PERCENTAGES)
+		end
+		return pick(ROOT_SIZES)
 	end
 
 	const function maybeLength(probability: number, keywords: { string }?): unknown
@@ -118,8 +142,8 @@ const function create(profileName: string, seed: number, index: number): harness
 
 	const function addEdges(style: Style, isRoot: boolean)
 		for _, side in { "Top", "Right", "Bottom", "Left" } do
-			if not isRoot and chance(0.1) then
-				style[`margin{side}`] = if chance(0.35) then "auto" else pick(MARGINS)
+			if chance(if isRoot then 0.05 else 0.1) then
+				style[`margin{side}`] = if not isRoot and chance(0.35) then "auto" else pick(MARGINS)
 			end
 			style[`padding{side}`] = maybe(0.07, PADDINGS)
 			style[`border{side}`] = maybe(0.04, { 1, 2, 5 })
@@ -136,15 +160,15 @@ const function create(profileName: string, seed: number, index: number): harness
 			style.alignSelf = itemAlignment()
 		end
 		if profile.absolute and chance(profile.absolute) then
-			style.position = "absolute"
+			style.position = if chance(0.15) then "fixed" else "absolute"
 			for _, side in { "left", "right", "top", "bottom" } do
 				style[side] = maybe(0.25, INSETS)
 			end
-		elseif chance(0.05) then
+		elseif chance(if profile.absolute then 0.2 else 0.05) then
 			style.position = "relative"
-			style.left = maybe(0.5, { 7 })
-			style.right = maybe(0.5, { 3 })
-			style.top = maybe(0.5, { 4 })
+			for _, side in { "left", "right", "top", "bottom" } do
+				style[side] = maybe(0.3, INSETS)
+			end
 		end
 		style.display = maybe(0.03, { "none" })
 	end
@@ -168,10 +192,10 @@ const function create(profileName: string, seed: number, index: number): harness
 	const function createStyle(isRoot: boolean, isLeaf: boolean): Style
 		const style: Style = {}
 		if isRoot then
-			style.width = maybe(0.85, ROOT_SIZES)
-			style.height = maybe(0.5, ROOT_SIZES)
-			if profile.absolute then
-				-- The page positions every root, which makes it a containing block. Here the style has to say so.
+			style.width = rootLength(0.85)
+			style.height = rootLength(0.5)
+			if profile.absolute and chance(0.5) then
+				-- In the others, boxes without a positioned ancestor are placed in the window.
 				style.position = "relative"
 			end
 		else
@@ -218,18 +242,25 @@ const function create(profileName: string, seed: number, index: number): harness
 
 	return {
 		name = `{profileName}/{seed}/{index}`,
-		viewport = { width = VIEWPORT, height = VIEWPORT },
+		viewport = if profile.isPlain or chance(0.6) then VIEWPORTS[1] else pick(VIEWPORTS),
 		input = createNode(if chance(0.4) then 1 else 2, true),
 	}
 end
 
---- Creates a tree again from its name. Returns nil if no tree has that name.
-const function fromName(name: string): harness.Tree?
-	const profile, seed, index = string.match(name, "^(%a+)/(%d+)/(%d+)$")
-	if not profile or not seed or not index or not PROFILES[profile] then
-		return nil
-	end
-	return create(profile, tonumber(seed) or 0, tonumber(index) or 0)
+--- Reads a seed or an index: a whole number that `bit32` keeps. Returns nil if it is none.
+const function readSeed(text: string): number?
+	const seed = if string.match(text, "^%d+$") then tonumber(text) else nil
+	return if seed and seed < 0x100000000 then seed else nil
 end
 
-return table.freeze({ NAMES = NAMES, create = create, fromName = fromName })
+--- Creates a tree again from its name. Returns nil if no tree has that name.
+const function fromName(name: string): harness.Tree?
+	const profile, seedText, indexText = string.match(name, "^(%a+)/(%d+)/(%d+)$")
+	if not profile or not seedText or not indexText or not PROFILES[profile] then
+		return nil
+	end
+	const seed, index = readSeed(seedText), readSeed(indexText)
+	return if seed and index then create(profile, seed, index) else nil
+end
+
+return table.freeze({ NAMES = NAMES, create = create, fromName = fromName, readSeed = readSeed })

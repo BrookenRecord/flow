@@ -5,7 +5,7 @@ const harness = require("../../tests/conformance/harness")
 type Input = harness.Input
 type Style = { [string]: unknown }
 
---- What a child stops having when it becomes the root, because only a parent reads it or the page sets it.
+--- What a child stops having when it becomes the root, because only a parent or a containing block reads it.
 const ITEM_PROPERTIES =
 	{ "alignSelf", "bottom", "flexBasis", "flexGrow", "flexShrink", "left", "order", "position", "right", "top" }
 
@@ -33,17 +33,14 @@ const function simplerValue(property: string, value: unknown): unknown
 	return string.match(value, "^safe (.+)$") or string.match(value, "^(.+)%-reverse$")
 end
 
-const function simplifyStyle(input: Input, isRoot: boolean, out: { Input })
+const function simplifyStyle(input: Input, out: { Input })
 	const function add(property: string, value: unknown)
 		const style = copyStyle(input.style)
 		style[property] = value
 		table.insert(out, { style = style, text = input.text, children = input.children })
 	end
 	for property, value in input.style do
-		-- The page positions every root. Without a position in the style, Flow's would not contain absolute boxes.
-		if not (isRoot and property == "position") then
-			add(property, nil)
-		end
+		add(property, nil)
 		if const simpler = simplerValue(property, value) then
 			add(property, simpler)
 		end
@@ -60,12 +57,11 @@ const function simplifyText(input: Input, words: string, out: { Input })
 	end
 end
 
-const function asRoot(input: Input, position: unknown): Input
+const function asRoot(input: Input): Input
 	const style = copyStyle(input.style)
 	for _, property in ITEM_PROPERTIES do
 		style[property] = nil
 	end
-	style.position = position
 	return { style = style, text = input.text, children = input.children }
 end
 
@@ -73,7 +69,7 @@ end
 --- the parts that are the same. Repeating this ends, because no step brings back what another removes.
 const function simplify(input: Input, isRoot: boolean): { Input }
 	const out: { Input } = {}
-	simplifyStyle(input, isRoot, out)
+	simplifyStyle(input, out)
 	if const words = input.text then
 		simplifyText(input, words, out)
 	end
@@ -84,7 +80,7 @@ const function simplify(input: Input, isRoot: boolean): { Input }
 	if not isRoot then
 		table.insert(out, { style = input.style })
 	elseif #children == 1 and children[1].children then
-		table.insert(out, asRoot(children[1], input.style.position))
+		table.insert(out, asRoot(children[1]))
 	end
 	for index, child in children do
 		if #children > 1 then

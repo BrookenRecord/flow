@@ -7,7 +7,8 @@ export type Party = "flow" | Engine
 export type Boxes = { read number }
 
 --- Who agrees about a tree, from the kind to look at first to the one that needs no look.
-export type Kind = "allAgainstFlow" | "twoAgainstFlow" | "someWithFlow" | "allDiffer" | "allAgree"
+--- "flowFailed" is for trees that Flow raised an error on.
+export type Kind = "flowFailed" | "allAgainstFlow" | "twoAgainstFlow" | "someWithFlow" | "allDiffer" | "allAgree"
 
 const ENGINES: { Engine } = { "chrome", "webkit", "gecko" }
 table.freeze(ENGINES)
@@ -34,8 +35,8 @@ const function areSame(a: Boxes, b: Boxes): boolean
 	return true
 end
 
---- Splits those that laid out a tree into groups that agree. Flow is always in the first. Browsers that do not support
---- the tree are missing from `layouts`, and so from the groups.
+--- Splits those that laid out a tree into groups that agree. Flow is in the first, unless it failed. It is then missing
+--- from `layouts`, and so from the groups, as are browsers that do not support the tree.
 const function group(layouts: { read [Party]: Boxes }): { { Party } }
 	const groups: { { Party } } = {}
 	for _, party in PARTIES do
@@ -67,7 +68,9 @@ end
 --- Says what kind of agreement the result of `group` is. One browser alone is never all browsers: it may be the one that
 --- is wrong.
 const function classify(groups: { read { read Party } }): Kind
-	if #groups == 1 then
+	if not groups[1] or groups[1][1] ~= "flow" then
+		return "flowFailed"
+	elseif #groups == 1 then
 		return "allAgree"
 	end
 	for index = 2, #groups do

@@ -30,7 +30,7 @@ Run `rokit install` once to get the pinned tools. Nothing else needs installing.
 | `lute run bench [text]` | Prints layout times and memory, or only the times of cases whose name contains the text |
 | `lute run importTaffy <checkout>` | Converts Taffy's recorded test cases. `.lute/importTaffy.luau` names the commit |
 | `lute run recordChrome [port]` | Serves a page on this machine that lays out Flow's own trees; open it in Chrome to record its results |
-| `lute run compareBrowsers [seed] [port]` | Lays out random trees in Flow, Chrome, WebKit and Gecko, and prints those on which all browsers agree and Flow differs |
+| `lute run compareBrowsers [seed \| tree] [port] [engines]` | Lays out random trees in Flow, Chrome, WebKit and Gecko, and prints those on which all browsers agree and Flow differs |
 
 Run `check` and `test` before calling work finished. CI runs the same two commands. For a quicker loop, call Lute directly:
 
