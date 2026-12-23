@@ -972,23 +972,28 @@ const function intrinsicRowSize(
 				minContribution = if isWrap and minConstraint ~= contentConstraint
 					then measureMain(node, true, height, isDefinite, innerWidth, percentHeight, minConstraint, room)
 					else content
-				-- With an aspect ratio and a definite height, both contributions are the width that the ratio gives,
-				-- which the min-content size can only add to (CSS Sizing 4, 4.2 and 4.3).
+				-- With an aspect ratio and a definite height, both contributions are the width that the ratio gives
+				-- (CSS Sizing 4, 4.2). The min-content size can only add to it, where the automatic minimum size of
+				-- 4.3 applies: not in a scroll container, nor where the style sets a minimum.
 				-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic
+				-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
 				const ratio = style.aspectRatio
 				if ratio and height and isDefinite then
-					const smallest = if constraint == -math.huge and not hasSizingKeyword
-						then content
-						else measureMain(
-							node,
-							true,
-							height,
-							isDefinite,
-							innerWidth,
-							percentHeight,
-							-math.huge,
-							room
-						)
+					local smallest = -math.huge
+					if items.minMain[index] == -math.huge and not isScrollContainer(style) then
+						smallest = if constraint == -math.huge and not hasSizingKeyword
+							then content
+							else measureMain(
+								node,
+								true,
+								height,
+								isDefinite,
+								innerWidth,
+								percentHeight,
+								-math.huge,
+								room
+							)
+					end
 					content = math.max(smallest, transfer(items, index, true, true, ratio, height))
 					minContribution = content
 				end
