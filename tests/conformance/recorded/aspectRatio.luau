@@ -14385,6 +14385,22 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	abs_insets_max_height = {
+		children = { { height = 10, width = 60, x = 10, y = 0 } },
+		height = 100,
+		width = 120,
+		x = 0,
+		y = 0,
+	},
+	abs_insets_min_height = {
+		children = { { height = 80, width = 160, x = 10, y = 0 } },
+		height = 100,
+		scrollHeight = 0,
+		scrollWidth = 50,
+		width = 120,
+		x = 0,
+		y = 0,
+	},
 	stretch_pct_min_over_max_height = {
 		children = {
 			{

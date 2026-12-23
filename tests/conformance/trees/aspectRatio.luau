@@ -14462,6 +14462,34 @@ const trees: { harness.Tree } = {
 			children = { { style = { height = "50%", width = 30 } } },
 		},
 	},
+	-- Limits of the height apply to a width that both insets decide, and before those of the width.
+	{
+		name = "abs_insets_max_height",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { height = 100, position = "relative", width = 120 },
+			children = {
+				{
+					style = {
+						aspectRatio = 2,
+						left = 10,
+						maxHeight = 10,
+						minWidth = 60,
+						position = "absolute",
+						right = 10,
+					},
+				},
+			},
+		},
+	},
+	{
+		name = "abs_insets_min_height",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { height = 100, position = "relative", width = 120 },
+			children = { { style = { aspectRatio = 2, left = 10, minHeight = 80, position = "absolute", right = 10 } } },
+		},
+	},
 	-- The line stretches an item past the height from its ratio, also in a row that its limits leave one height.
 	{
 		name = "stretch_pct_min_over_max_height",

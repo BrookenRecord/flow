@@ -388,6 +388,17 @@ const function layOutBox(
 	const stretchRatio = if alignmentX == "stretch" and alignmentY == "stretch" then nil else ratio
 	if not width and stretchesX and not (height and stretchRatio) then
 		width = availableWidth
+		if ratio then
+			-- The limits of the height pass through the ratio to an automatic width that fills the room, too, and apply
+			-- before its own. Padding and border are no such limit where the style sets no minimum, as in WebKit and
+			-- Gecko. Chrome passes them as well.
+			-- The specification also passes limits of the width to a height that fills the room, and so do Chrome and
+			-- Gecko. Flow keeps the height that the insets give, as WebKit does.
+			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
+			const lowest = if minHeight then toWidth(minimumY, ratio, sizingInset) else 0
+			const highest = toWidth(math.max(maximumY, minimumY), ratio, sizingInset)
+			width = clamp(clamp(stretchX, lowest, highest), minimumX, maximumX)
+		end
 	end
 	if not height and stretchesY and not (width and stretchRatio) then
 		height = availableHeight

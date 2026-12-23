@@ -873,6 +873,26 @@ test.suite("Out-of-flow boxes with sizing keywords", function(suite)
 		assert.eq(boxesOf(root), { { 0, 0, 120, 120 }, { 0, 10, 55, 110 } })
 	end)
 
+	suite:case("pass padding through the aspect ratio to a width between insets only with a minimum", function(assert)
+		const function boxes(minHeight: number?): { { number } }
+			const root = Node.new({ width = 50, height = 100, position = "relative" }, {
+				Node.new({
+					position = "absolute",
+					aspectRatio = 2,
+					left = 0,
+					right = 10,
+					paddingBottom = 30,
+					minHeight = minHeight,
+				}),
+			})
+			Flow.computeLayout(root, { rounding = false })
+			return boxesOf(root)
+		end
+		-- As in WebKit and Gecko. Chrome gives the box 60 pixels without a minimum too.
+		assert.eq(boxes(), { { 0, 0, 50, 100 }, { 0, 0, 40, 30 } })
+		assert.eq(boxes(1), { { 0, 0, 50, 100 }, { 0, 0, 60, 30 } })
+	end)
+
 	suite:case(
 		"size out-of-flow boxes by their width keywords also where the content is wider than the containing block",
 		function(assert)
