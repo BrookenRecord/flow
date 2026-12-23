@@ -30,4 +30,27 @@ for _, wrap in { "wrap", "wrap-reverse", "balance", "wrap-reverse balance" } do
 	})
 end
 
+-- A row that is as wide as its items has them on one line, also where the padding leaves less precision for its width.
+-- `trees/root.luau` has the same row with `wrap`.
+const items: { harness.Input } = {}
+for _, width in
+	{
+		7.901524688810587,
+		12.843972298946579,
+		2.879749898739856,
+		19.010793836923728,
+		18.059009180402494,
+		2.3440128690509807,
+	}
+do
+	table.insert(items, { style = { width = width, height = 10, flexShrink = 0 } })
+end
+const row: harness.Input = { style = { flexWrap = "balance", paddingLeft = 5.728883222755211 }, children = items }
+table.insert(trees, { name = "fractions_that_fit_root", viewport = { width = 400, height = 400 }, input = row })
+table.insert(trees, {
+	name = "fractions_that_fit_nested",
+	viewport = { width = 400, height = 400 },
+	input = { style = { alignItems = "flex-start" }, children = { row } },
+})
+
 return trees

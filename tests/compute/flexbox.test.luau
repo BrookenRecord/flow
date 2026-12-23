@@ -2417,11 +2417,6 @@ test.suite("Flexbox sizing keywords", function(suite)
 end)
 
 test.suite("Flexbox balanced lines", function(suite)
-	--- As in `src/compute/flexbox.luau`: lengths compare in 1/64 px.
-	const function toUnits(length: number): number
-		return math.floor(length * 64 + 0.5)
-	end
-
 	--- The specification's search, by brute force: for each number of lines and each first item, every end of the first
 	--- line. Returns the number of items in each line.
 	const function exhaustive(input: { number }, limit: number, gap: number, fewestLines: number): { number }
@@ -2438,7 +2433,8 @@ test.suite("Flexbox balanced lines", function(suite)
 			return sums[last] - (if first > 1 then sums[first - 1] else 0) - gap
 		end
 		const function fits(first: number, last: number): boolean
-			return last == first or toUnits(length(first, last)) <= toUnits(limit)
+			-- As in `src/compute/flexbox.luau`: a line may be too long by less than half of 1/64 px.
+			return last == first or length(first, last) - limit < 1 / 128
 		end
 		const function cost(first: number, last: number): number
 			return if fits(first, last) then length(first, last) ^ 2 else math.huge

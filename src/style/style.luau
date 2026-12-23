@@ -172,10 +172,6 @@ export type Style = {
 	--- Whether `width`, `height` or `flexBasis` is a sizing keyword, which the parent resolves. Layout reads this rather
 	--- than those, which is cheaper for the many styles that have none.
 	read hasSizingKeyword: boolean,
-	--- Whether a percentage or `stretch` in a size, minimum, maximum, flex basis, margin, padding, `left` or `right`
-	--- resolves against the width of the parent's content box. The root reads this in its children, to know whether
-	--- their layout needs its width first.
-	read dependsOnParentWidth: boolean,
 }
 
 type Rule = {
@@ -452,8 +448,6 @@ const function parse(input: StyleInput, level: number?): Style
 	const checked: { read [string]: unknown } = if getmetatable(input) == nil then values else RULES
 	-- Most styles set nothing in the groups, and then need not read all the properties in them.
 	local hasGrouped = false
-	-- Percentages and keywords are strings, so a style without any has none to look for.
-	local hasString = false
 	for property in checked do
 		const rule, value = RULES[property], values[property]
 		if value ~= nil then
@@ -464,7 +458,6 @@ const function parse(input: StyleInput, level: number?): Style
 				)
 			end
 			hasGrouped = hasGrouped or GROUPED[property] == true
-			hasString = hasString or type(value) == "string"
 		end
 	end
 
@@ -480,33 +473,6 @@ const function parse(input: StyleInput, level: number?): Style
 	const hasSizingKeyword = Length.isSizingKeyword(width)
 		or Length.isSizingKeyword(height)
 		or Length.isSizingKeyword(item.flexBasis)
-	const left, right = lengthOr(input.left, inset), lengthOr(input.right, inset)
-	const minWidth, maxWidth = lengthOr(input.minWidth, Length.AUTO), lengthOr(input.maxWidth, Length.AUTO)
-	const marginRight, marginLeft = lengthOr(input.marginRight, margin), lengthOr(input.marginLeft, margin)
-	const marginTop, marginBottom = lengthOr(input.marginTop, margin), lengthOr(input.marginBottom, margin)
-	const paddingTop, paddingRight = lengthOr(input.paddingTop, padding), lengthOr(input.paddingRight, padding)
-	const paddingBottom, paddingLeft = lengthOr(input.paddingBottom, padding), lengthOr(input.paddingLeft, padding)
-	const isPercentage = Length.isPercentage
-	const flexBasis = item.flexBasis
-	const dependsOnParentWidth = hasString
-		and (
-			isPercentage(width)
-			or width == Length.STRETCH
-			or isPercentage(minWidth)
-			or isPercentage(maxWidth)
-			or isPercentage(flexBasis)
-			or flexBasis == Length.STRETCH
-			or isPercentage(left)
-			or isPercentage(right)
-			or isPercentage(marginTop)
-			or isPercentage(marginRight)
-			or isPercentage(marginBottom)
-			or isPercentage(marginLeft)
-			or isPercentage(paddingTop)
-			or isPercentage(paddingRight)
-			or isPercentage(paddingBottom)
-			or isPercentage(paddingLeft)
-		)
 	const style: Style = {
 		display = input.display or "flex",
 		boxSizing = input.boxSizing or "border-box",
@@ -517,27 +483,27 @@ const function parse(input: StyleInput, level: number?): Style
 		scrollbarWidth = lengthOr(input.scrollbarWidth, ZERO).y,
 
 		top = lengthOr(input.top, inset),
-		right = right,
+		right = lengthOr(input.right, inset),
 		bottom = lengthOr(input.bottom, inset),
-		left = left,
+		left = lengthOr(input.left, inset),
 
 		width = width,
 		height = height,
-		minWidth = minWidth,
+		minWidth = lengthOr(input.minWidth, Length.AUTO),
 		minHeight = lengthOr(input.minHeight, Length.AUTO),
-		maxWidth = maxWidth,
+		maxWidth = lengthOr(input.maxWidth, Length.AUTO),
 		maxHeight = lengthOr(input.maxHeight, Length.AUTO),
 		aspectRatio = input.aspectRatio,
 
-		marginTop = marginTop,
-		marginRight = marginRight,
-		marginBottom = marginBottom,
-		marginLeft = marginLeft,
+		marginTop = lengthOr(input.marginTop, margin),
+		marginRight = lengthOr(input.marginRight, margin),
+		marginBottom = lengthOr(input.marginBottom, margin),
+		marginLeft = lengthOr(input.marginLeft, margin),
 
-		paddingTop = paddingTop,
-		paddingRight = paddingRight,
-		paddingBottom = paddingBottom,
-		paddingLeft = paddingLeft,
+		paddingTop = lengthOr(input.paddingTop, padding),
+		paddingRight = lengthOr(input.paddingRight, padding),
+		paddingBottom = lengthOr(input.paddingBottom, padding),
+		paddingLeft = lengthOr(input.paddingLeft, padding),
 
 		borderStart = vector.create(input.borderLeft or border, input.borderTop or border),
 		borderEnd = vector.create(input.borderRight or border, input.borderBottom or border),
@@ -546,7 +512,6 @@ const function parse(input: StyleInput, level: number?): Style
 		item = item,
 
 		hasSizingKeyword = hasSizingKeyword,
-		dependsOnParentWidth = dependsOnParentWidth,
 	}
 	return table.freeze(style)
 end

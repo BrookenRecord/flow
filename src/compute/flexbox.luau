@@ -1014,9 +1014,10 @@ const function intrinsicRowSize(
 	return if constraint == -math.huge then largest else math.max(total, largest)
 end
 
---- Lengths in Chrome are whole numbers of 1/64 px. Comparing lengths in that unit hides the difference between a sum of
---- sizes and the same sum after a trip through a 32-bit vector part, which would otherwise make the items of a container
---- that was sized to fit them a hair too long for it.
+--- Rounds to whole numbers of 1/64 px, the unit of lengths in Chrome. A line is too long for its space if the difference
+--- rounds to more than 0. Less than that is what a sum of sizes loses on a trip through a 32-bit vector part, which would
+--- otherwise break the line of a container that was sized to fit it. Rounding the two lengths instead of the difference
+--- would not hide that: however close they are, they can round to different units.
 const function toUnits(length: number): number
 	return math.floor(length * 64 + 0.5)
 end
@@ -1031,14 +1032,13 @@ const function collectLines(items: Items, count: number, canBreak: boolean, gap:
 		items.lineLast[1] = count
 		return 1
 	end
-	const limit = toUnits(innerMain)
 	const marginMain, hypotheticalMain, lineLast = items.marginMain, items.hypotheticalMain, items.lineLast
 	local lines = 0
 	local length = 0
 	for index = 1, count do
 		const outer = hypotheticalMain[index] + marginMain[index]
 		-- Gaps are only between items, so the first item of a line adds none.
-		if index > 1 and toUnits(length + gap + outer) > limit then
+		if index > 1 and toUnits(length + gap + outer - innerMain) > 0 then
 			lines += 1
 			lineLast[lines] = index - 1
 			length = outer
@@ -1060,10 +1060,10 @@ const function lineLength(sums: { number }, gap: number, first: number, last: nu
 end
 
 --- The square of the length of the line from item `first` to item `last`, or `math.huge` if it holds more than one item
---- and is longer than `limitUnits`, in 1/64 px.
-const function lineCost(sums: { number }, gap: number, limitUnits: number, first: number, last: number): number
+--- and is too long for `limit`.
+const function lineCost(sums: { number }, gap: number, limit: number, first: number, last: number): number
 	const length = lineLength(sums, gap, first, last)
-	if last > first and toUnits(length) > limitUnits then
+	if last > first and toUnits(length - limit) > 0 then
 		return math.huge
 	end
 	return length * length
@@ -1080,7 +1080,7 @@ end
 const function fillRow(
 	balance: Balance,
 	gap: number,
-	limitUnits: number,
+	limit: number,
 	maxEnd: number,
 	offset: number,
 	startLow: number,
@@ -1107,7 +1107,7 @@ const function fillRow(
 	local bestColumn = 0
 	for column = firstColumn, columnHigh - 1 do
 		const last = nonzeroEnds[column]
-		const cost = lineCost(sums, gap, limitUnits, start, last)
+		const cost = lineCost(sums, gap, limit, start, last)
 		if cost == math.huge then
 			-- No longer line fits either.
 			break
@@ -1125,7 +1125,7 @@ const function fillRow(
 	local bestEnd = if bestColumn > 0 then nonzeroEnds[bestColumn] else 0
 	const zeroEnd = math.min(balance.fitEnd[start], maxEnd)
 	if balance.isZero[zeroEnd + 1] then
-		const total = lineCost(sums, gap, limitUnits, start, zeroEnd) + previous[zeroEnd + 1]
+		const total = lineCost(sums, gap, limit, start, zeroEnd) + previous[zeroEnd + 1]
 		if total < least or (total == least and bestEnd < zeroEnd) then
 			least = total
 			bestEnd = zeroEnd
@@ -1136,11 +1136,11 @@ const function fillRow(
 
 	if start > startLow then
 		const high = if bestColumn > 0 then bestColumn + 1 else columnHigh
-		fillRow(balance, gap, limitUnits, maxEnd, offset, startLow, start - 1, columnLow, high)
+		fillRow(balance, gap, limit, maxEnd, offset, startLow, start - 1, columnLow, high)
 	end
 	if start < startHigh then
 		const low = if bestColumn > 0 then bestColumn else firstColumn
-		fillRow(balance, gap, limitUnits, maxEnd, offset, start + 1, startHigh, low, columnHigh)
+		fillRow(balance, gap, limit, maxEnd, offset, start + 1, startHigh, low, columnHigh)
 	end
 end
 
@@ -1163,7 +1163,7 @@ end
 --- Each way has the same number of lines, the same sum of sizes and the same gaps, so the sum of squared differences is
 --- least where the sum of squared lengths is. That needs no limit, so a limit of `math.huge` evens the lines out.
 --- Numbers are 64-bit, in which sums of 32-bit sizes are exact enough that ways that balance equally compare equal and
---- the tie rule decides. Lines fit if they do in 1/64 px, as in `collectLines`.
+--- the tie rule decides. Lines fit as in `collectLines`: see `toUnits`.
 ---
 --- For each number of lines and each first item of the items left, the search tries the ends of the first line. The
 --- specification notes that trying every end is too slow. `fillRow` halves the ends to try, which takes time in
@@ -1180,7 +1180,6 @@ const function balanceLines(
 	lineLast: { number }
 ): number
 	const sums, isZero, fewest, fitEnd = balance.sums, balance.isZero, balance.fewest, balance.fitEnd
-	const limitUnits = toUnits(limit)
 	local sum = 0
 	for index = 1, count do
 		const size = clamp(sums[index], 0, LARGEST_SIZE)
@@ -1194,7 +1193,7 @@ const function balanceLines(
 	fewest[count + 1] = 0
 	local stop = count + 1
 	for start = count, 1, -1 do
-		while stop > start + 1 and toUnits(lineLength(sums, gap, start, stop - 1)) > limitUnits do
+		while stop > start + 1 and toUnits(lineLength(sums, gap, start, stop - 1) - limit) > 0 do
 			stop -= 1
 		end
 		fewest[start] = 1 + fewest[stop]
@@ -1212,7 +1211,7 @@ const function balanceLines(
 	local fit = 1
 	for start = 1, count do
 		fit = math.max(fit, start)
-		while fit < count and toUnits(lineLength(sums, gap, start, fit + 1)) <= limitUnits do
+		while fit < count and toUnits(lineLength(sums, gap, start, fit + 1) - limit) <= 0 do
 			fit += 1
 		end
 		fitEnd[start] = fit
@@ -1229,7 +1228,7 @@ const function balanceLines(
 	-- One line holds the items from each one on, if it fits. Each row then adds a line before those.
 	local previous, current = balance.previous, balance.current
 	for start = 1, count do
-		previous[start] = lineCost(sums, gap, limitUnits, start, count)
+		previous[start] = lineCost(sums, gap, limit, start, count)
 	end
 	-- The ends up to `maxEnd` come before this place in `nonzeroEnds`.
 	local columnHigh = ends + 1
@@ -1246,7 +1245,7 @@ const function balanceLines(
 			columnHigh -= 1
 		end
 		balance.previous, balance.current = previous, current
-		fillRow(balance, gap, limitUnits, maxEnd, (lines - 2) * count, firstStart, maxEnd, 1, columnHigh)
+		fillRow(balance, gap, limit, maxEnd, (lines - 2) * count, firstStart, maxEnd, 1, columnHigh)
 		previous, current = current, previous
 	end
 	balance.previous, balance.current = previous, current

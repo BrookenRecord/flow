@@ -109,25 +109,6 @@ const function keywordSizes(
 	return width, height
 end
 
---- Whether an item of the root resolves something against the root's width. The answer holds while the root stays
---- clean and has no parent: a layout of a dirty root and `orphan` in `node.luau` drop it. It is kept so that a layout of
---- a clean tree does not look at every child.
-const function needsWidthFirst(root: Node): boolean
-	const known = root._widthFirst
-	if known ~= nil then
-		return known
-	end
-	local result = false
-	for _, child in root._children do
-		if child._style.dependsOnParentWidth then
-			result = true
-			break
-		end
-	end
-	root._widthFirst = result
-	return result
-end
-
 --- The root's margin box sits at the origin, or against the right edge of a known width in a right-to-left root.
 const function place(root: Node, parentWidth: number?, parentHeight: number?, marginStart: vector, marginEnd: vector)
 	const style = root._style
@@ -235,9 +216,6 @@ const function computeLayout(root: Node, options: LayoutOptions?)
 	Counters.running = Counters.layouts
 	Counters.editsAtStart = editsBefore
 	root._layoutNumber = Counters.layouts
-	if root._dirty then
-		root._widthFirst = nil
-	end
 	-- In case this layout fails. The cache is claimed before that, while it still shows whether the root has changed.
 	Cache.claim(root)
 	root._dirty = true
@@ -260,13 +238,13 @@ const function computeLayout(root: Node, options: LayoutOptions?)
 		if style.hasSizingKeyword then
 			knownWidth, knownHeight = keywordSizes(root, parentWidth, parentHeight, availableWidth, availableHeight)
 		end
-		-- CSS Sizing 3, 5.2.1: percentages and `stretch` in the items of a root whose width comes from its content act
-		-- as `auto` while it is measured, and resolve against its width in its layout, as a parent does for a child by
-		-- measuring it first. Chrome agrees. Items that resolve nothing against the width do not need the extra
-		-- measurement. Neither does a percentage gap of the root itself, which flexbox already resolves once the width
-		-- is known.
+		-- A root without a width is sized in two steps, as a parent does with its children: its content gives the width,
+		-- and the layout then has that width. CSS Sizing 3, 5.2.1 has percentages and `stretch` act as `auto` in the first
+		-- step and resolve in the second. Text can also wrap differently: a word longer than the space widens the root,
+		-- and the lines after it then have that room too. All of this can happen at any depth, so there is no cheaper way
+		-- to tell that the first step changes nothing.
 		-- https://www.w3.org/TR/css-sizing-3/#percentage-sizing
-		if not knownWidth and not Length.resolve(style.width, parentWidth) and needsWidthFirst(root) then
+		if not knownWidth and not Length.resolve(style.width, parentWidth) then
 			knownWidth = Dispatch.compute(
 				root,
 				"measureWidth",

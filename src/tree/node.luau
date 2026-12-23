@@ -179,9 +179,6 @@ type NodeData = {
 	_nextMeasurement: number,
 	--- One bit for each place in `_measurements`: whether it was used recently.
 	_recentMeasurements: number,
-
-	--- Whether a layout of this node as a root measures its width first: see `root.luau`. Nil until one asks.
-	_widthFirst: boolean?,
 }
 
 export type Node = setmetatable<NodeData, typeof(Node)>
@@ -255,7 +252,6 @@ const function orphan(child: Node)
 	child._parent = nil
 	child._layoutStoredBy = 0
 	child._publishedWith = nil
-	child._widthFirst = nil
 end
 
 --- Takes a node out of its parent, if it has one.
