@@ -194,7 +194,7 @@ block, as a leaf does in Flow.
 - Never edit `tests/conformance/cases/` or `tests/conformance/recorded/`. Import Taffy's again, from the commit that
   `importTaffy` names. Record Flow's again with `recordChrome`, after changing a module in `tests/conformance/trees/`.
 - Add a tree to Flow's suites when Flow and Chrome disagree on it and no case shows that. Cut it down to the smallest
-  tree that still disagrees, and fix Flow before adding it.
+  tree that still disagrees, and fix Flow before adding it. Also add small trees for values that no other case covers.
 - Where Chrome departs from a specification, Chrome does not win by default. Weigh it case by case: follow Chrome
   where pages depend on its behaviour, and the specification, or Taffy's reading of it, where Chrome's result is
   inconsistent, unfinished or less useful to a host. The owner decides when unsure. The comment at that place says which
