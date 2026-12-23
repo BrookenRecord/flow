@@ -142,7 +142,7 @@ const args = { ... }
 if #args > 2 then
 	fail("Usage: lute run recordChrome [port]")
 end
-const port = if args[2] then tonumber(args[2]) or fail(`Not a port: {args[2]}`) else DEFAULT_PORT
+const port = if args[2] then pageServer.readPort(args[2]) or fail(`Not a port: {args[2]}`) else DEFAULT_PORT
 const suites = readTrees()
 const treesJson = json.serialize(suites :: json.Value)
 
