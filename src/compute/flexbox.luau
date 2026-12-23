@@ -816,11 +816,21 @@ const function determineBaseSizes(
 		if not isRow then
 			cross = items.targetCross[index]
 		end
-		const ratio = if cross and hasDefiniteCross then style.aspectRatio else nil
-		-- With a definite cross size, the ratio decides the main size, and no limit passes through it from the cross axis.
+		const anyRatio = style.aspectRatio
+		const ratio = if cross and hasDefiniteCross then anyRatio else nil
+		-- The limits of the cross axis, converted through the aspect ratio. They apply to sizes that the content decides, and
+		-- not to one that is definite. The limits of the main axis itself come after them, on the hypothetical main size.
+		-- As in Chrome, the smallest size that a border box can have, its padding and border, counts as a minimum. Other
+		-- browsers count it only where the style sets a minimum too.
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
-		const lowestMain = if ratio then items.minMain[index] else items.transferredMinMain[index]
-		const highestMain = if ratio then items.maxMain[index] else items.transferredMaxMain[index]
+		local fromLowestCross, fromHighestCross = -math.huge, math.huge
+		if anyRatio then
+			const lowest, highest = math.max(items.minCross[index], items.insetCross[index]), items.maxCross[index]
+			fromLowestCross = transfer(items, index, isRow, true, anyRatio, lowest)
+			if highest < math.huge then
+				fromHighestCross = transfer(items, index, isRow, true, anyRatio, highest)
+			end
+		end
 
 		const flexBasis = style.item.flexBasis
 		-- A sizing keyword in the flex basis, or in the main size that `auto` stands for, sizes the content of the item
@@ -873,15 +883,8 @@ const function determineBaseSizes(
 			local content = if isFromContent and (not isRow or contentConstraint == -math.huge)
 				then base
 				else measureMain(node, isRow, cross, hasDefiniteCross, innerWidth, percentHeight, -math.huge, room)
-			-- The content size suggestion of an item with an aspect ratio is clamped by the limits of the cross axis,
-			-- converted through the ratio.
-			if const anyRatio = style.aspectRatio then
-				const lowest, highest = items.minCross[index], items.maxCross[index]
-				content = clamp(
-					content,
-					if lowest > 0 then transfer(items, index, isRow, true, anyRatio, lowest) else -math.huge,
-					if highest < math.huge then transfer(items, index, isRow, true, anyRatio, highest) else math.huge
-				)
+			if anyRatio then
+				content = clamp(content, fromLowestCross, fromHighestCross)
 			end
 			-- With a definite cross size, the min-content size is the size that the ratio gives, which the content can
 			-- only add to (CSS Sizing 4, 4.2 and 4.3), and the specified size suggestion below can make it smaller. Where
@@ -893,19 +896,20 @@ const function determineBaseSizes(
 					then math.max(content, transferred)
 					else transferred
 			end
-			minimum = math.min(content, preferredMain or math.huge, highestMain)
+			minimum = math.min(content, preferredMain or math.huge, items.maxMain[index])
 		end
 		minimum = math.max(minimum, insetMain)
 
+		if isFromContent and anyRatio then
+			-- Part of the base size, so that flexing starts there and can go past them.
+			base = clamp(base, fromLowestCross, fromHighestCross)
+		end
 		-- The specification lets padding and border make the inner base size negative. Chrome does not.
 		base = math.max(base, insetMain)
 		items.baseSize[index] = base
 		items.isBaseDefinite[index] = not (isFromContent or isContentBasis)
 		items.usedMinMain[index] = minimum
-		-- Limits that come from the other axis apply here, but not while items flex, as in Chrome. The specification
-		-- leaves that open.
-		-- https://github.com/w3c/csswg-drafts/issues/10997
-		items.hypotheticalMain[index] = clamp(base, math.max(minimum, lowestMain), highestMain)
+		items.hypotheticalMain[index] = clamp(base, minimum, items.maxMain[index])
 	end
 end
 
