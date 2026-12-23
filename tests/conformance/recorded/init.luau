@@ -8,6 +8,7 @@ const cases: { [string]: { harness.Case } } = {
 	balance = harness.fromRecording(require("./trees/balance"), require("@self/balance")),
 	margins = harness.fromRecording(require("./trees/margins"), require("@self/margins")),
 	order = harness.fromRecording(require("./trees/order"), require("@self/order")),
+	ratioItems = harness.fromRecording(require("./trees/ratioItems"), require("@self/ratioItems")),
 	root = harness.fromRecording(require("./trees/root"), require("@self/root")),
 	scroll = harness.fromRecording(require("./trees/scroll"), require("@self/scroll")),
 }

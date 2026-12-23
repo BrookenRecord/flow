@@ -926,6 +926,46 @@ test.suite("Flexbox aspect ratios", function(suite)
 		)
 	end)
 
+	suite:case("grow an item from its padding and border through the ratio only if it has a minimum", function(assert)
+		const function row(minHeight: number?): Spec
+			const item: Spec = { style = { aspectRatio = 2, borderBottom = 10, flexGrow = 1, minHeight = minHeight } }
+			return {
+				style = { width = 100, height = 50, alignItems = "flex-start" },
+				children = { item, { style = { flexGrow = 1 } } },
+			}
+		end
+		-- As in WebKit and Gecko. Chrome gives the first item 60 without a minimum too.
+		assert.eq(layOut(row()), { { 0, 0, 100, 50 }, { 0, 0, 50, 25 }, { 50, 0, 50, 0 } })
+		assert.eq(layOut(row(1)), { { 0, 0, 100, 50 }, { 0, 0, 60, 30 }, { 60, 0, 40, 0 } })
+	end)
+
+	suite:case("measure items with ratios no more often the deeper they are nested", function(assert)
+		--- The measure calls of a leaf below this many containers with the style.
+		const function callsIn(depth: number, style: Flow.StyleInput): number
+			local calls = 0
+			const words = text("HHH HHHH HH")
+			local node = Node.new()
+			node:setMeasure(function(knownWidth, knownHeight, availableWidth, availableHeight)
+				calls += 1
+				return words(knownWidth, knownHeight, availableWidth, availableHeight)
+			end)
+			for _ = 1, depth do
+				node = Node.new(style, { node })
+			end
+			Flow.computeLayout(Node.new(nil, { node }), { width = 400, height = 400 })
+			return calls
+		end
+		for name, style in
+			{
+				row = { aspectRatio = 2, height = 50 },
+				column = { aspectRatio = 2, height = 50, flexDirection = "column", alignItems = "flex-start" },
+				wrappingColumn = { aspectRatio = 2, flexDirection = "column", flexWrap = "wrap" },
+			} :: { [string]: Flow.StyleInput }
+		do
+			assert.eq(callsIn(12, style), callsIn(6, style), name)
+		end
+	end)
+
 	suite:case("measure the width of a column from the heights of its items before they grow", function(assert)
 		const item: Spec = { style = { aspectRatio = 1, flexGrow = 1 } }
 		const column: Spec = { style = { height = 220, flexDirection = "column" }, children = { item } }
