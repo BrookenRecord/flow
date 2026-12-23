@@ -78,10 +78,6 @@ const function isAuto(length: Length): boolean
 	return length.z == KIND_AUTO
 end
 
-const function isPercentage(length: Length): boolean
-	return length.z == KIND_PERCENT
-end
-
 --- Whether the length is one of the sizing keywords, which the parent of a box resolves.
 const function isSizingKeyword(length: Length): boolean
 	return length.z >= KIND_MIN_CONTENT
@@ -121,7 +117,6 @@ return table.freeze({
 	parse = parse,
 	tryParse = tryParse,
 	isAuto = isAuto,
-	isPercentage = isPercentage,
 	isSizingKeyword = isSizingKeyword,
 	resolve = resolve,
 	resolvePair = resolvePair,

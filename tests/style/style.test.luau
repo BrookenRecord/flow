@@ -47,7 +47,6 @@ const DEFAULTS: Fields = {
 	borderStart = vector.zero,
 	borderEnd = vector.zero,
 	hasSizingKeyword = false,
-	dependsOnParentWidth = false,
 	container = {
 		flexDirection = "row",
 		flexWrap = "nowrap",
@@ -199,31 +198,8 @@ const EXTENTS = {
 }
 const BORDERS = { "border", "borderTop", "borderRight", "borderBottom", "borderLeft" }
 
---- The longhands whose percentages, or `stretch`, resolve against the width of the parent.
-const WIDTH_BASED = {
-	"width",
-	"minWidth",
-	"maxWidth",
-	"flexBasis",
-	"left",
-	"right",
-	"marginTop",
-	"marginRight",
-	"marginBottom",
-	"marginLeft",
-	"paddingTop",
-	"paddingRight",
-	"paddingBottom",
-	"paddingLeft",
-}
-
 --- Changes the parsed value of one longhand, wherever the parsed style keeps it.
 const function setParsed(fields: Fields, longhand: string, value: unknown)
-	if table.find(WIDTH_BASED, longhand) then
-		const length = value :: vector
-		fields.dependsOnParentWidth = Length.isPercentage(length)
-			or ((longhand == "width" or longhand == "flexBasis") and length == Length.STRETCH)
-	end
 	if const part = BORDER_PARTS[longhand] then
 		const old = fields[part.field] :: vector
 		fields[part.field] = old - old * part.unit + part.unit * (value :: number)
@@ -291,12 +267,7 @@ test.suite("Style.parse", function(suite)
 			for field, value in fields do
 				if type(value) == "table" then
 					checkCovered(value :: Fields)
-				elseif
-					field ~= "borderStart"
-					and field ~= "borderEnd"
-					and field ~= "hasSizingKeyword"
-					and field ~= "dependsOnParentWidth"
-				then
+				elseif field ~= "borderStart" and field ~= "borderEnd" and field ~= "hasSizingKeyword" then
 					assert.that(covered[field] == true, `{field} has no case`)
 				end
 			end
