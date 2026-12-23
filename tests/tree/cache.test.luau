@@ -75,12 +75,13 @@ test.suite("Cached layouts", function(suite)
 	suite:case("also serve a root that is measured itself", function(assert)
 		const root = label("a", "HH HH")
 		Flow.computeLayout(root, { width = 30 })
-		assert.eq(taken(), { a = 1 })
+		-- For the width, and then at that width.
+		assert.eq(taken(), { a = 2 })
 		Flow.computeLayout(root, { width = 30 })
 		assert.eq(taken(), {})
 		root:markDirty()
 		Flow.computeLayout(root, { width = 30 })
-		assert.eq(taken(), { a = 1 })
+		assert.eq(taken(), { a = 2 })
 	end)
 
 	suite:case("make a change measure only the nodes on its path", function(assert)
@@ -139,6 +140,35 @@ test.suite("Cached layouts", function(suite)
 		Flow.computeLayout(root, { width = 20 })
 		assert.eq(sizeOf(node), { 20, 30 })
 		assert.eq(taken(), { a = 1 }, "only the full layout")
+	end)
+
+	suite:case("allocate nothing when a root without a width is laid out again", function(assert)
+		local measured = 0
+		const node = Node.new({ width = "50%" })
+		const measure = text("HH HH")
+		node:setMeasure(function(...)
+			measured += 1
+			return measure(...)
+		end)
+		const root = Node.new({}, { Node.new({ flexDirection = "column" }, { node }), Node.new({ width = 10 }) })
+		const windows: { Flow.LayoutOptions } = { { width = 30 }, { width = 60 } }
+		for _ = 1, 3 do
+			for _, window in windows do
+				Flow.computeLayout(root, window)
+			end
+		end
+		measured = 0
+		const before = gcinfo()
+		for _ = 1, 100 do
+			for _, window in windows do
+				Flow.computeLayout(root, window)
+				-- Clean, so all of it comes from the cache.
+				Flow.computeLayout(root, window)
+			end
+		end
+		assert.eq(gcinfo() - before, 0)
+		-- Of two windows in turn, each needs its full layout again, and no measurement.
+		assert.eq(measured, 200)
 	end)
 end)
 

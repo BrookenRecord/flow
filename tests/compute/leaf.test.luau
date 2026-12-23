@@ -51,6 +51,14 @@ const function recorder(width: number, height: number): (Flow.MeasureFunction, {
 	return measure, calls
 end
 
+--- What a layout of a node without children first passes to its measure function, as text. A root without a width is
+--- then measured again, at the width that this one gave.
+const function firstCall(style: Flow.StyleInput, options: Flow.LayoutOptions?): string
+	const measure, calls = recorder(1, 1)
+	Flow.computeLayout(leaf(style, measure), options)
+	return calls[1]
+end
+
 test.suite("Leaf measuring", function(suite)
 	suite:case("wraps padded text inside its padding", function(assert)
 		-- 50 wide leaves 30 for text, so the third word needs a second line.
@@ -64,75 +72,62 @@ test.suite("Leaf measuring", function(suite)
 	end)
 
 	suite:case("passes decided sizes as known, of the content box and after clamping", function(assert)
-		const function argumentsFor(style: Flow.StyleInput, options: Flow.LayoutOptions?): { string }
-			const measure, calls = recorder(1, 1)
-			Flow.computeLayout(leaf(style, measure), options)
-			return calls
-		end
-		assert.eq(argumentsFor({}), { "nil nil max-content max-content" })
-		assert.eq(argumentsFor({}, { width = "min-content", height = 70 }), { "nil nil min-content 70" })
-		assert.eq(argumentsFor({ width = 100, maxWidth = 80, minHeight = 60, height = 5 }), { "80 60 80 60" })
+		assert.eq(firstCall({}), "nil nil max-content max-content")
+		assert.eq(firstCall({}, { width = "min-content", height = 70 }), "nil nil min-content 70")
+		assert.eq(firstCall({ width = 100, maxWidth = 80, minHeight = 60, height = 5 }), "80 60 80 60")
 		const padded: Flow.StyleInput =
 			{ width = 100, padding = 10, border = 2, overflowY = "scroll", scrollbarWidth = 6 }
-		assert.eq(argumentsFor(padded, { height = 50 }), { "70 nil 70 26" })
+		assert.eq(firstCall(padded, { height = 50 }), "70 nil 70 26")
 	end)
 
 	suite:case("reserves no room for scrollbars when overflow is hidden", function(assert)
-		const measure, calls = recorder(10, 10)
-		const node = leaf({ overflow = "hidden", scrollbarWidth = 15 }, measure)
-		assert.eq(sizeOf(node, { width = 100, height = 100 }), { 10, 10 })
-		assert.eq(calls, { "nil nil 100 100" })
+		const style: Flow.StyleInput = { overflow = "hidden", scrollbarWidth = 15 }
+		assert.eq(sizeOf(leaf(style, fixed(10, 10)), { width = 100, height = 100 }), { 10, 10 })
+		assert.eq(firstCall(style, { width = 100, height = 100 }), "nil nil 100 100")
 	end)
 
 	suite:case("never passes negative sizes", function(assert)
-		const measure, calls = recorder(0, 0)
-		Flow.computeLayout(leaf({ width = 5, overflow = "scroll", scrollbarWidth = 15 }, measure), { height = 5 })
-		Flow.computeLayout(leaf({ height = 5, overflow = "scroll", scrollbarWidth = 15 }, measure))
-		assert.eq(calls, { "0 nil 0 0", "nil 0 max-content 0" })
+		assert.eq(firstCall({ width = 5, overflow = "scroll", scrollbarWidth = 15 }, { height = 5 }), "0 nil 0 0")
+		assert.eq(firstCall({ height = 5, overflow = "scroll", scrollbarWidth = 15 }), "nil 0 max-content 0")
 	end)
 
 	suite:case("limits definite space to the node's minimum and maximum", function(assert)
 		assert.eq(sizeOf(leaf({ maxWidth = 30 }, text("HH HH")), { width = 100 }), { 30, 20 })
-		const measure, calls = recorder(0, 0)
 		const limits: Flow.StyleInput = { minWidth = 70, minHeight = 60, maxWidth = 90, maxHeight = 80 }
-		for _, space in { { 40, 30 }, { 75, 65 }, { 100, 100 } } do
-			Flow.computeLayout(leaf(limits, measure), { width = space[1], height = space[2] })
-		end
-		assert.eq(calls, { "nil nil 70 60", "nil nil 75 65", "nil nil 90 80" })
+		assert.eq(firstCall(limits, { width = 40, height = 30 }), "nil nil 70 60")
+		assert.eq(firstCall(limits, { width = 75, height = 65 }), "nil nil 75 65")
+		assert.eq(firstCall(limits, { width = 100, height = 100 }), "nil nil 90 80")
 	end)
 
 	suite:case("lets the minimum beat the maximum for the space too", function(assert)
-		const measure, calls = recorder(0, 0)
 		const limits: Flow.StyleInput = { minWidth = 100, maxWidth = 50, minHeight = 80, maxHeight = 40 }
 		for _, space in { 30, 70, 200 } do
-			Flow.computeLayout(leaf(limits, measure), { width = space, height = space })
+			assert.eq(firstCall(limits, { width = space, height = space }), "nil nil 100 80")
 		end
-		Flow.computeLayout(leaf(limits, measure))
-		assert.eq(calls, table.create(4, "nil nil 100 80"))
+		assert.eq(firstCall(limits), "nil nil 100 80")
 	end)
 
 	suite:case("lets the maximum replace max-content", function(assert)
 		const words = "HH HH HH HH"
 		assert.eq(sizeOf(leaf({ maxWidth = 50 }, text(words))), { 50, 20 })
 		assert.eq(sizeOf(leaf({ maxWidth = 50, padding = 10 }, text(words))), { 50, 60 })
-		const measure, calls = recorder(0, 0)
-		Flow.computeLayout(leaf({ maxHeight = 50, padding = 10 }, measure))
-		Flow.computeLayout(leaf({ maxWidth = 5, minHeight = 50, padding = 10 }, measure))
-		assert.eq(calls, { "nil nil max-content 30", "nil nil 0 max-content" })
+		assert.eq(firstCall({ maxHeight = 50, padding = 10 }), "nil nil max-content 30")
+		assert.eq(firstCall({ maxWidth = 5, minHeight = 50, padding = 10 }), "nil nil 0 max-content")
 	end)
 
 	suite:case("lets a minimum larger than the insets replace min-content", function(assert)
 		const smallest: Flow.LayoutOptions = { width = "min-content", height = "min-content" }
 		assert.eq(sizeOf(leaf({ minWidth = 70 }, text("HH HH HH HH")), smallest), { 70, 20 })
-		const measure, calls = recorder(0, 0)
-		Flow.computeLayout(leaf({ minHeight = 50, padding = 10 }, measure), smallest)
-		Flow.computeLayout(leaf({ minWidth = 20, maxHeight = 50, padding = 10 }, measure), smallest)
-		assert.eq(calls, { "nil nil min-content 30", "nil nil min-content min-content" })
+		assert.eq(firstCall({ minHeight = 50, padding = 10 }, smallest), "nil nil min-content 30")
+		assert.eq(
+			firstCall({ minWidth = 20, maxHeight = 50, padding = 10 }, smallest),
+			"nil nil min-content min-content"
+		)
 	end)
 
 	suite:case("compares each side's minimum with the insets of that side", function(assert)
 		const smallest: Flow.LayoutOptions = { width = "min-content", height = "min-content" }
-		const measure, calls = recorder(0, 0)
+		const calls: { string } = {}
 		-- 30 exceeds the insets of only one side: the vertical ones first, then the horizontal ones.
 		for _, padding in { { 20, 5 }, { 5, 20 } } do
 			const style: Flow.StyleInput = {
@@ -143,7 +138,7 @@ test.suite("Leaf measuring", function(suite)
 				paddingTop = padding[2],
 				paddingBottom = padding[2],
 			}
-			Flow.computeLayout(leaf(style, measure), smallest)
+			table.insert(calls, firstCall(style, smallest))
 		end
 		assert.eq(calls, { "nil nil min-content 20", "nil nil 20 min-content" })
 	end)
@@ -152,10 +147,8 @@ test.suite("Leaf measuring", function(suite)
 		const exact: Flow.LayoutOptions = { rounding = false }
 		assert.eq(sizeOf(leaf({}, fixed(10 + 1 / 1000, 1 / 128)), exact), { 10 + 1 / 64, 1 / 64 })
 		assert.eq(sizeOf(leaf({}, fixed(10 + 3 / 64, 7)), exact), { 10 + 3 / 64, 7 })
-		const measure, calls = recorder(0, 0)
-		Flow.computeLayout(leaf({ width = 10.01, maxHeight = 10.02 }, measure))
-		Flow.computeLayout(leaf({ height = 10.01 }, measure), { width = 10.02 })
-		assert.eq(calls, { "10.015625 nil 10.015625 10.015625", "nil 10.015625 10.015625 10.015625" })
+		assert.eq(firstCall({ width = 10.01, maxHeight = 10.02 }), "10.015625 nil 10.015625 10.015625")
+		assert.eq(firstCall({ height = 10.01 }, { width = 10.02 }), "nil 10.015625 10.015625 10.015625")
 	end)
 
 	suite:case("keeps the known size for the box and the real one for overflow", function(assert)

@@ -121,9 +121,10 @@ test.suite("Flow.computeLayout", function(suite)
 
 	suite:case("takes margins from the available space and resolves them against the width", function(assert)
 		const node = Node.new({ marginLeft = 1, marginTop = "2%", marginRight = "10%", marginBottom = "5%" })
-		local space = ""
+		-- The width is measured first, in the available space.
+		local space: string? = nil
 		node:setMeasure(function(_, _, availableWidth, availableHeight)
-			space = `{availableWidth} {availableHeight}`
+			space = space or `{availableWidth} {availableHeight}`
 			return 0, 0
 		end)
 		Flow.computeLayout(node, { width = 200, height = 100 })
