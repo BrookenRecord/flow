@@ -322,6 +322,30 @@ const trees: { harness.Tree } = {
 			},
 		},
 	},
+	-- Padding and border are part of the base size only where the style sets a minimum. Chrome always counts them, and gives
+	-- the first item 60 rather than 50 pixels.
+	{
+		name = "grow_from_border",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start", height = 50, width = 100 },
+			children = {
+				{ style = { aspectRatio = 2, borderBottom = 10, flexGrow = 1 } },
+				{ style = { flexGrow = 1 } },
+			},
+		},
+	},
+	{
+		name = "grow_from_border_min_height",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start", height = 50, width = 100 },
+			children = {
+				{ style = { aspectRatio = 2, borderBottom = 10, flexGrow = 1, minHeight = 1 } },
+				{ style = { flexGrow = 1 } },
+			},
+		},
+	},
 	-- The items of a column flex from their widths without the heights in their styles.
 	{
 		name = "column_shrink",

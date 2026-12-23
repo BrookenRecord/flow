@@ -261,6 +261,26 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	grow_from_border = {
+		children = {
+			{ borderBottom = 10, height = 30, width = 60, x = 0, y = 0 },
+			{ height = 0, width = 40, x = 60, y = 0 },
+		},
+		height = 50,
+		width = 100,
+		x = 0,
+		y = 0,
+	},
+	grow_from_border_min_height = {
+		children = {
+			{ borderBottom = 10, height = 30, width = 60, x = 0, y = 0 },
+			{ height = 0, width = 40, x = 60, y = 0 },
+		},
+		height = 50,
+		width = 100,
+		x = 0,
+		y = 0,
+	},
 	column_shrink = {
 		children = { { height = 10, width = 20, x = 0, y = 0 } },
 		height = 10,

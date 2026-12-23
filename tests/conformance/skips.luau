@@ -25,6 +25,11 @@ const LINE_COUNT_WRAP = "Flow follows CSS Flexbox 2 and divides the cross space 
 -- cannot make it wider than its width. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
 const RATIO_OWN_WIDTH = "Flow follows CSS Sizing 4, where a box with an aspect ratio and a definite height keeps its "
 	.. "own width, while Chrome 156 lets its content make it wider"
+-- CSS Sizing 4, 4.4: the definite minimum and maximum sizes in the style pass through the aspect ratio. Padding and border
+-- are neither. WebKit and Gecko leave them out of the flex base size as well.
+-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
+const RATIO_PADDING_BASE = "Flow follows CSS Sizing 4, 4.4, where only minimum and maximum sizes pass through the "
+	.. "aspect ratio, while Chrome 156 also passes padding and border into the flex base size"
 -- CSS Box Alignment 3 and CSS Flexbox 1, 4.1: the static position of an absolute child is where it would be as the sole
 -- item, so `safe` in `justify-content` keeps one that overflows at the start.
 -- https://www.w3.org/TR/css-align-3/#overflow-values https://www.w3.org/TR/css-flexbox-1/#abspos-items
@@ -148,10 +153,14 @@ const skips: { [string]: { [string]: string } } = {
 
 		random_1614_1 = TRUNCATION,
 		random_2243_1 = TRUNCATION,
+		random_1553_1 = RATIO_PADDING_BASE,
 	},
 	balance = {
 		line_count_cross_space_wrap = LINE_COUNT_WRAP,
 		line_count_cross_space_wrap_reverse = LINE_COUNT_WRAP,
+	},
+	ratioItems = {
+		grow_from_border = RATIO_PADDING_BASE,
 	},
 }
 

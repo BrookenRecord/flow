@@ -841,9 +841,10 @@ const function determineBaseSizes(
 		const ratio = if cross and hasDefiniteCross then anyRatio else nil
 		-- The limits of the cross axis, converted through the aspect ratio. They apply to sizes that the content decides, and
 		-- not to one that is definite. The limits of the main axis itself come after them, on the hypothetical main size.
-		-- The smallest size that a border box can have, its padding and border, counts as a minimum here, as in Chrome.
-		-- Gecko counts it in the automatic minimum size, and WebKit does not. Both count it in the base size only
-		-- where the style sets a minimum.
+		-- The smallest size that a border box can have, its padding and border, counts as a minimum in the automatic
+		-- minimum size, as in Chrome and Gecko. It is not a minimum in the style, which is all that the specification
+		-- transfers, so the base size counts it only where the style sets a minimum too, as in WebKit and Gecko. Chrome
+		-- always does.
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
 		local fromLowestCross, fromHighestCross = -math.huge, math.huge
 		if anyRatio then
@@ -924,7 +925,8 @@ const function determineBaseSizes(
 
 		if isFromContent and anyRatio then
 			-- Part of the base size, so that flexing starts there and can go past them.
-			base = clamp(base, fromLowestCross, fromHighestCross)
+			const lowest = if items.minCross[index] == -math.huge then -math.huge else fromLowestCross
+			base = clamp(base, lowest, fromHighestCross)
 		end
 		-- The specification lets padding and border make the inner base size negative. Chrome does not.
 		base = math.max(base, insetMain)

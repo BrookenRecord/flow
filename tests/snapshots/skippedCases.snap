@@ -33,6 +33,8 @@ aspectRatio.random_1489_1
 aspectRatio.random_1502_1
 	root: expected width 450, got 120
 	root: expected scrollWidth 0, got 330
+aspectRatio.random_1553_1
+	root.children[1]: expected width 8, got 0
 aspectRatio.random_1559_1
 	root: expected scrollHeight 7, got 0
 aspectRatio.random_1571_1
@@ -280,6 +282,11 @@ flex.aspect_ratio_flex_row_fill_max_height__content_box_ltr
 	root.children[1]: expected height 20, got 60
 flex.aspect_ratio_flex_row_fill_max_height__content_box_rtl
 	root.children[1]: expected height 20, got 60
+ratioItems.grow_from_border
+	root.children[1]: expected width 60, got 50
+	root.children[1]: expected height 30, got 25
+	root.children[2]: expected x 60, got 50
+	root.children[2]: expected width 40, got 50
 scroll.column_reverse_visible
 	root.children[1]: expected scrollHeight 0, got 60
 scroll.empty_item_margin_visible
