@@ -178,9 +178,106 @@ test.suite("Conformance harness", function(suite)
 		const skips = { example = "reason" }
 		assert.eq(check(right, skips), "This case passes: remove it from the skip list")
 		assert.eq(check(wrong, skips), nil)
-		assert.eq(check(unsupported, skips), nil)
+		-- An error does not count as the expected failure.
+		assert.strContains(check(unsupported, skips) or "", 'Unknown style property "nonsense"')
 		assert.eq(harness.createChecks({ right }, skips)[1].isSkipped, true)
 		assert.eq(harness.createChecks({ right }, {})[1].isSkipped, false)
+	end)
+
+	suite:case("expects cases with an unsupported feature to raise the error for it", function(assert)
+		const skips: { [string]: string } = { example = "reason" }
+		const function checkUnsupported(input: harness.Input, x: number): string?
+			const case = createCase(input, { x = x, y = 6, width = 30, height = 20 })
+			return harness.createChecks({ case }, skips, nil, { reason = true })[1].run()
+		end
+		for _, style in
+			{ { display = "block" }, { display = "grid" }, { gridRowStart = 1 } } :: { { [string]: unknown } }
+		do
+			assert.eq(checkUnsupported({ style = style }, 5), nil)
+			assert.eq(checkUnsupported({ style = {}, children = { { style = style } } }, 5), nil)
+		end
+		-- Neither another error nor a layout is what the skip says.
+		const others: { { style: { [string]: unknown }, problem: string } } = {
+			{ style = { display = "inline" }, problem = 'got "inline"' },
+			{ style = { nonsense = 1 }, problem = 'Unknown style property "nonsense"' },
+			{ style = { width = "block" }, problem = "Expected width to be " },
+		}
+		for _, other in others do
+			assert.strContains(checkUnsupported({ style = other.style }, 5) or "", other.problem)
+		end
+		assert.eq(
+			checkUnsupported({ style = { writingMode = "vertical-lr" } }, 5),
+			"Error: The harness supports writing modes only for text"
+		)
+		assert.eq(
+			checkUnsupported(BOX, 0),
+			"This case lays out, but its skip says that Flow does not support it:\nroot: expected x 0, got 5"
+		)
+		assert.eq(checkUnsupported(BOX, 5), "This case passes: remove it from the skip list")
+
+		const case = createCase(BOX, { x = 0, y = 6, width = 30, height = 20 })
+		const function isUnsupported(skipped: { [string]: string }): boolean
+			return harness.createChecks({ case }, skipped, nil, { reason = true })[1].isUnsupported
+		end
+		assert.eq(
+			{ isUnsupported(skips), isUnsupported({ example = "other" }), isUnsupported({}) },
+			{ true, false, false }
+		)
+	end)
+
+	suite:case("tells how a case differs, whether it is skipped or not", function(assert)
+		const right = createCase(BOX, { x = 5, y = 6, width = 30, height = 20 })
+		const wrong = createCase(BOX, { x = 0, y = 6, width = 30, height = 20 })
+		for _, skips in { {}, { example = "reason" } } :: { { [string]: string } } do
+			assert.eq(harness.createChecks({ right }, skips)[1].findDifferences(), nil)
+			assert.eq(harness.createChecks({ wrong }, skips)[1].findDifferences(), "root: expected x 0, got 5")
+			assert.eq(harness.createChecks({ wrong }, {}, skips)[1].findDifferences(), "root: expected x 0, got 5")
+		end
+	end)
+
+	suite:case("compares margins, padding and borders where they are recorded", function(assert)
+		const EDGES: { [string]: number } = {
+			marginLeft = 1,
+			marginTop = 2,
+			marginRight = 3,
+			marginBottom = 4,
+			paddingLeft = 5,
+			paddingTop = 6,
+			paddingRight = 7,
+			paddingBottom = 8,
+			borderLeft = 9,
+			borderTop = 10,
+			borderRight = 11,
+			borderBottom = 12,
+		}
+		const function checkEdges(edges: { [string]: number }, leavesOutZeros: boolean): string?
+			const expected: { [string]: unknown } = { x = 1, y = 2, width = 32, height = 36 }
+			for name, value in edges do
+				expected[name] = value
+			end
+			return check({
+				name = "example",
+				rounding = false,
+				viewport = { width = "max-content" :: "max-content", height = "max-content" :: "max-content" },
+				input = { style = EDGES },
+				expected = (expected :: unknown) :: harness.Expected,
+				leavesOutZeros = leavesOutZeros,
+			})
+		end
+		for _, leavesOutZeros in { false, true } do
+			assert.eq(checkEdges(EDGES, leavesOutZeros), nil)
+			for name, value in EDGES do
+				const edges = table.clone(EDGES)
+				edges[name] = value + 1
+				assert.eq(checkEdges(edges, leavesOutZeros), `root: expected {name} {value + 1}, got {value}`)
+				-- One that is left out is 0 or not recorded, depending on the case.
+				edges[name] = nil
+				assert.eq(
+					checkEdges(edges, leavesOutZeros),
+					if leavesOutZeros then `root: expected {name} 0, got {value}` else nil
+				)
+			end
+		end
 	end)
 
 	suite:case(
@@ -242,7 +339,7 @@ test.suite("Conformance harness", function(suite)
 						scrollWidth = scrollWidth,
 						children = { { x = x, y = 0, width = 80, height = 10 } },
 					},
-					hasEveryScrollSize = true,
+					leavesOutZeros = true,
 				}
 			end
 			assert.eq(checkScroll(recorded(0, nil)), nil)

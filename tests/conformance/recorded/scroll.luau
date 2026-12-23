@@ -10,6 +10,10 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = { { height = 30, width = 80, x = 5, y = 5 } },
 				height = 20,
+				paddingBottom = 5,
+				paddingLeft = 5,
+				paddingRight = 5,
+				paddingTop = 5,
 				scrollHeight = 15,
 				scrollWidth = 35,
 				width = 50,
@@ -27,6 +31,10 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = { { height = 30, width = 80, x = 5, y = 5 } },
 				height = 20,
+				paddingBottom = 5,
+				paddingLeft = 5,
+				paddingRight = 5,
+				paddingTop = 5,
 				scrollHeight = 15,
 				scrollWidth = 35,
 				width = 50,
@@ -44,6 +52,10 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = { { height = 30, width = 80, x = 5, y = 5 } },
 				height = 20,
+				paddingBottom = 5,
+				paddingLeft = 5,
+				paddingRight = 5,
+				paddingTop = 5,
 				scrollHeight = 20,
 				scrollWidth = 40,
 				width = 50,
@@ -61,6 +73,10 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = { { height = 30, width = 80, x = 5, y = 5 } },
 				height = 20,
+				paddingBottom = 5,
+				paddingLeft = 5,
+				paddingRight = 5,
+				paddingTop = 5,
 				scrollHeight = 35,
 				scrollWidth = 55,
 				width = 50,
@@ -76,8 +92,16 @@ const layouts: { [string]: harness.Expected } = {
 	border_scrollbar_ltr = {
 		children = {
 			{
+				borderBottom = 3,
+				borderLeft = 3,
+				borderRight = 3,
+				borderTop = 3,
 				children = { { height = 10, width = 80, x = 5, y = 5 } },
 				height = 40,
+				paddingBottom = 2,
+				paddingLeft = 2,
+				paddingRight = 2,
+				paddingTop = 2,
 				scrollHeight = 0,
 				scrollWidth = 55,
 				width = 50,
@@ -93,8 +117,16 @@ const layouts: { [string]: harness.Expected } = {
 	border_scrollbar_rtl = {
 		children = {
 			{
+				borderBottom = 3,
+				borderLeft = 3,
+				borderRight = 3,
+				borderTop = 3,
 				children = { { height = 10, width = 80, x = -35, y = 5 } },
 				height = 40,
+				paddingBottom = 2,
+				paddingLeft = 2,
+				paddingRight = 2,
+				paddingTop = 2,
 				scrollHeight = 0,
 				scrollWidth = 55,
 				width = 50,
@@ -109,7 +141,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	negative_margins_visible = {
 		children = {
-			{ children = { { height = 10, width = 30, x = -20, y = -5 } }, height = 20, width = 50, x = 0, y = 0 },
+			{
+				children = { { height = 10, marginLeft = -20, marginTop = -5, width = 30, x = -20, y = -5 } },
+				height = 20,
+				width = 50,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 200,
 		width = 200,
@@ -121,6 +159,10 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = { { height = 10, width = 80, x = -35, y = 5 } },
 				height = 20,
+				paddingBottom = 5,
+				paddingLeft = 5,
+				paddingRight = 5,
+				paddingTop = 5,
 				scrollHeight = 0,
 				scrollWidth = 35,
 				width = 50,
@@ -162,7 +204,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	negative_margins_hidden = {
 		children = {
-			{ children = { { height = 10, width = 30, x = -20, y = -5 } }, height = 20, width = 50, x = 0, y = 0 },
+			{
+				children = { { height = 10, marginLeft = -20, marginTop = -5, width = 30, x = -20, y = -5 } },
+				height = 20,
+				width = 50,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 200,
 		width = 200,
@@ -174,6 +222,10 @@ const layouts: { [string]: harness.Expected } = {
 			{
 				children = { { height = 10, width = 80, x = -35, y = 5 } },
 				height = 20,
+				paddingBottom = 5,
+				paddingLeft = 5,
+				paddingRight = 5,
+				paddingTop = 5,
 				scrollHeight = 0,
 				scrollWidth = 40,
 				width = 50,
@@ -394,7 +446,7 @@ const layouts: { [string]: harness.Expected } = {
 	before_corner_left_hidden = {
 		children = {
 			{
-				children = { { height = 30, width = 30, x = -40, y = 0 } },
+				children = { { height = 30, marginLeft = -40, width = 30, x = -40, y = 0 } },
 				height = 20,
 				scrollHeight = 10,
 				scrollWidth = 0,
@@ -411,7 +463,7 @@ const layouts: { [string]: harness.Expected } = {
 	before_corner_row_reverse_hidden = {
 		children = {
 			{
-				children = { { height = 30, width = 30, x = 60, y = 0 } },
+				children = { { height = 30, marginRight = -40, width = 30, x = 60, y = 0 } },
 				height = 20,
 				scrollHeight = 10,
 				scrollWidth = 0,
@@ -428,7 +480,7 @@ const layouts: { [string]: harness.Expected } = {
 	before_corner_wrap_reverse_hidden = {
 		children = {
 			{
-				children = { { height = 10, width = 80, x = 0, y = 40 } },
+				children = { { height = 10, marginBottom = -30, width = 80, x = 0, y = 40 } },
 				height = 20,
 				scrollHeight = 0,
 				scrollWidth = 30,
@@ -445,7 +497,7 @@ const layouts: { [string]: harness.Expected } = {
 	before_corner_left_scroll = {
 		children = {
 			{
-				children = { { height = 30, width = 30, x = -40, y = 0 } },
+				children = { { height = 30, marginLeft = -40, width = 30, x = -40, y = 0 } },
 				height = 20,
 				scrollHeight = 25,
 				scrollWidth = 0,
@@ -462,7 +514,7 @@ const layouts: { [string]: harness.Expected } = {
 	before_corner_row_reverse_scroll = {
 		children = {
 			{
-				children = { { height = 30, width = 30, x = 45, y = 0 } },
+				children = { { height = 30, marginRight = -40, width = 30, x = 45, y = 0 } },
 				height = 20,
 				scrollHeight = 25,
 				scrollWidth = 0,
@@ -479,7 +531,7 @@ const layouts: { [string]: harness.Expected } = {
 	before_corner_wrap_reverse_scroll = {
 		children = {
 			{
-				children = { { height = 10, width = 80, x = 0, y = 25 } },
+				children = { { height = 10, marginBottom = -30, width = 80, x = 0, y = 25 } },
 				height = 20,
 				scrollHeight = 0,
 				scrollWidth = 45,
@@ -547,7 +599,13 @@ const layouts: { [string]: harness.Expected } = {
 	},
 	empty_item_margin_visible = {
 		children = {
-			{ children = { { height = 0, width = 80, x = 0, y = 0 } }, height = 20, width = 50, x = 0, y = 0 },
+			{
+				children = { { height = 0, marginBottom = 30, width = 80, x = 0, y = 0 } },
+				height = 20,
+				width = 50,
+				x = 0,
+				y = 0,
+			},
 		},
 		height = 200,
 		width = 200,
@@ -574,7 +632,7 @@ const layouts: { [string]: harness.Expected } = {
 	empty_item_margin_hidden = {
 		children = {
 			{
-				children = { { height = 0, width = 80, x = 0, y = 0 } },
+				children = { { height = 0, marginBottom = 30, width = 80, x = 0, y = 0 } },
 				height = 20,
 				scrollHeight = 10,
 				scrollWidth = 30,
@@ -722,7 +780,20 @@ const layouts: { [string]: harness.Expected } = {
 	text = {
 		children = {
 			{
-				children = { { height = 16, scrollHeight = 0, scrollWidth = 33, width = 30, x = 0, y = 0 } },
+				children = {
+					{
+						height = 16,
+						paddingBottom = 3,
+						paddingLeft = 3,
+						paddingRight = 3,
+						paddingTop = 3,
+						scrollHeight = 0,
+						scrollWidth = 33,
+						width = 30,
+						x = 0,
+						y = 0,
+					},
+				},
 				height = 16,
 				scrollHeight = 0,
 				scrollWidth = 13,
@@ -739,7 +810,20 @@ const layouts: { [string]: harness.Expected } = {
 	text_rtl = {
 		children = {
 			{
-				children = { { height = 16, scrollHeight = 0, scrollWidth = 36, width = 30, x = 0, y = 0 } },
+				children = {
+					{
+						height = 16,
+						paddingBottom = 3,
+						paddingLeft = 3,
+						paddingRight = 3,
+						paddingTop = 3,
+						scrollHeight = 0,
+						scrollWidth = 36,
+						width = 30,
+						x = 0,
+						y = 0,
+					},
+				},
 				height = 16,
 				width = 50,
 				x = 0,
@@ -759,6 +843,8 @@ const layouts: { [string]: harness.Expected } = {
 					{ height = 30.75, width = 40.5, x = 30.25, y = 10.125 },
 				},
 				height = 20.5,
+				marginLeft = 0.375,
+				marginTop = 0.25,
 				scrollHeight = 20,
 				scrollWidth = 30,
 				width = 50.25,

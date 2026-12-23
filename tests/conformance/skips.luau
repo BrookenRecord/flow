@@ -9,6 +9,9 @@
 
 const BLOCK = "Needs block layout"
 const GRID = "Needs grid layout"
+--- The reasons for which Flow has to reject a case's style. Under any other reason a case has to lay out.
+const UNSUPPORTED: { [string]: boolean } = { [BLOCK] = true, [GRID] = true }
+
 -- Chrome recorded the text of these cases in a flex container, where it is an anonymous item that stretches to the height
 -- from the aspect ratio. A leaf with an aspect ratio grows with its content instead, as a block does.
 const TEXT_ITEM = "Needs the text node to be a flex container, whose text stretches to the height from the aspect ratio"
@@ -194,4 +197,5 @@ const scrollSizes: { [string]: { [string]: string } } = {
 return table.freeze({
 	cases = skips,
 	scrollSizes = scrollSizes,
+	unsupported = UNSUPPORTED,
 })

@@ -1,6 +1,7 @@
 --- Runs recorded test cases: builds each tree through Flow's public API, lays it out, and compares the result with
---- Chrome's. Checks positions, sizes and scroll sizes with the tolerance of Taffy's runner, `tests/xml.rs`. Positions are
---- compared from the parent, which is where Flow measures them from.
+--- Chrome's. Checks positions, sizes and scroll sizes with the tolerance of Taffy's runner, `tests/xml.rs`, and the used
+--- margins, padding and borders where the recording has them. Positions are compared from the parent, which is where Flow
+--- measures them from.
 
 const Flow = require("../../src")
 const text = require("../support/text")
@@ -25,6 +26,19 @@ export type Expected = {
 	--- How far the node can be scrolled: `scrollWidth - clientWidth` in a browser, and the same for the height.
 	read scrollWidth: number?,
 	read scrollHeight: number?,
+	--- The used margins, padding and borders. Taffy does not record them.
+	read marginLeft: number?,
+	read marginTop: number?,
+	read marginRight: number?,
+	read marginBottom: number?,
+	read paddingLeft: number?,
+	read paddingTop: number?,
+	read paddingRight: number?,
+	read paddingBottom: number?,
+	read borderLeft: number?,
+	read borderTop: number?,
+	read borderRight: number?,
+	read borderBottom: number?,
 	--- The sizes of a grid's tracks, such as `"40px 12.5px"`. Nothing compares them, so a case that has them always fails.
 	read resolvedRows: string?,
 	read resolvedColumns: string?,
@@ -37,10 +51,10 @@ export type Case = {
 	read viewport: { read width: Flow.AvailableSpace, read height: Flow.AvailableSpace },
 	read input: Input,
 	read expected: Expected,
-	--- Whether `expected` gives the scroll sizes of every node, leaving out only those that are 0 on both axes. Chrome
-	--- gives them in whole pixels, so they are compared with a layout that rounds. Taffy records them only for scroll
-	--- containers.
-	read hasEveryScrollSize: boolean?,
+	--- Whether `expected` gives the scroll sizes, margins, padding and borders of every node, leaving out only those that
+	--- are 0. Chrome gives scroll sizes in whole pixels, so they are compared with a layout that rounds. Taffy records
+	--- them only for scroll containers.
+	read leavesOutZeros: boolean?,
 }
 
 --- A tree for `lute run recordChrome` to lay out in Chrome, in a window of the given size, which becomes a case.
@@ -51,12 +65,16 @@ export type Tree = {
 }
 
 --- The test of one case. `run` returns what went wrong, or nil.
+--- `isUnsupported` says that a skipped case is expected to raise an error, because it uses a feature that Flow lacks.
 --- `isScrollSkipped` says that only the scroll sizes of the case are expected to differ.
+--- `findDifferences` returns every way in which the case differs from Chrome, also where a skip expects it to, or nil.
 export type Check = {
 	read name: string,
 	read isSkipped: boolean,
+	read isUnsupported: boolean,
 	read isScrollSkipped: boolean,
 	read run: () -> string?,
+	read findDifferences: () -> string?,
 }
 
 const TOLERANCE = 0.1
@@ -138,11 +156,11 @@ const function findPositions(
 	end
 end
 
---- What a comparison checks: positions and sizes, scroll sizes, or both.
+--- What a comparison checks: boxes, which are positions, sizes, margins, padding and borders, or scroll sizes, or both.
 type Part = "boxes" | "scroll sizes" | "both"
 
---- Compares the layout below `node` with what was expected. `missing` is the scroll size of a node that records none,
---- or nil where such a node is not compared.
+--- Compares the layout below `node` with what was expected. `missing` is what a scroll size, margin, padding or border
+--- that is not recorded stands for, or nil where such a value is not compared.
 const function compare(
 	node: Node,
 	input: Input,
@@ -159,6 +177,11 @@ const function compare(
 			table.insert(problems, `{path}: expected {name} {expectedValue}, got {actual}`)
 		end
 	end
+	const function checkRecorded(name: string, recorded: number?, actual: number)
+		if const expectedValue = recorded or missing then
+			check(name, expectedValue, actual)
+		end
+	end
 	const layout = node.layout
 	if part ~= "scroll sizes" then
 		const parent = node._parent
@@ -167,18 +190,28 @@ const function compare(
 		check("y", position.y, layout.y)
 		check("width", expected.width, layout.width)
 		check("height", expected.height, layout.height)
+		-- Flow does not publish margins, so they come from the private fields.
+		const marginStart, marginEnd = node._marginStart, node._marginEnd
+		checkRecorded("marginLeft", expected.marginLeft, marginStart.x)
+		checkRecorded("marginTop", expected.marginTop, marginStart.y)
+		checkRecorded("marginRight", expected.marginRight, marginEnd.x)
+		checkRecorded("marginBottom", expected.marginBottom, marginEnd.y)
+		checkRecorded("paddingLeft", expected.paddingLeft, layout.paddingLeft)
+		checkRecorded("paddingTop", expected.paddingTop, layout.paddingTop)
+		checkRecorded("paddingRight", expected.paddingRight, layout.paddingRight)
+		checkRecorded("paddingBottom", expected.paddingBottom, layout.paddingBottom)
+		checkRecorded("borderLeft", expected.borderLeft, layout.borderLeft)
+		checkRecorded("borderTop", expected.borderTop, layout.borderTop)
+		checkRecorded("borderRight", expected.borderRight, layout.borderRight)
+		checkRecorded("borderBottom", expected.borderBottom, layout.borderBottom)
 		if expected.resolvedRows or expected.resolvedColumns then
 			table.insert(problems, `{path}: expected grid track sizes, which the harness does not compare`)
 		end
 	end
 	if part ~= "boxes" then
 		const scroll = scrollRange(layout, input.style)
-		if const scrollWidth = expected.scrollWidth or missing then
-			check("scrollWidth", scrollWidth, scroll.x)
-		end
-		if const scrollHeight = expected.scrollHeight or missing then
-			check("scrollHeight", scrollHeight, scroll.y)
-		end
+		checkRecorded("scrollWidth", expected.scrollWidth, scroll.x)
+		checkRecorded("scrollHeight", expected.scrollHeight, scroll.y)
 	end
 
 	const expectedChildren = expected.children or {}
@@ -199,7 +232,9 @@ const function compare(
 	end
 end
 
-const function run(case: Case, part: Part): string?
+--- Lays out a case and returns what differs from Chrome, or nil. The second result says that an error was raised instead,
+--- and then the first describes it.
+const function run(case: Case, part: Part): (string?, boolean)
 	const problems: { string } = {}
 	const succeeded, problem = pcall(function()
 		const root = build(case.input)
@@ -207,23 +242,29 @@ const function run(case: Case, part: Part): string?
 		Flow.computeLayout(root, options)
 		const positions: { [Node]: vector } = {}
 		findPositions(root, case.expected, vector.zero, vector.zero, vector.zero, positions)
-		if not case.hasEveryScrollSize then
+		if not case.leavesOutZeros then
 			compare(root, case.input, case.expected, "root", problems, positions, part, nil)
 			return
 		end
 		if part ~= "scroll sizes" then
-			compare(root, case.input, case.expected, "root", problems, positions, "boxes", nil)
+			compare(root, case.input, case.expected, "root", problems, positions, "boxes", 0)
 		end
 		if part ~= "boxes" then
 			Flow.computeLayout(root, { width = options.width, height = options.height, rounding = true })
-			-- Every scroll size is recorded, so a missing one is 0.
 			compare(root, case.input, case.expected, "root", problems, positions, "scroll sizes", 0)
 		end
 	end)
 	if not succeeded then
-		return `Error: {tostring(problem)}`
+		return `Error: {tostring(problem)}`, true
 	end
-	return if #problems > 0 then table.concat(problems, "\n") else nil
+	return if #problems > 0 then table.concat(problems, "\n") else nil, false
+end
+
+--- Whether an error says that a style uses block or grid layout, which cases may be skipped for.
+const function isUnsupportedError(problem: string): boolean
+	return string.find(problem, 'Expected display to be .+, got "block"') ~= nil
+		or string.find(problem, 'Expected display to be .+, got "grid"') ~= nil
+		or string.find(problem, 'Unknown style property "grid', 1, true) ~= nil
 end
 
 --- Returns the name that a case shares with the other recordings of the same tree: its own without the box sizing and
@@ -233,46 +274,58 @@ const function groupOf(name: string): string?
 end
 
 --- Returns one check for each case. `skips` maps the names of cases that should fail to the reason, or the name of a
---- group when all of its cases should. A skipped case still runs, and its check fails when the case passes.
+--- group when all of its cases should. A skipped case still runs, and its check fails when the case passes. It has to lay
+--- out without an error, unless its reason is a key of `unsupported`: then Flow has to reject its style instead.
 ---
 --- `scrollSkips` is the same for cases whose scroll sizes alone should differ. Everything else about them is compared
 --- as usual, and their check fails when the scroll sizes match too.
 const function createChecks(
 	cases: { read Case },
 	skips: { read [string]: string },
-	scrollSkips: { read [string]: string }?
+	scrollSkips: { read [string]: string }?,
+	unsupported: { read [string]: boolean }?
 ): { Check }
 	const checks: { Check } = {}
 	const scrollReasons = scrollSkips or {}
 	for _, case in cases do
 		const group = groupOf(case.name)
-		const isGroupSkipped = group ~= nil and skips[group] ~= nil
-		const isSkipped = isGroupSkipped or skips[case.name] ~= nil
-		const isScrollSkipped = not isSkipped
+		const groupReason = group and skips[group]
+		const reason = groupReason or skips[case.name]
+		const isUnsupported = reason ~= nil and unsupported ~= nil and unsupported[reason] == true
+		const isScrollSkipped = reason == nil
 			and ((group ~= nil and scrollReasons[group] ~= nil) or scrollReasons[case.name] ~= nil)
 		table.insert(checks, {
 			name = case.name,
-			isSkipped = isSkipped,
+			isSkipped = reason ~= nil,
+			isUnsupported = isUnsupported,
 			isScrollSkipped = isScrollSkipped,
+			findDifferences = function(): string?
+				return (run(case, "both"))
+			end,
 			run = function(): string?
 				if isScrollSkipped then
 					if const problem = run(case, "boxes") then
 						return problem
 					end
-					return if run(case, "scroll sizes")
-						then nil
-						else "Its scroll sizes match Chrome's: remove it from the scroll skips"
+					const problem, isError = run(case, "scroll sizes")
+					if isError then
+						return problem
+					end
+					return if problem then nil else "Its scroll sizes match Chrome's: remove it from the scroll skips"
 				end
-				const problem = run(case, "both")
-				if not isSkipped then
+				const problem, isError = run(case, "both")
+				if reason == nil then
+					return problem
+				elseif problem == nil then
+					return if groupReason
+						then `This case passes: skip only the cases of {group} that fail`
+						else "This case passes: remove it from the skip list"
+				elseif isUnsupported and not isError then
+					return `This case lays out, but its skip says that Flow does not support it:\n{problem}`
+				elseif isError and not (isUnsupported and isUnsupportedError(problem)) then
 					return problem
 				end
-				if problem then
-					return nil
-				elseif isGroupSkipped then
-					return `This case passes: skip only the cases of {group} that fail`
-				end
-				return "This case passes: remove it from the skip list"
+				return nil
 			end,
 		})
 	end
@@ -326,7 +379,7 @@ const function fromRecording(trees: { read Tree }, layouts: { read [string]: Exp
 			viewport = tree.viewport,
 			input = tree.input,
 			expected = expected,
-			hasEveryScrollSize = true,
+			leavesOutZeros = true,
 		})
 	end
 	for name in layouts do

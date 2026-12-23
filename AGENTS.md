@@ -194,7 +194,7 @@ block, as a leaf does in Flow.
 - Never edit `tests/conformance/cases/` or `tests/conformance/recorded/`. Import Taffy's again, from the commit that
   `importTaffy` names. Record Flow's again with `recordChrome`, after changing a module in `tests/conformance/trees/`.
 - Add a tree to Flow's suites when Flow and Chrome disagree on it and no case shows that. Cut it down to the smallest
-  tree that still disagrees, and fix Flow before adding it.
+  tree that still disagrees, and fix Flow before adding it. Also add small trees for values that no other case covers.
 - Where Chrome departs from a specification, Chrome does not win by default. Weigh it case by case: follow Chrome
   where pages depend on its behaviour, and the specification, or Taffy's reading of it, where Chrome's result is
   inconsistent, unfinished or less useful to a host. The owner decides when unsure. The comment at that place says which
@@ -203,12 +203,16 @@ block, as a leaf does in Flow.
   cases where Flow follows a specification over Chrome, with a reason that names the specification and the version of
   Chrome. Skipped cases still run, and one that passes fails the run. A case whose scroll sizes alone differ goes in
   its `scrollSizes` table instead: the rest of the case is compared as usual, and scroll sizes that match fail the run.
+- A case skipped for an unsupported feature has to raise the error for it. Any other skipped case has to lay out, and
+  `tests/snapshots/skippedCases.snap` records how it differs from Chrome.
 - Taffy records each tree four times, with both box sizings and both directions. To skip all four, name their group: the
   name without the ending, such as `__border_box_ltr`.
 - The harness has to compare everything a case expects. It fails cases with grid track sizes, which it cannot compare.
 - Scroll sizes are compared as `scrollWidth - clientWidth`, which is what Taffy records, for its scroll containers.
   Flow's suites record them for every node. Chrome gives them in whole pixels, so the harness compares those with a
   layout that rounds.
+- Flow's suites also record the used margins, padding and borders of every node, leaving out those that are 0. Taffy's
+  cases do not have them, so the harness compares them only in Flow's.
 - When a case fails, find out why. Never change the result, the tolerance or the skip list to hide it.
 
 ## Benchmarks
