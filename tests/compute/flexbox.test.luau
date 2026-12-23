@@ -492,6 +492,17 @@ test.suite("Flexbox details", function(suite)
 			assert.eq(sizes(isRow, 20, 0.25, 0), { { 10, 31 }, { 41, 31 } })
 			assert.eq(sizes(isRow, 80, 0, 0.25), { { 10, 61 }, { 71, 61 } })
 		end
+		-- The margins of an item that does not flex count too.
+		assert.eq(
+			layOut({
+				style = { width = 100, height = 10 },
+				children = {
+					{ style = { flexBasis = 20, marginLeft = 10 } },
+					{ style = { flexBasis = 20, flexGrow = 0.5 } },
+				},
+			}),
+			{ { 0, 0, 100, 10 }, { 10, 0, 20, 10 }, { 30, 0, 45, 10 } }
+		)
 	end)
 
 	suite:case("give auto margins at the end of the cross axis the space that is left", function(assert)
@@ -858,6 +869,22 @@ test.suite("Flexbox aspect ratios", function(suite)
 				},
 			}),
 			{ { 0, 0, 120, 50 }, { 0, 0, 60, 50 }, { 60, 0, 60, 50 } }
+		)
+	end)
+
+	suite:case("pass a maximum on the cross axis through the ratio of the content box", function(assert)
+		-- The maximum of 30 limits what the content asks for to 15. The column is too short for more.
+		assert.eq(
+			layOut({
+				style = { width = 300, height = 5, flexDirection = "column", alignItems = "flex-start" },
+				children = {
+					{
+						style = { boxSizing = "content-box", paddingLeft = 10, maxWidth = 30, aspectRatio = 2 },
+						children = { { style = { width = 200, height = 200 } } },
+					},
+				},
+			}),
+			{ { 0, 0, 300, 5 }, { 0, 0, 40, 15 }, { 10, 0, 30, 200 } }
 		)
 	end)
 
