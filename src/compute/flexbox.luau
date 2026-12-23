@@ -976,7 +976,7 @@ const function intrinsicRowSize(
 				-- which the min-content size can only add to (CSS Sizing 4, 4.2 and 4.3).
 				-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic
 				const ratio = style.aspectRatio
-				if ratio and height then
+				if ratio and height and isDefinite then
 					const smallest = if constraint == -math.huge and not hasSizingKeyword
 						then content
 						else measureMain(
