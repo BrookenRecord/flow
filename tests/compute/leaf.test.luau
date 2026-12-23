@@ -87,8 +87,16 @@ test.suite("Leaf measuring", function(suite)
 	end)
 
 	suite:case("never passes negative sizes", function(assert)
-		assert.eq(firstCall({ width = 5, overflow = "scroll", scrollbarWidth = 15 }, { height = 5 }), "0 nil 0 0")
-		assert.eq(firstCall({ height = 5, overflow = "scroll", scrollbarWidth = 15 }), "nil 0 max-content 0")
+		const measure, calls = recorder(0, 0)
+		Flow.computeLayout(leaf({ width = 5, overflow = "scroll", scrollbarWidth = 15 }, measure), { height = 5 })
+		Flow.computeLayout(leaf({ height = 5, overflow = "scroll", scrollbarWidth = 15 }, measure))
+		assert.eq(calls, { "0 nil 0 0", "nil 0 max-content 0", "0 0 0 0" })
+	end)
+
+	suite:case("measures a root without a width in the available space, then at the width that gives", function(assert)
+		const measure, calls = recorder(30, 10)
+		Flow.computeLayout(leaf({ padding = 5 }, measure), { width = 100, height = 50 })
+		assert.eq(calls, { "nil nil 90 40", "30 nil 30 40" })
 	end)
 
 	suite:case("limits definite space to the node's minimum and maximum", function(assert)
