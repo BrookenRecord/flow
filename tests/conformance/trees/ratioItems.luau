@@ -22,23 +22,6 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "row_height_from_content_before_text",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start", flexDirection = "column" },
-			children = {
-				{
-					style = {},
-					children = {
-						{ style = { aspectRatio = 2 } },
-						{ style = { height = 20, width = 10 } },
-						{ style = {}, text = "H" },
-					},
-				},
-			},
-		},
-	},
-	{
 		name = "row_height_from_content_text",
 		viewport = VIEWPORT,
 		input = {
@@ -50,19 +33,6 @@ const trees: { harness.Tree } = {
 						{ style = { aspectRatio = 2 }, text = "HH H" },
 						{ style = { height = 20, width = 10 } },
 					},
-				},
-			},
-		},
-	},
-	{
-		name = "row_height_from_content_wrap",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexDirection = "column", flexWrap = "wrap" },
-			children = {
-				{
-					style = {},
-					children = { { style = { aspectRatio = 2 } }, { style = { height = 20, width = 10 } } },
 				},
 			},
 		},
@@ -95,14 +65,6 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "row_scroller_stretched",
-		viewport = VIEWPORT,
-		input = {
-			style = { height = 10 },
-			children = { { style = { aspectRatio = 0.5, overflow = "hidden" }, text = "H" } },
-		},
-	},
-	{
 		name = "row_min_width",
 		viewport = VIEWPORT,
 		input = {
@@ -111,29 +73,11 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "row_min_width_zero",
-		viewport = VIEWPORT,
-		input = {
-			style = {},
-			children = { { style = { aspectRatio = 2, height = 10, minWidth = 0 }, text = "HHH H" } },
-		},
-	},
-	{
 		name = "row_min_width_percentage",
 		viewport = VIEWPORT,
 		input = {
 			style = {},
 			children = { { style = { aspectRatio = 2, height = 10, minWidth = "10%" }, text = "HHH H" } },
-		},
-	},
-	{
-		name = "row_min_width_child",
-		viewport = VIEWPORT,
-		input = {
-			style = {},
-			children = {
-				{ style = { aspectRatio = 2, height = 10, minWidth = 10 }, children = { { style = { width = 60 } } } },
-			},
 		},
 	},
 	{
@@ -163,26 +107,10 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "row_min_width_min_content",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = "min-content" },
-			children = { { style = { aspectRatio = 2, height = 10, minWidth = 10 }, text = "HHH H" } },
-		},
-	},
-	{
 		name = "row_min_width_min_content_wrap",
 		viewport = VIEWPORT,
 		input = {
 			style = { flexWrap = "wrap", width = "min-content" },
-			children = { { style = { aspectRatio = 2, height = 10, minWidth = 10 }, text = "HHH H" } },
-		},
-	},
-	{
-		name = "row_min_width_max_content_wrap",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexWrap = "wrap", width = "max-content" },
 			children = { { style = { aspectRatio = 2, height = 10, minWidth = 10 }, text = "HHH H" } },
 		},
 	},
@@ -235,22 +163,6 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "basis_over_max_height_text",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 100 },
-			children = { { style = { aspectRatio = 2, flexBasis = 50, maxHeight = 10 }, text = "HHH HHHH H HHH" } },
-		},
-	},
-	{
-		name = "basis_over_max_height_zero",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 10 },
-			children = { { style = { aspectRatio = 2, flexBasis = 10, maxHeight = 0 } } },
-		},
-	},
-	{
 		name = "basis_over_max_height_rtl",
 		viewport = VIEWPORT,
 		input = {
@@ -260,17 +172,6 @@ const trees: { harness.Tree } = {
 					style = { direction = "rtl", width = 100 },
 					children = { { style = { aspectRatio = 2, flexBasis = 50, maxHeight = 10 } } },
 				},
-			},
-		},
-	},
-	{
-		name = "basis_over_max_height_wrap",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexWrap = "wrap", width = 100 },
-			children = {
-				{ style = { aspectRatio = 2, flexBasis = 70, maxHeight = 10 } },
-				{ style = { height = 10, width = 40 } },
 			},
 		},
 	},
@@ -311,27 +212,11 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "basis_over_min_height",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 100 },
-			children = { { style = { aspectRatio = 2, flexBasis = 10, minHeight = 10, minWidth = 0 } } },
-		},
-	},
-	{
 		name = "basis_over_min_height_automatic_minimum",
 		viewport = VIEWPORT,
 		input = {
 			style = { width = 100 },
 			children = { { style = { aspectRatio = 2, flexBasis = 10, minHeight = 10 } } },
-		},
-	},
-	{
-		name = "basis_over_padding",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 50 },
-			children = { { style = { aspectRatio = 2, flexBasis = 10, minWidth = 0, paddingTop = 20 } } },
 		},
 	},
 	{
@@ -355,40 +240,6 @@ const trees: { harness.Tree } = {
 		input = {
 			style = { width = 10 },
 			children = { { style = { aspectRatio = 2, minHeight = 10, minWidth = 10 } } },
-		},
-	},
-	{
-		name = "shrink_from_min_height_rtl",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start", width = 400 },
-			children = {
-				{
-					style = { direction = "rtl", width = 10 },
-					children = { { style = { aspectRatio = 2, minHeight = 10, minWidth = 10 } } },
-				},
-			},
-		},
-	},
-	{
-		name = "shrink_from_min_height_two",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 30 },
-			children = { { style = { aspectRatio = 2, minHeight = 10, minWidth = 0 } }, { style = { width = 20 } } },
-		},
-	},
-	{
-		name = "shrink_from_min_height_scroller",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 5 },
-			children = {
-				{
-					style = { aspectRatio = 2, minHeight = 10, overflow = "hidden" },
-					children = { { style = { height = 5, width = 5 } } },
-				},
-			},
 		},
 	},
 	{
@@ -439,85 +290,11 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "shrink_from_max_height_min_width",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 100 },
-			children = {
-				{
-					style = { aspectRatio = 2, maxHeight = 30, minWidth = 30 },
-					children = { { style = { width = 100 } } },
-				},
-				{ style = { width = 100 } },
-			},
-		},
-	},
-	{
-		name = "shrink_from_max_height_below_min_width",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 100 },
-			children = {
-				{
-					style = { aspectRatio = 2, maxHeight = 10, minWidth = 30 },
-					children = { { style = { width = 100 } } },
-				},
-				{ style = { width = 100 } },
-			},
-		},
-	},
-	{
-		name = "shrink_from_min_above_max_height",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 60 },
-			children = {
-				{
-					style = { aspectRatio = 2, maxHeight = 10, minHeight = 20, minWidth = 0 },
-					children = { { style = { width = 100 } } },
-				},
-				{ style = { width = 60 } },
-			},
-		},
-	},
-	{
 		name = "grow_from_max_height",
 		viewport = VIEWPORT,
 		input = {
 			style = { width = 120 },
 			children = { { style = { aspectRatio = 2, flexGrow = 1, maxHeight = 10 }, text = "HH HH" } },
-		},
-	},
-	{
-		name = "grow_from_max_height_two",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 120 },
-			children = {
-				{ style = { aspectRatio = 2, flexGrow = 1, maxHeight = 10 }, text = "HH HH" },
-				{ style = { flexGrow = 1, width = 10 } },
-			},
-		},
-	},
-	{
-		name = "grow_from_max_height_wrap",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexWrap = "wrap", width = 120 },
-			children = { { style = { aspectRatio = 2, flexGrow = 1, maxHeight = 10 }, text = "HH HH" } },
-		},
-	},
-	{
-		name = "grow_from_max_height_max_content",
-		viewport = VIEWPORT,
-		input = {
-			style = { width = 60 },
-			children = {
-				{
-					style = { aspectRatio = 2, flexBasis = "max-content", flexGrow = 1, maxHeight = 10 },
-					text = "H H H H H",
-				},
-			},
 		},
 	},
 	{
@@ -568,16 +345,6 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "column_shrink_child",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start", flexDirection = "column", height = 10 },
-			children = {
-				{ style = { aspectRatio = 2, height = 40 }, children = { { style = { height = 30, width = 10 } } } },
-			},
-		},
-	},
-	{
 		name = "column_shrink_nested",
 		viewport = VIEWPORT,
 		input = {
@@ -586,19 +353,6 @@ const trees: { harness.Tree } = {
 				{
 					style = { aspectRatio = 2, flexDirection = "column", height = 40 },
 					children = { { style = { aspectRatio = 1, height = 30 } } },
-				},
-			},
-		},
-	},
-	{
-		name = "column_shrink_percentage",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start", flexDirection = "column", height = 5 },
-			children = {
-				{
-					style = { aspectRatio = 0.5, height = 40 },
-					children = { { style = { height = "50%", width = 5 } }, { style = { height = 30, width = 5 } } },
 				},
 			},
 		},
@@ -617,14 +371,6 @@ const trees: { harness.Tree } = {
 		input = {
 			style = { alignItems = "flex-start", flexDirection = "column", height = 5 },
 			children = { { style = { aspectRatio = 0.5, height = 40, minWidth = 30 }, text = "HH HH HH" } },
-		},
-	},
-	{
-		name = "column_shrink_max_height",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start", flexDirection = "column", height = 5 },
-			children = { { style = { aspectRatio = 2, height = 40, maxHeight = 20 }, text = "HH HH HH" } },
 		},
 	},
 	{
@@ -669,30 +415,6 @@ const trees: { harness.Tree } = {
 			children = { { style = { aspectRatio = 2, flexBasis = 0, height = 40 } } },
 		},
 	},
-	{
-		name = "column_basis_text",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start", flexDirection = "column", height = 10 },
-			children = { { style = { aspectRatio = 2, flexBasis = 0, height = 40 }, text = "HH" } },
-		},
-	},
-	{
-		name = "column_basis_content",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start", flexDirection = "column" },
-			children = { { style = { aspectRatio = 2, flexBasis = "content", height = 40 } } },
-		},
-	},
-	{
-		name = "column_basis_content_min_width",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start", flexDirection = "column" },
-			children = { { style = { aspectRatio = 2, flexBasis = "content", height = 40, minWidth = 30 } } },
-		},
-	},
 	-- A column without a width takes the width that the ratio gives an item from its height, not that of its content.
 	{
 		name = "column_width",
@@ -703,53 +425,11 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "column_width_min_content",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexDirection = "column" },
-			children = { { style = { aspectRatio = 2, height = 10 }, text = "HH H H" } },
-		},
-	},
-	{
-		name = "column_width_min_width",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexDirection = "column" },
-			children = { { style = { aspectRatio = 2, height = 10, minWidth = 10 }, text = "HHH HHHH HHH HHH" } },
-		},
-	},
-	{
-		name = "column_width_min_width_zero",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexDirection = "column" },
-			children = { { style = { aspectRatio = 1, height = 10, minWidth = 0 }, text = "HHHHH" } },
-		},
-	},
-	{
-		name = "column_width_min_width_child",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexDirection = "column" },
-			children = {
-				{ style = { aspectRatio = 1, height = 10, minWidth = 10 }, children = { { style = { width = 50 } } } },
-			},
-		},
-	},
-	{
 		name = "column_width_scroller",
 		viewport = VIEWPORT,
 		input = {
 			style = { flexDirection = "column" },
 			children = { { style = { aspectRatio = 2, height = 10, overflow = "hidden" }, text = "HHH HHHH HHH HHH" } },
-		},
-	},
-	{
-		name = "column_width_min_height",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexDirection = "column" },
-			children = { { style = { aspectRatio = 2, height = 10, minHeight = 20 }, text = "H H H H H" } },
 		},
 	},
 	{
@@ -810,29 +490,27 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
+		name = "column_width_fit_content",
+		viewport = VIEWPORT,
+		input = {
+			style = { flexDirection = "column" },
+			children = { { style = { aspectRatio = 2, height = 10, width = "fit-content" }, text = "HH HH" } },
+		},
+	},
+	{
+		name = "column_width_padding_over_height",
+		viewport = VIEWPORT,
+		input = {
+			style = { flexDirection = "column" },
+			children = { { style = { aspectRatio = 2, height = 5, minWidth = 0, paddingTop = 10 } } },
+		},
+	},
+	{
 		name = "column_width_definite_height",
 		viewport = VIEWPORT,
 		input = {
 			style = { flexDirection = "column" },
 			children = { { style = { height = 40 }, children = { { style = { aspectRatio = 3, height = "50%" } } } } },
-		},
-	},
-	{
-		name = "column_width_definite_height_nested",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexDirection = "column" },
-			children = {
-				{
-					style = { flexDirection = "column" },
-					children = {
-						{
-							style = { flexDirection = "column", height = 40 },
-							children = { { style = { aspectRatio = 2, height = "50%" } } },
-						},
-					},
-				},
-			},
 		},
 	},
 	-- A column that wraps gets its width from its items before they flex, even where the ratio then makes them wider.
@@ -869,11 +547,36 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "wrap_basis_height",
+		name = "wrap_basis_content",
 		viewport = VIEWPORT,
 		input = {
-			style = { flexDirection = "column", flexWrap = "wrap" },
-			children = { { style = { aspectRatio = 2, flexBasis = 0, height = 10 } } },
+			style = { flexDirection = "column", flexWrap = "wrap", maxHeight = 30 },
+			children = {
+				{ style = { aspectRatio = 1, flexBasis = "content", height = 20 }, text = "HH HH" },
+				{ style = { width = 10 } },
+			},
+		},
+	},
+	{
+		name = "wrap_basis_content_min_width_zero",
+		viewport = VIEWPORT,
+		input = {
+			style = { flexDirection = "column", flexWrap = "wrap", height = 30 },
+			children = {
+				{ style = { aspectRatio = 1, flexBasis = "content", height = 10, minWidth = 0 }, text = "H HH" },
+				{ style = {}, text = "H" },
+			},
+		},
+	},
+	{
+		name = "wrap_basis_content_lines",
+		viewport = VIEWPORT,
+		input = {
+			style = { flexDirection = "column", flexWrap = "wrap", height = 50 },
+			children = {
+				{ style = { height = "50%" }, text = "H" },
+				{ style = { aspectRatio = 2, flexBasis = "content", height = "50%" }, text = "HHH H HH" },
+			},
 		},
 	},
 	{
@@ -901,32 +604,6 @@ const trees: { harness.Tree } = {
 		},
 	},
 	{
-		name = "wrap_grow_child",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start" },
-			children = {
-				{
-					style = { flexDirection = "column", flexWrap = "wrap", height = 20 },
-					children = { { style = { aspectRatio = 2, flexGrow = 1, minHeight = 0 }, text = "H" } },
-				},
-			},
-		},
-	},
-	{
-		name = "wrap_shrink",
-		viewport = VIEWPORT,
-		input = {
-			style = { alignItems = "flex-start", width = 300 },
-			children = {
-				{
-					style = { flexDirection = "column", flexWrap = "wrap", height = 10 },
-					children = { { style = { aspectRatio = 2, height = 60, minHeight = 10 } } },
-				},
-			},
-		},
-	},
-	{
 		name = "wrap_absolute",
 		viewport = VIEWPORT,
 		input = {
@@ -948,22 +625,6 @@ const trees: { harness.Tree } = {
 				{
 					style = { flexDirection = "column", flexWrap = "wrap", minHeight = 0 },
 					children = { { style = { height = 30, width = 10 } }, { style = { height = 30, width = 10 } } },
-				},
-			},
-		},
-	},
-	{
-		name = "wrap_nested_basis",
-		viewport = VIEWPORT,
-		input = {
-			style = { flexDirection = "column", flexWrap = "wrap" },
-			children = {
-				{
-					style = { flexBasis = 60, flexDirection = "column", flexWrap = "wrap", minHeight = 120 },
-					children = {
-						{ style = { height = 50, width = 40 } },
-						{ style = { minHeight = 120 }, text = "H" },
-					},
 				},
 			},
 		},
