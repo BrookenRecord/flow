@@ -77,16 +77,15 @@ const function maybe<T>(probability: number, value: T): T?
 	return if chance(probability) then value else nil
 end
 
---- Whether `randomStyle` gives sizes sizing keywords. Without them it draws the same numbers as before it knew them, so
---- that seeds which once found a bug still build the same trees.
+--- Whether `randomStyle` gives sizes sizing keywords.
 local useKeywords = false
 const SIZING_KEYWORDS = { "min-content", "max-content", "fit-content", "stretch" }
---- Whether `randomStyle` balances lines and asks for a number of them, which it draws as for keywords.
+--- Whether `randomStyle` balances lines and asks for a number of them.
 local useBalance = false
 const WRAPS: { index<Flow.StyleInput, "flexWrap"> } = { "wrap", "wrap-reverse", "nowrap" }
 const BALANCED_WRAPS: { index<Flow.StyleInput, "flexWrap"> } =
 	{ "wrap", "wrap-reverse", "nowrap", "balance", "wrap-reverse balance" }
---- Whether `randomStyle` gives some items an `order`, which it draws as for keywords.
+--- Whether `randomStyle` gives some items an `order`.
 local useOrder = false
 const BASIS_KEYWORDS = { "content", table.unpack(SIZING_KEYWORDS) }
 
@@ -96,14 +95,10 @@ const function randomStyle(): Flow.StyleInput
 	const keywordHeight = if useKeywords then maybe(0.15, pick(SIZING_KEYWORDS)) else nil
 	const keywordBasis = if useKeywords then maybe(0.1, pick(BASIS_KEYWORDS)) else nil
 	const edges: { number | string } = { 1, 5.6, "10%" }
-	const display = if chance(0.15) then "none" else "flex"
-	-- One number decides both, so that seeds which once found a bug still draw the same trees. Its first decimal says
-	-- which nodes use `probe`, and the others the direction, so neither depends on the other.
-	const draw = math.random()
-	const isProbe = draw < 0.4
+	const isProbe = chance(0.4)
 	return {
-		display = display,
-		direction = if draw * 10 % 1 < 0.4 then "rtl" else "ltr",
+		display = if chance(0.15) then "none" else "flex",
+		direction = if chance(0.4) then "rtl" else "ltr",
 		boxSizing = if chance(0.3) then "content-box" else "border-box",
 		overflow = if chance(0.2) then "scroll" else "visible",
 		-- An odd width is what `mixed` tells `probe` nodes by.

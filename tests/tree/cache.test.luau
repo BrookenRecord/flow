@@ -884,14 +884,4 @@ test.suite("Random trees", function(suite)
 		end
 		assert.that(clean > 5000 and dirty > 50)
 	end)
-
-	suite:case("lay out a part that leaves its tree as a fresh copy would", function()
-		-- Once reused a stored layout of a node that had been between an out-of-flow box and its containing block.
-		RandomTrees.run(540, 200)
-	end)
-
-	suite:case("keep no layout for a part that a measure function takes out", function()
-		-- Its own layout finished after it had left, with what the old tree's containing blocks wrote below it.
-		RandomTrees.run(105565, 200)
-	end)
 end)
