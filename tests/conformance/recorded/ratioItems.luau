@@ -587,6 +587,53 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	column_keyword_max_height = {
+		children = { { height = 20, scrollHeight = 10, scrollWidth = 20, width = 10, x = 0, y = 0 } },
+		height = 20,
+		scrollHeight = 10,
+		scrollWidth = 0,
+		width = 100,
+		x = 0,
+		y = 0,
+	},
+	column_keyword_scroller = {
+		children = { { height = 15, scrollHeight = 15, scrollWidth = 0, width = 30, x = 0, y = 0 } },
+		height = 15,
+		width = 100,
+		x = 0,
+		y = 0,
+	},
+	column_keyword_lines = {
+		children = {
+			{
+				children = {
+					{ height = 7.1953125, width = 5, x = 0, y = 0 },
+					{ height = 7.1953125, width = 6, x = 5, y = 0 },
+				},
+				height = 12,
+				scrollHeight = 0,
+				scrollWidth = 5,
+				width = 6,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 12,
+		scrollHeight = 0,
+		scrollWidth = 5,
+		width = 6,
+		x = 0,
+		y = 0,
+	},
+	column_keyword_percentage_height = {
+		children = { { height = 10, scrollHeight = 20, scrollWidth = 0, width = 30, x = 0, y = 0 } },
+		height = 10,
+		scrollHeight = 20,
+		scrollWidth = 0,
+		width = 100,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts

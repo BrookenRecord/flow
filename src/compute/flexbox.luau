@@ -1458,7 +1458,7 @@ end
 --- https://www.w3.org/TR/css-flexbox-1/#algo-cross-item
 ---
 --- `determineColumnWidths` has given the items of a column widths already, but without their heights, which the
---- specification asks for. Here every item of a column is measured again with its used height, which its width can
+--- specification asks for. Here items of a column are measured again with their used heights, which their widths can
 --- depend on: through an aspect ratio, a measure function, or lines that wrap at that height. `lineCross` is as for
 --- `determineBaseSizes`.
 const function determineHypotheticalCrossSizes(
@@ -1500,13 +1500,23 @@ const function determineHypotheticalCrossSizes(
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
 		-- Chrome applies this only to a size that is `auto`, or a sizing keyword that the content decides, which acts as
 		-- `auto` in the block axis of a row. A percentage that acts as `auto` does not count.
-		local isContentKeywordCross, isContentMinimum = false, false
+		local isContentMinimum = false
 		if ratio then
 			const crossStyle = if isRow then style.height else style.width
-			isContentKeywordCross = isContentKeyword(crossStyle)
+			const isContentKeywordCross = isContentKeyword(crossStyle)
 			isContentMinimum = items.minCross[index] == -math.huge
 				and not isScrollContainer(style)
 				and (crossStyle == AUTO or isContentKeywordCross)
+			-- A sizing keyword in the width of an item with a height of `auto` asks for the size that its content has
+			-- without a height, within the limits that come through the ratio (4.4). `determineColumnWidths` has found
+			-- that. As in Chrome and the specification, a maximum that comes through the ratio also counts beside a
+			-- maximum width, where WebKit and Gecko drop it. With any other height that does not resolve, Flow follows
+			-- Chrome and Gecko, which use the rule for `auto` widths. WebKit does not.
+			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
+			if isContentMinimum and isContentKeywordCross and style.height == AUTO then
+				grown = items.targetCross[index]
+				isContentMinimum = false
+			end
 		end
 		if preferred then
 			size = preferred
@@ -1546,7 +1556,7 @@ const function determineHypotheticalCrossSizes(
 					isHeightDefinite(items, index, false, isLineHeightDefinite),
 					innerWidth,
 					percentHeight,
-					if ratio and not isContentKeywordCross then -math.huge else room,
+					if ratio then -math.huge else room,
 					main
 				).x
 			if ratio then

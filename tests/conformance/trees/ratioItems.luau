@@ -653,6 +653,59 @@ const trees: { harness.Tree } = {
 			},
 		},
 	},
+	-- A width of `fit-content` keeps to a maximum height through the ratio, even where a word needs more.
+	{
+		name = "column_keyword_max_height",
+		viewport = VIEWPORT,
+		input = {
+			style = { flexDirection = "column", width = 100 },
+			children = { { style = { aspectRatio = 0.5, maxHeight = 20, width = "fit-content" }, text = "HHH HHH H" } },
+		},
+	},
+	-- Content that can be scrolled does not widen an item past its ratio. WebKit gives it 70 pixels.
+	{
+		name = "column_keyword_scroller",
+		viewport = VIEWPORT,
+		input = {
+			style = { flexDirection = "column", height = 15, width = 100 },
+			children = {
+				{ style = { aspectRatio = 2, overflow = "hidden", width = "max-content" }, text = "HHH HHH H" },
+			},
+		},
+	},
+	-- The lines that the item breaks into at its height do not widen it.
+	{
+		name = "column_keyword_lines",
+		viewport = VIEWPORT,
+		input = {
+			style = { flexDirection = "column" },
+			children = {
+				{
+					style = {
+						aspectRatio = 0.5,
+						flexDirection = "column",
+						flexWrap = "wrap",
+						width = "max-content",
+					},
+					children = { { style = { height = "60%", width = 5 } }, { style = { height = "60%", width = 6 } } },
+				},
+			},
+		},
+	},
+	-- A percentage of an unknown height is not a height of `auto` here: a word widens the item. WebKit gives it 5 pixels.
+	{
+		name = "column_keyword_percentage_height",
+		viewport = VIEWPORT,
+		input = {
+			style = { flexDirection = "column", width = 100 },
+			children = {
+				{
+					style = { aspectRatio = 0.5, height = "50%", maxHeight = 10, width = "max-content" },
+					text = "HH HHH H",
+				},
+			},
+		},
+	},
 }
 
 return trees
