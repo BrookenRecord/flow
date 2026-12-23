@@ -84,6 +84,8 @@ type Items = {
 	read transferredMaxMain: { number },
 	read transferredMinCross: { number },
 	read transferredMaxCross: { number },
+	--- In columns, the width that the item adds to one whose width its content decides: see `determineColumnWidths`.
+	read contributionCross: { number },
 
 	--- Whether the item takes part in baseline alignment.
 	--- https://www.w3.org/TR/css-flexbox-1/#baseline-participation
@@ -157,6 +159,7 @@ const function createItems(): Items
 		transferredMaxMain = {},
 		transferredMinCross = {},
 		transferredMaxCross = {},
+		contributionCross = {},
 		alignsBaseline = {},
 		grow = {},
 		shrink = {},
@@ -740,51 +743,82 @@ end
 --- https://www.w3.org/TR/css-flexbox-1/#algo-cross-item
 ---
 --- `lineWidth` is the width of every line if that is known before the items are: the inner width of a container that does
---- not wrap. `determineHypotheticalCrossSizes` replaces the widths of items with aspect ratios once their heights are
---- known. Returns whether it will, because an item has an aspect ratio and no width that is known.
+--- not wrap. `determineHypotheticalCrossSizes` replaces the widths of items once their heights are known.
+---
+--- There are two widths that an item has before its height is known, and the caller says which it needs. They differ where
+--- the style sets a height.
+---
+--- `needsWidths` asks for the ones in `targetCross`, which the flex base sizes and automatic minimum sizes are found with.
+--- 9.2 puts the flex basis in place of the height, so they leave the height out.
+--- https://www.w3.org/TR/css-flexbox-1/#algo-flex-basis
+---
+--- `needsContributions` asks for the ones in `contributionCross`, which decide the width of a column without one. They
+--- are the widths that the items would have outside of a flex container, so they take the height into account.
+--- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
 const function determineColumnWidths(
 	items: Items,
 	count: number,
 	innerWidth: number?,
 	percentHeight: number?,
 	lineWidth: number?,
-	isHeightDefinite: boolean,
-	availableWidth: number
-): boolean
-	local dependsOnHeight = false
+	isWidthDefinite: boolean,
+	availableWidth: number,
+	needsWidths: boolean,
+	needsContributions: boolean
+)
 	for index = 1, count do
 		const node = items.nodes[index]
-		const style = node._style
-		const known, _, room = crossSizeOf(items, index, lineWidth, isHeightDefinite, availableWidth)
+		const known, _, room = crossSizeOf(items, index, lineWidth, isWidthDefinite, availableWidth)
 		const minimum, maximum = items.transferredMinCross[index], items.transferredMaxCross[index]
+		const insetCross = items.insetCross[index]
+		const preferredHeight: number | false = if needsContributions and not known
+			then items.preferredMain[index]
+			else false
 		local width = known or 0
-		if not known then
-			dependsOnHeight = dependsOnHeight or style.aspectRatio ~= nil
+		if not known and (needsWidths or not preferredHeight) then
 			width = clamp(
 				Dispatch.compute(node, "measureWidth", true, nil, nil, true, innerWidth, percentHeight, room, math.huge).x,
 				minimum,
 				maximum
 			)
-			-- A height in the style passes through the aspect ratio to the width, and the content can only add to it, as
-			-- in Chrome. Heights that come from the content or the flex basis do not.
-			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic
-			const ratio = style.aspectRatio
-			const height = items.preferredMain[index]
-			if ratio and height then
-				const fromHeight = transfer(
-					items,
-					index,
-					true,
-					false,
-					ratio,
-					clamp(height, items.minMain[index], items.maxMain[index])
-				)
-				width = math.max(width, clamp(fromHeight, minimum, maximum))
-			end
 		end
-		items.targetCross[index] = math.max(width, items.insetCross[index])
+		local contribution = width
+		if preferredHeight then
+			const style = node._style
+			const ratio = style.aspectRatio
+			const height =
+				math.max(clamp(preferredHeight, items.minMain[index], items.maxMain[index]), items.insetMain[index])
+			-- A height in the style passes through the aspect ratio to the width. Only the automatic minimum size, which
+			-- comes from the min-content size, can add to that. As in `determineHypotheticalCrossSizes`, sizing keywords
+			-- measure the content in the room that they ask for instead.
+			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+			contribution = if ratio then transfer(items, index, true, false, ratio, height) else 0
+			if not ratio or (items.minCross[index] == -math.huge and not isScrollContainer(style)) then
+				const content = Dispatch.compute(
+					node,
+					"measureWidth",
+					true,
+					nil,
+					height,
+					true,
+					innerWidth,
+					percentHeight,
+					if ratio and not isContentKeyword(style.width) then -math.huge else room,
+					height
+				).x
+				contribution = math.max(contribution, content)
+			end
+			contribution = clamp(contribution, minimum, maximum)
+		end
+		if needsWidths then
+			items.targetCross[index] = math.max(width, insetCross)
+		end
+		if needsContributions then
+			items.contributionCross[index] = math.max(contribution, insetCross)
+			-- As in `findBaselines`.
+			items.baseline[index] = items.marginStart[index].x
+		end
 	end
-	return dependsOnHeight
 end
 
 --- 9.2. Line Length Determination, step 3: the flex base size and hypothetical main size of each item.
@@ -1624,10 +1658,16 @@ end
 --- 9.9.2 sizes a column from the contributions of its items alone, without their baselines, and so does Chrome where the
 --- column does not wrap, and for the min-content width of one that does.
 --- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
-const function largestCrossSize(items: Items, first: number, last: number, withBaselines: boolean): number
+const function largestCrossSize(
+	items: Items,
+	sizes: { read number },
+	first: number,
+	last: number,
+	withBaselines: boolean
+): number
 	local largest, above, below = 0, -math.huge, -math.huge
 	for index = first, last do
-		const outer = items.targetCross[index] + items.marginCross[index]
+		const outer = sizes[index] + items.marginCross[index]
 		if withBaselines and items.alignsBaseline[index] then
 			const baseline = items.baseline[index]
 			above = math.max(above, baseline)
@@ -2451,28 +2491,30 @@ const function flexbox(
 
 	-- 9.4. Cross Size Determination, step 7, comes first in columns: Chrome gives column items their widths before
 	-- their heights, which the heights of text depend on. A column that is measured for its width needs no heights,
-	-- unless it wraps and the lines decide its width, which an aspect ratio can make depend on the heights.
+	-- unless it wraps and they decide how many lines it has.
 	-- 9.9.2. Flex Container Intrinsic Cross Size: a column without a width is as wide as its items before they flex.
 	-- Widths that step 7 gives the items later, at their heights, do not change it, as in Chrome.
 	-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
 	local contentCross: number? = nil
 	if not isRow then
-		const dependsOnHeight = determineColumnWidths(
+		const needsLines = isWrap and spaceX ~= -math.huge
+		determineColumnWidths(
 			items,
 			count,
 			innerWidth,
 			percentHeight,
 			knownLineCross,
 			isCrossDefinite,
-			availableCross
+			availableCross,
+			request ~= "measureWidth" or needsLines,
+			not innerCross
 		)
-		if not innerCross and not isWrap then
-			contentCross = largestCrossSize(items, 1, count, false)
+		if not innerCross and not needsLines then
+			contentCross = largestCrossSize(items, items.contributionCross, 1, count, false)
 		end
-		if request == "measureWidth" and (not isWrap or (spaceX == -math.huge and not dependsOnHeight)) then
-			const widest = contentCross or largestCrossSize(items, 1, count, false)
+		if request == "measureWidth" and contentCross then
 			release(items, count)
-			return vector.create(clamp(widest + insetCross, minCross, maxCross), 0)
+			return vector.create(clamp(contentCross + insetCross, minCross, maxCross), 0)
 		end
 	end
 
@@ -2608,10 +2650,30 @@ const function flexbox(
 		)
 		else collectLines(items, count, canBreak, gap, columnLimit or innerMain)
 	const lineLast = items.lineLast
+	local first = 1
+	if not isRow and not innerCross and not contentCross then
+		-- 9.9.2 again, for a column that wraps: its lines are as wide as their items before they flex.
+		local total = sumOfGaps(crossGap, lineCount)
+		for line = 1, lineCount do
+			total += largestCrossSize(items, items.contributionCross, first, lineLast[line], true)
+			first = lineLast[line] + 1
+		end
+		-- The automatic width of a column is its fit-content width, as for a row in 9.3. Its min-content width is that of
+		-- its widest item, which can have a line of its own, as in Chrome.
+		if availableWidth < math.huge then
+			const widest = largestCrossSize(items, items.contributionCross, 1, count, false) + insetCross
+			total = math.min(total, math.max(widest, availableWidth) - insetCross)
+		end
+		contentCross = total
+		if request == "measureWidth" then
+			release(items, count)
+			return vector.create(clamp(total + insetCross, minCross, maxCross), 0)
+		end
+	end
 
 	-- Step 6: resolves the flexible lengths of each line.
 	-- https://www.w3.org/TR/css-flexbox-1/#algo-flex
-	local first = 1
+	first = 1
 	for line = 1, lineCount do
 		resolveFlexibleLengths(items, first, lineLast[line], gap, innerMain)
 		first = lineLast[line] + 1
@@ -2643,7 +2705,7 @@ const function flexbox(
 		first = 1
 		local total = sumOfGaps(crossGap, lineCount)
 		for line = 1, lineCount do
-			const cross = largestCrossSize(items, first, lineLast[line], true)
+			const cross = largestCrossSize(items, items.targetCross, first, lineLast[line], true)
 			items.lineCross[line] = cross
 			total += cross
 			first = lineLast[line] + 1
@@ -2653,15 +2715,7 @@ const function flexbox(
 		if knownCross and not (growsWithContent and isRow) then
 			outerCross = knownCross
 		else
-			outerCross = math.max(total + insetCross, knownCross or 0)
-			-- The automatic width of a column is its fit-content width, as for a row in 9.3. Its min-content width is that
-			-- of its widest item, which can have a line of its own, as in Chrome.
-			-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
-			if not isRow and availableWidth < math.huge then
-				const widest = largestCrossSize(items, 1, count, false) + insetCross
-				outerCross = math.min(outerCross, math.max(widest, availableWidth))
-			end
-			outerCross = clamp(outerCross, minCross, maxCross)
+			outerCross = clamp(math.max((contentCross or total) + insetCross, knownCross or 0), minCross, maxCross)
 		end
 		-- Step 9: `align-content: stretch`.
 		stretchLines(items, lineCount, style, crossGap, math.max(outerCross - insetCross, 0))
@@ -2669,7 +2723,7 @@ const function flexbox(
 		local lineCross = innerCross or 0
 		if not innerCross or (growsWithContent and isRow) then
 			lineCross = clamp(
-				math.max(contentCross or largestCrossSize(items, 1, count, isRow), innerCross or 0),
+				math.max(contentCross or largestCrossSize(items, items.targetCross, 1, count, isRow), innerCross or 0),
 				math.max(minCross - insetCross, 0),
 				math.max(maxCross - insetCross, 0)
 			)
