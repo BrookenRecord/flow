@@ -260,10 +260,11 @@ const function run(case: Case, part: Part): (string?, boolean)
 	return if #problems > 0 then table.concat(problems, "\n") else nil, false
 end
 
---- Whether an error says that a style uses a layout algorithm or a property that Flow does not have.
+--- Whether an error says that a style uses block or grid layout, which cases may be skipped for.
 const function isUnsupportedError(problem: string): boolean
-	return string.find(problem, "Expected display to be ", 1, true) ~= nil
-		or string.find(problem, "Unknown style property ", 1, true) ~= nil
+	return string.find(problem, 'Expected display to be .+, got "block"') ~= nil
+		or string.find(problem, 'Expected display to be .+, got "grid"') ~= nil
+		or string.find(problem, 'Unknown style property "grid', 1, true) ~= nil
 end
 
 --- Returns the name that a case shares with the other recordings of the same tree: its own without the box sizing and

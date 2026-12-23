@@ -190,17 +190,21 @@ test.suite("Conformance harness", function(suite)
 			const case = createCase(input, { x = x, y = 6, width = 30, height = 20 })
 			return harness.createChecks({ case }, skips, nil, { reason = true })[1].run()
 		end
-		assert.eq(checkUnsupported({ style = { display = "nonsense" } }, 5), nil)
-		assert.eq(checkUnsupported({ style = { nonsense = 1 } }, 5), nil)
-		assert.eq(
-			checkUnsupported(
-				{ style = {}, children = { { style = {}, children = { { style = { nonsense = 1 } } } } } },
-				5
-			),
-			nil
-		)
+		for _, style in
+			{ { display = "block" }, { display = "grid" }, { gridRowStart = 1 } } :: { { [string]: unknown } }
+		do
+			assert.eq(checkUnsupported({ style = style }, 5), nil)
+			assert.eq(checkUnsupported({ style = {}, children = { { style = style } } }, 5), nil)
+		end
 		-- Neither another error nor a layout is what the skip says.
-		assert.strContains(checkUnsupported({ style = { width = "wide" } }, 5) or "", "Error: ")
+		const others: { { style: { [string]: unknown }, problem: string } } = {
+			{ style = { display = "inline" }, problem = 'got "inline"' },
+			{ style = { nonsense = 1 }, problem = 'Unknown style property "nonsense"' },
+			{ style = { width = "block" }, problem = "Expected width to be " },
+		}
+		for _, other in others do
+			assert.strContains(checkUnsupported({ style = other.style }, 5) or "", other.problem)
+		end
 		assert.eq(
 			checkUnsupported({ style = { writingMode = "vertical-lr" } }, 5),
 			"Error: The harness supports writing modes only for text"
