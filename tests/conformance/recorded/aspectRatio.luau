@@ -14333,6 +14333,119 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	root_ratio_wrap_column = {
+		children = {
+			{ height = 30, width = 5, x = 0, y = 0 },
+			{ height = 10, width = 5, x = 6.6640625, y = 0 },
+			{ height = 15, width = 5, x = 13.3359375, y = 0 },
+		},
+		height = 30,
+		width = 20,
+		x = 0,
+		y = 0,
+	},
+	ratio_wrap_column_in_row = {
+		children = {
+			{
+				children = {
+					{ height = 30, width = 5, x = 0, y = 0 },
+					{ height = 10, width = 5, x = 6.6640625, y = 0 },
+					{ height = 15, width = 5, x = 13.3359375, y = 0 },
+				},
+				height = 30,
+				width = 20,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 30,
+		width = 20,
+		x = 0,
+		y = 0,
+	},
+	ratio_wrap_column_in_column = {
+		children = {
+			{
+				children = { { height = 40, width = 20, x = 0, y = 0 }, { height = 70, width = 10, x = 35, y = 0 } },
+				height = 70,
+				width = 60,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 70,
+		width = 60,
+		x = 0,
+		y = 0,
+	},
+	root_ratio_min_equals_max_width = {
+		children = { { height = 5, width = 20, x = 0, y = 0 } },
+		height = 10,
+		width = 20,
+		x = 0,
+		y = 0,
+	},
+	abs_insets_max_height = {
+		children = { { height = 10, width = 60, x = 10, y = 0 } },
+		height = 100,
+		width = 120,
+		x = 0,
+		y = 0,
+	},
+	abs_insets_min_height = {
+		children = { { height = 80, width = 160, x = 10, y = 0 } },
+		height = 100,
+		scrollHeight = 0,
+		scrollWidth = 50,
+		width = 120,
+		x = 0,
+		y = 0,
+	},
+	stretch_pct_min_over_max_height = {
+		children = {
+			{
+				children = { { height = 50, width = 5, x = 0, y = 0 }, { height = 30, width = 5, x = 5, y = 0 } },
+				height = 100,
+				width = 20,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 100,
+		width = 20,
+		x = 0,
+		y = 0,
+	},
+	baseline_ratio_max_height_lines = {
+		children = {
+			{
+				children = {
+					{ height = 8, width = 3, x = 0, y = 0 },
+					{ height = 8, width = 4, x = 0, y = 8 },
+					{ height = 20, width = 5, x = 49.5, y = 0 },
+				},
+				height = 20,
+				width = 100,
+				x = 0,
+				y = 0,
+			},
+			{ height = 0, width = 10, x = 100, y = 8 },
+		},
+		height = 200,
+		width = 110,
+		x = 0,
+		y = 0,
+	},
+	baseline_ratio_min_height_pct = {
+		children = {
+			{ children = { { height = 50, width = 0, x = 0, y = 0 } }, height = 100, width = 10, x = 0, y = 0 },
+			{ height = 0, width = 10, x = 10, y = 50 },
+		},
+		height = 200,
+		width = 20,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts

@@ -14409,6 +14409,140 @@ const trees: { harness.Tree } = {
 			children = { { style = { height = "50%", width = 5 } }, { style = { height = 5, width = 5 } } },
 		},
 	},
+	-- A column that wraps breaks its lines at the height from its ratio, also where an item is taller. Three lines, although
+	-- the last two items fit in one of 30 pixels.
+	{
+		name = "root_ratio_wrap_column",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { aspectRatio = 1, flexDirection = "column", flexWrap = "wrap", width = 20 },
+			children = {
+				{ style = { height = 30, width = 5 } },
+				{ style = { height = 10, width = 5 } },
+				{ style = { height = 15, width = 5 } },
+			},
+		},
+	},
+	{
+		name = "ratio_wrap_column_in_row",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { aspectRatio = 1, flexDirection = "column", flexWrap = "wrap", width = 20 },
+					children = {
+						{ style = { height = 30, width = 5 } },
+						{ style = { height = 10, width = 5 } },
+						{ style = { height = 15, width = 5 } },
+					},
+				},
+			},
+		},
+	},
+	{
+		name = "ratio_wrap_column_in_column",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { flexDirection = "column" },
+			children = {
+				{
+					style = { aspectRatio = 1, flexDirection = "column", flexWrap = "wrap", width = 60 },
+					children = { { style = { height = 40, width = 20 } }, { style = { height = 70, width = 10 } } },
+				},
+			},
+		},
+	},
+	-- Limits that leave one height give the width through the ratio.
+	{
+		name = "root_ratio_min_equals_max_width",
+		viewport = { width = 400, height = 100 },
+		input = {
+			style = { aspectRatio = 2, maxHeight = "10%", minHeight = 10 },
+			children = { { style = { height = "50%", width = 30 } } },
+		},
+	},
+	-- Limits of the height apply to a width that both insets decide, and before those of the width.
+	{
+		name = "abs_insets_max_height",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { height = 100, position = "relative", width = 120 },
+			children = {
+				{
+					style = {
+						aspectRatio = 2,
+						left = 10,
+						maxHeight = 10,
+						minWidth = 60,
+						position = "absolute",
+						right = 10,
+					},
+				},
+			},
+		},
+	},
+	{
+		name = "abs_insets_min_height",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { height = 100, position = "relative", width = 120 },
+			children = { { style = { aspectRatio = 2, left = 10, minHeight = 80, position = "absolute", right = 10 } } },
+		},
+	},
+	-- The line stretches an item past the height from its ratio, also in a row that its limits leave one height.
+	{
+		name = "stretch_pct_min_over_max_height",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { maxHeight = 10, minHeight = 100 },
+			children = {
+				{
+					style = { aspectRatio = 2, width = 20 },
+					children = { { style = { height = "50%", width = 5 } }, { style = { height = 30, width = 5 } } },
+				},
+			},
+		},
+	},
+	-- A row finds the baseline of an item whose limits decide its height in the layout that the item gets.
+	{
+		name = "baseline_ratio_max_height_lines",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { alignItems = "baseline", height = 200 },
+			children = {
+				{
+					style = {
+						aspectRatio = 2,
+						flexDirection = "column",
+						flexWrap = "wrap",
+						maxHeight = 20,
+						width = 100,
+					},
+					children = {
+						{ style = { height = 8, width = 3 } },
+						{ style = { height = 8, width = 4 } },
+						{ style = { height = 30, width = 5 } },
+					},
+				},
+				{ style = { width = 10 } },
+			},
+		},
+	},
+	{
+		name = "baseline_ratio_min_height_pct",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { alignItems = "baseline", height = 200 },
+			children = {
+				{
+					style = { aspectRatio = 2, minHeight = 100, width = 10 },
+					children = { { style = { height = "50%" } } },
+				},
+				{ style = { width = 10 } },
+			},
+		},
+	},
 }
 
 return trees
