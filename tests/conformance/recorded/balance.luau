@@ -35,6 +35,44 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	fractions_that_fit_root = {
+		children = {
+			{ height = 10, width = 7.8984375, x = 5.7265625, y = 0 },
+			{ height = 10, width = 12.84375, x = 13.625, y = 0 },
+			{ height = 10, width = 2.875, x = 26.46875, y = 0 },
+			{ height = 10, width = 19.0078125, x = 29.34375, y = 0 },
+			{ height = 10, width = 18.0546875, x = 48.3515625, y = 0 },
+			{ height = 10, width = 2.34375, x = 66.40625, y = 0 },
+		},
+		height = 10,
+		paddingLeft = 5.7288800000000002,
+		width = 68.75,
+		x = 0,
+		y = 0,
+	},
+	fractions_that_fit_nested = {
+		children = {
+			{
+				children = {
+					{ height = 10, width = 7.8984375, x = 5.7265625, y = 0 },
+					{ height = 10, width = 12.84375, x = 13.625, y = 0 },
+					{ height = 10, width = 2.875, x = 26.46875, y = 0 },
+					{ height = 10, width = 19.0078125, x = 29.34375, y = 0 },
+					{ height = 10, width = 18.0546875, x = 48.3515625, y = 0 },
+					{ height = 10, width = 2.34375, x = 66.40625, y = 0 },
+				},
+				height = 10,
+				paddingLeft = 5.7288800000000002,
+				width = 68.75,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 10,
+		width = 68.75,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts

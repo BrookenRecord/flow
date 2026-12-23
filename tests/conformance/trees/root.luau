@@ -150,4 +150,27 @@ const lateWidths: { harness.Tree } = {
 }
 table.move(lateWidths, 1, #lateWidths, #trees + 1, trees)
 
+-- A wrapping row that is as wide as its items has them on one line, also where the padding leaves less precision for its
+-- width.
+const items: { harness.Input } = {}
+for _, width in
+	{
+		7.901524688810587,
+		12.843972298946579,
+		2.879749898739856,
+		19.010793836923728,
+		18.059009180402494,
+		2.3440128690509807,
+	}
+do
+	table.insert(items, { style = { width = width, height = 10, flexShrink = 0 } })
+end
+const row: harness.Input = { style = { flexWrap = "wrap", paddingLeft = 5.728883222755211 }, children = items }
+table.insert(trees, { name = "fractions_that_fit_root", viewport = WINDOW, input = row })
+table.insert(trees, {
+	name = "fractions_that_fit_nested",
+	viewport = WINDOW,
+	input = { style = { alignItems = "flex-start" }, children = { row } },
+})
+
 return trees
