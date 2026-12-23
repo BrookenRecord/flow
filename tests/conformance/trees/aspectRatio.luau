@@ -14409,6 +14409,15 @@ const trees: { harness.Tree } = {
 			children = { { style = { height = "50%", width = 5 } }, { style = { height = 5, width = 5 } } },
 		},
 	},
+	-- Limits that leave one height give the width through the ratio.
+	{
+		name = "root_ratio_min_equals_max_width",
+		viewport = { width = 400, height = 100 },
+		input = {
+			style = { aspectRatio = 2, maxHeight = "10%", minHeight = 10 },
+			children = { { style = { height = "50%", width = 30 } } },
+		},
+	},
 	-- The line stretches an item past the height from its ratio, also in a row that its limits leave one height.
 	{
 		name = "stretch_pct_min_over_max_height",
@@ -14420,6 +14429,20 @@ const trees: { harness.Tree } = {
 					style = { aspectRatio = 2, width = 20 },
 					children = { { style = { height = "50%", width = 5 } }, { style = { height = 30, width = 5 } } },
 				},
+			},
+		},
+	},
+	{
+		name = "baseline_ratio_min_height_pct",
+		viewport = { width = 400, height = 400 },
+		input = {
+			style = { alignItems = "baseline", height = 200 },
+			children = {
+				{
+					style = { aspectRatio = 2, minHeight = 100, width = 10 },
+					children = { { style = { height = "50%" } } },
+				},
+				{ style = { width = 10 } },
 			},
 		},
 	},

@@ -14333,6 +14333,13 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	root_ratio_min_equals_max_width = {
+		children = { { height = 5, width = 20, x = 0, y = 0 } },
+		height = 10,
+		width = 20,
+		x = 0,
+		y = 0,
+	},
 	stretch_pct_min_over_max_height = {
 		children = {
 			{
@@ -14344,6 +14351,16 @@ const layouts: { [string]: harness.Expected } = {
 			},
 		},
 		height = 100,
+		width = 20,
+		x = 0,
+		y = 0,
+	},
+	baseline_ratio_min_height_pct = {
+		children = {
+			{ children = { { height = 50, width = 0, x = 0, y = 0 } }, height = 100, width = 10, x = 0, y = 0 },
+			{ height = 0, width = 10, x = 10, y = 50 },
+		},
+		height = 200,
 		width = 20,
 		x = 0,
 		y = 0,

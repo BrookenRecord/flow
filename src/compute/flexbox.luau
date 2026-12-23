@@ -346,19 +346,18 @@ const function clamp(size: number, minimum: number, maximum: number): number
 	return math.max(minimum, math.min(size, maximum))
 end
 
---- The inner height that percentages in a node with an aspect ratio resolve against when the height it gets is not
---- definite. It reads the style also where the parent asks the node to ignore its size styles, because the parent
---- applied the same limits with the same percentage basis.
+--- The inner height that the aspect ratio gives a node of the given width, within the limits of its height. Percentages in
+--- the node resolve against it where the height of the node is not definite. It reads the style also where the parent
+--- asks the node to ignore its size styles, because the parent applied the same limits with the same percentage basis.
 ---
 --- CSS Sizing 4, 4.2: the height that an aspect ratio gives from a definite width is definite, and a known width always
 --- is. Where the content made the node taller (4.3), percentages still resolve against the height from the ratio, as in
 --- Chrome. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
 ---
---- The limits matter where a minimum and an equal maximum decide the height of a node that has no parent to decide it.
---- Chrome does not count that height as definite, but resolves percentages against the height from the ratio within
---- those limits. Where the parent passes a height that is not definite, the content made the node taller than that
---- height, so the limits leave it alone. A height in the style that resolves is definite, and one that does not acts
---- as `auto`, so the style's height needs no check.
+--- The limits keep this height equal to the one that the node gets where the ratio decides it. A row finds the baselines
+--- of its items without saying that such a height is definite, so the baseline of the final layout depends on that. A
+--- height in the style that resolves is definite, and one that does not acts as `auto`, so the style's height needs no
+--- check.
 const function heightFromRatio(
 	style: Style.Style,
 	ratio: number,
@@ -1630,7 +1629,8 @@ const function findBaselines(
 				true,
 				width,
 				height,
-				-- A height that is stretched later is not definite yet.
+				-- A height that is stretched later is not definite yet. One from an aspect ratio is definite, but need
+				-- not be passed as such: see `heightFromRatio`.
 				items.preferredCross[index] ~= false,
 				innerWidth,
 				percentHeight,
@@ -2283,8 +2283,8 @@ const function flexbox(
 		-- The minimum wins where the two contradict each other.
 		maximum = vector.max(vector.create(maxWidth or math.huge, maxHeight or math.huge) + sizingInset, minimum)
 		-- A maximum that is not above the minimum leaves only one size. Chrome does not count a height decided that way
-		-- as definite, so percentages in the items do not resolve against it, unless an aspect ratio gives them a
-		-- height: see `heightFromRatio`.
+		-- as definite, so percentages in the items do not resolve against it. With an aspect ratio, it limits the width
+		-- instead, and the ratio then gives a definite height, below.
 		if not width then
 			width = if styleWidth
 				then styleWidth + sizingInset.x
@@ -2332,7 +2332,7 @@ const function flexbox(
 					decided = math.max(decided, math.min(content, maximum.x))
 				end
 				width = decided
-			elseif not height then
+			elseif not knownHeight then
 				local decided: number
 				if const known = width then
 					decided = known
