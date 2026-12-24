@@ -41,4 +41,22 @@ add("nested_wrapping_columns", {
 	},
 })
 
+-- The items fit together, though the first two alone are taller than the column. That matters where the height is
+-- definite, and not where it comes from the content.
+for _, height in { "auto", 20 } do
+	add(`negative_margin_height_{height}`, {
+		style = { width = 200, alignItems = "flex-start" },
+		children = {
+			{
+				style = { flexDirection = "column", flexWrap = "wrap", height = height },
+				children = {
+					{ style = { width = 10, height = 20 } },
+					{ style = { width = 15, height = 10 } },
+					{ style = { width = 5, height = 0, marginTop = -10 } },
+				},
+			},
+		},
+	})
+end
+
 return trees

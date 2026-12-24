@@ -1771,6 +1771,107 @@ test.suite("Flexbox baselines", function(suite)
 		assert.eq(root.layout.width, 26)
 	end)
 
+	suite:case(
+		"keep the items of a wrapping column in one line if negative margins make them fit its height",
+		function(assert)
+			const function place(
+				outer: Flow.StyleInput,
+				height: number?,
+				maxHeight: number?,
+				first: number
+			): { { number } }
+				const style: Flow.StyleInput = {
+					flexDirection = "column",
+					flexWrap = "wrap",
+					alignContent = "flex-start",
+					height = height,
+					maxHeight = maxHeight,
+				}
+				return layOut({
+					style = { width = 200, height = 200, alignItems = "flex-start" },
+					children = {
+						{
+							style = outer,
+							children = {
+								{
+									style = style,
+									children = {
+										{ style = { width = 10, height = first } },
+										{ style = { width = 5, height = 8 } },
+										{ style = { width = 7, height = 0, marginTop = -10 } },
+									},
+								},
+							},
+						},
+					},
+				})
+			end
+			-- The height comes from the content, and the first two items alone are taller than that. As in Chrome, WebKit and
+			-- Gecko.
+			const together = { { 0, 0, 10, 10 }, { 0, 10, 5, 8 }, { 0, 8, 7, 0 } }
+			for _, flexDirection in { "row", "column" } :: { Direction } do
+				const layout = place({ flexDirection = flexDirection, alignItems = "flex-start" }, nil, nil, 10)
+				assert.eq(layout[3], { 0, 0, 10, 8 }, flexDirection)
+				assert.eq(table.move(layout, 4, 6, 1, {}), together, flexDirection)
+			end
+			-- A definite height breaks them, and so does a maximum that the first two do not fit in.
+			const definite = place({ alignItems = "flex-start" }, 8, nil, 10)
+			assert.eq(definite[5], { 10, 0, 5, 8 })
+			const limited = place({ alignItems = "flex-start" }, nil, 45, 45)
+			assert.eq(limited[5], { 10, 0, 5, 8 })
+		end
+	)
+
+	suite:case(
+		"count the gaps when negative margins make the items of a wrapping column fit its height",
+		function(assert)
+			-- The items are 20 tall together, and 44 with the gaps. As in Chrome, WebKit and Gecko.
+			const layout = layOut({
+				style = { flexDirection = "column", alignItems = "flex-start", maxHeight = 30 },
+				children = {
+					{
+						style = { flexDirection = "column", flexWrap = "wrap", rowGap = 12, minHeight = 0 },
+						children = {
+							{ style = { width = 10, height = 30 } },
+							{ style = { width = 15, height = 20 } },
+							{ style = { width = 5, height = 0, marginTop = -30 } },
+						},
+					},
+				},
+			})
+			assert.eq(table.move(layout, 3, 5, 1, {}), { { 0, 0, 10, 30 }, { 10, 0, 15, 20 }, { 10, 2, 5, 0 } })
+		end
+	)
+
+	suite:case("balance a column that negative margins make fit its height as it was measured", function(assert)
+		-- As in Chrome 156, the only browser that balances lines.
+		const function place(lineCount: number?, marginTop: number): { { number } }
+			const layout = layOut({
+				style = { alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexDirection = "column", flexWrap = "balance", flexLineCount = lineCount },
+						children = {
+							{ style = { width = 10, height = 10 } },
+							{ style = { width = 15, height = 8 } },
+							{ style = { width = 20, height = 6 } },
+							{ style = { width = 7, height = 0, marginTop = marginTop } },
+						},
+					},
+				},
+			})
+			return table.move(layout, 2, 6, 1, {})
+		end
+		assert.eq(
+			place(nil, -10),
+			{ { 0, 0, 20, 14 }, { 0, 0, 10, 10 }, { 0, 10, 15, 8 }, { 0, 18, 20, 6 }, { 0, 14, 7, 0 } }
+		)
+		assert.eq(
+			place(2, -18),
+			{ { 0, 0, 30, 10 }, { 0, 0, 10, 10 }, { 10, 0, 15, 8 }, { 10, 8, 20, 6 }, { 10, -4, 7, 0 } }
+		)
+	end)
+
 	suite:case("line up an item of a wrapping column that is narrower than its line", function(assert)
 		const wrapping = Node.new(
 			{ flexDirection = "column", flexWrap = "wrap-reverse", width = 33 },
@@ -1810,6 +1911,18 @@ test.suite("Flexbox baselines", function(suite)
 			end
 			assert.eq(baselineOf("measureBaseline"), 30)
 			assert.eq(baselineOf("layout"), 30)
+		end
+		-- The items fit a height from the content together, because of the margin, but break at a definite one.
+		for _, isDefinite in { true, false } do
+			const column = Node.new({ flexDirection = "column", flexWrap = "wrap", justifyContent = "flex-end" }, {
+				Node.new({ width = 5, height = 20 }),
+				Node.new({ width = 5, height = 15 }),
+				Node.new({ width = 5, height = 0, marginTop = -20 }),
+			})
+			for _, request in { "measureBaseline", "layout" } :: { Contract.Request } do
+				const baseline = compute(column, request, true, 80, 18, isDefinite, 80, nil, 80, huge).z
+				assert.eq(baseline, if isDefinite then 18 else 23, request)
+			end
 		end
 	end)
 

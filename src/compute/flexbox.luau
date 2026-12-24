@@ -1101,6 +1101,15 @@ const function collectLines(items: Items, count: number, canBreak: boolean, gap:
 	return lines
 end
 
+--- Whether a line with every item fits in the inner main size, however long it is before the last one.
+const function fitsInOneLine(items: Items, count: number, gap: number, innerMain: number): boolean
+	local length = sumOfGaps(gap, count)
+	for index = 1, count do
+		length += items.hypotheticalMain[index] + items.marginMain[index]
+	end
+	return toUnits(length - innerMain) <= 0
+end
+
 -- The largest finite 32-bit number. Sizes are capped at it, so that sums of them stay numbers.
 const LARGEST_SIZE = 3.4028234663852886e38
 
@@ -2456,16 +2465,23 @@ const function flexbox(
 	-- definite, except where a column measures the height of an item. Without either, the column puts all its items in one
 	-- line. The specification breaks lines against the inner main size in any case, which is the size of the content where
 	-- that decides.
+	-- Items that all fit in a height that is not definite go into the lines that such a measurement gives, even where the
+	-- first few alone are taller, because a later one has a negative margin. So do they in Chrome, WebKit and Gecko.
+	-- WebKit and Gecko break them after all in a column that is itself an item of a column, if its height is a percentage,
+	-- or any height or the flex basis of an item. WebKit also does if its minimum or maximum height is one. Flow follows
+	-- Chrome.
 	-- With an aspect ratio and a known width, lines break at the height that the ratio gives, also where the content then
 	-- makes the column taller than that, whether it is measured or laid out.
 	const breakHeight = if not isSizeOnly or hasDefiniteHeight then height else nil
 	local columnLimit: number? = nil
+	-- Where the lines break when the content decides the height, for a column whose height comes from that.
+	local contentLimit: number? = nil
 	if isWrap and not isRow then
 		const ratio = style.aspectRatio
 		if ratio and width and percentHeight then
 			-- Its inner height if that is definite, and otherwise the one from the ratio.
 			columnLimit = percentHeight
-		elseif not breakHeight then
+		elseif not hasDefiniteHeight then
 			const sizingInset = if style.boxSizing == "content-box" then paddingBorder.y else 0
 			const minHeight = Length.resolve(style.minHeight, parentHeight) or 0
 			const maxHeight = Length.resolve(style.maxHeight, parentHeight)
@@ -2478,7 +2494,12 @@ const function flexbox(
 				limit = math.max(maxHeight, minHeight)
 			end
 			if limit then
-				columnLimit = math.max(limit + sizingInset - inset.y, 0)
+				limit = math.max(limit + sizingInset - inset.y, 0)
+			end
+			if breakHeight then
+				contentLimit = limit or math.huge
+			elseif limit then
+				columnLimit = limit
 			end
 		end
 	end
@@ -2641,15 +2662,15 @@ const function flexbox(
 	const knownInnerWidth = if isRow then innerMain else innerWidth
 
 	-- Step 5: collects the items into lines. Lines that balance and have nothing to break against get even lengths.
-	const lineCount = if isBalance
-		then collectBalancedLines(
-			items,
-			count,
-			gap,
-			if canBreak then columnLimit or innerMain else math.huge,
-			lineCountStyle
-		)
-		else collectLines(items, count, canBreak, gap, columnLimit or innerMain)
+	const lineLimit = if canBreak then columnLimit or innerMain else math.huge
+	local lineCount = if isBalance
+		then collectBalancedLines(items, count, gap, lineLimit, lineCountStyle)
+		else collectLines(items, count, canBreak, gap, lineLimit)
+	if contentLimit and lineCount > 1 and fitsInOneLine(items, count, gap, lineLimit) then
+		lineCount = if isBalance
+			then collectBalancedLines(items, count, gap, contentLimit, lineCountStyle)
+			else collectLines(items, count, true, gap, contentLimit)
+	end
 	const lineLast = items.lineLast
 	local first = 1
 	if not isRow and not innerCross and not contentCross then

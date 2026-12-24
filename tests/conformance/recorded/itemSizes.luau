@@ -65,6 +65,48 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	negative_margin_height_auto = {
+		children = {
+			{
+				children = {
+					{ height = 20, width = 10, x = 0, y = 0 },
+					{ height = 10, width = 15, x = 0, y = 20 },
+					{ height = 0, marginTop = -10, width = 5, x = 0, y = 20 },
+				},
+				height = 20,
+				scrollHeight = 10,
+				scrollWidth = 0,
+				width = 15,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 20,
+		scrollHeight = 10,
+		scrollWidth = 0,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	negative_margin_height_20 = {
+		children = {
+			{
+				children = {
+					{ height = 20, width = 10, x = 0, y = 0 },
+					{ height = 10, width = 15, x = 10, y = 0 },
+					{ height = 0, marginTop = -10, width = 5, x = 10, y = 0 },
+				},
+				height = 20,
+				width = 25,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 20,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts
