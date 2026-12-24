@@ -1,11 +1,14 @@
-// The page of `lute run recordChrome`: lays out every tree in Chrome and sends back where each node went. `build` and
-// `layOut` come from `layoutPage.html`.
+// The page of `lute run recordChrome`: lays out every tree in Chrome and sends back where each node went. `layOut` and
+// `placeRootInFlow` come from `layoutPage.html`.
 "use strict";
 
-// Positions are from the parent, except that those of absolutely positioned nodes are from their containing block: the
-// nearest ancestor that is positioned, or the window.
+// Positions are from the parent, except that those of out-of-flow nodes are from their containing block: the nearest
+// ancestor that is positioned, or the window, which fixed nodes always have.
 function containingBlock(element, window) {
-	if (getComputedStyle(element).position === "absolute") {
+	const position = getComputedStyle(element).position;
+	if (position === "fixed") {
+		return window;
+	} else if (position === "absolute") {
 		for (let ancestor = element.parentElement; ancestor !== window; ancestor = ancestor.parentElement) {
 			if (getComputedStyle(ancestor).position !== "static") {
 				return ancestor;
@@ -22,10 +25,6 @@ const EDGES = ["margin", "padding", "border"].flatMap((box) =>
 
 // Adds the used margins, padding and borders, leaving out those that are 0.
 function describeEdges(element, layout) {
-	if (element.getClientRects().length === 0) {
-		// Hidden: there is no box, and the computed style has what was specified instead of used values.
-		return;
-	}
 	const computed = getComputedStyle(element);
 	for (const { name, box, side } of EDGES) {
 		const text = computed[box + side + (box === "border" ? "Width" : "")];
@@ -40,6 +39,14 @@ function describeEdges(element, layout) {
 }
 
 function describe(element, window) {
+	if (element.getClientRects().length === 0) {
+		// Hidden, with all that is in it: there are no boxes.
+		const hidden = { x: 0, y: 0, width: 0, height: 0 };
+		if (element.children.length > 0) {
+			hidden.children = Array.from(element.children, (child) => describe(child, window));
+		}
+		return hidden;
+	}
 	const box = element.getBoundingClientRect();
 	const origin = containingBlock(element, window).getBoundingClientRect();
 	const layout = { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };
@@ -62,9 +69,12 @@ function refuse(element, name, text) {
 }
 
 function record(tree) {
-	const layout = layOut(tree, refuse, describe);
-	layout.x = 0;
-	layout.y = 0;
+	const layout = layOut(tree, refuse, (root, window) => {
+		if (tree.isRootInFlow) {
+			placeRootInFlow(root, window, tree.input.style);
+		}
+		return describe(root, window);
+	});
 	return { name: tree.name, layout };
 }
 

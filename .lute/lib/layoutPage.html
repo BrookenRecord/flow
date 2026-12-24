@@ -114,6 +114,18 @@ function layOut(tree, refuse, describe) {
 	window.remove();
 	return description;
 }
+
+// Puts the root where Flow puts it: in flow, at the corner of the window where its lines start. `layOut` positions the
+// root, which would make it the containing block of absolute boxes that have no other. As a float it takes the size of a
+// box in flow without that. The window contains those boxes, and with a transform also fixed ones.
+function placeRootInFlow(root, window, style) {
+	const isRtl = style.direction === "rtl";
+	root.style.left = root.style.top = "";
+	root.style.position = style.position || "";
+	root.style.float = isRtl ? "right" : "left";
+	window.style.direction = isRtl ? "rtl" : "ltr";
+	window.style.transform = "translate(0)";
+}
 </script>
 <script src="/script.js"></script>
 </body>

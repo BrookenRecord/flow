@@ -100,6 +100,8 @@ const function probe(
 		node._scrollbarSize = vector.zero
 		node._overflowStart = vector.zero
 		node._overflowEnd = vector.create(size.x, size.y)
+		node._marginAreaStart = vector.zero
+		node._marginAreaEnd = vector.zero
 		node._baseline = size.z
 	end
 	return size

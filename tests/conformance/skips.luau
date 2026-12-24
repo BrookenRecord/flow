@@ -30,6 +30,16 @@ const RATIO_OWN_WIDTH = "Flow follows CSS Sizing 4, where a box with an aspect r
 -- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
 const RATIO_PADDING_BASE = "Flow follows CSS Sizing 4, 4.4, where only minimum and maximum sizes pass through the "
 	.. "aspect ratio, while Chrome 156 also passes padding and border into the flex base size"
+-- CSS Sizing 4, 4.3: the automatic minimum size is the min-content size, capped by the maximum size of the same axis alone,
+-- so a maximum height does not limit it. Gecko does the same, but gives an item inside with only an aspect ratio and
+-- padding no width in the content width of the box, where Chrome and Flow give it the width that its padding has through
+-- the ratio. So Flow's box is 70 wide, Gecko's 68, and Chrome's and WebKit's 60. An item with a base size of zero grows into
+-- the last pixels in Flow alone. In the browsers it has no width, so its height does not count in the scroll size of the
+-- root.
+-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+const RATIO_CONTENT_WIDTH = "Flow follows CSS Sizing 4, 4.3, as Gecko does, and lets the content of a box with an aspect "
+	.. "ratio make it wider than its maximum height allows, while Chrome 156 and WebKit do not. That content includes the "
+	.. "width that padding gives an item through its ratio, as in Chrome, which Gecko leaves out"
 -- CSS Box Alignment 3 and CSS Flexbox 1, 4.1: the static position of an absolute child is where it would be as the sole
 -- item, so `safe` in `justify-content` keeps one that overflows at the start. WebKit does the same, and Gecko does not.
 -- https://www.w3.org/TR/css-align-3/#overflow-values https://www.w3.org/TR/css-flexbox-1/#abspos-items
@@ -52,18 +62,24 @@ const WRAPPED_COLUMN_WIDTH = "Flow follows CSS Flexbox 1, 9.4, as WebKit and Gec
 -- 2. Chrome reports scroll sizes in whole pixels, so a box that small decides them.
 const TRUNCATION = "Needs Chrome's flooring of each derived size to its unit: the 2.5 that Flow computes is 2.4921875 "
 	.. "there and rounds to 2"
+-- A height from a width of 40 and an aspect ratio of 3 is not a whole number of units. Chrome floors it, and lays out the
+-- text in the width that comes back from it, which is less than 40.
+const TRUNCATED_TEXT = "Needs Chrome's flooring of each derived size to its unit, which leaves text less room than it "
+	.. "asked for, so that it wraps. WebKit and Gecko do not wrap it"
+-- See `src/compute/round.luau`. Flow rounds boxes to whole pixels, which browsers do not.
+const SCROLL_ROUNDING = "Flow rounds the edges of the scrollable area as those of boxes, so that it ends where a rounded "
+	.. "box does, while Chrome 156, WebKit and Gecko all round its size"
 -- CSS Overflow 3 puts the scroll origin of a flex container at its main-start cross-start corner, which the flex
 -- direction and `wrap-reverse` decide: https://www.w3.org/TR/css-overflow-3/#scroll-origin. Chrome 156 does so in
 -- scroll containers, but counts the overflow of other boxes from the corner that `direction` alone gives. Flow follows
 -- the specification in every box. See `scrollEdges` in `src/compute/content.luau`.
 const FLEX_SCROLL_ORIGIN = "Flow follows CSS Overflow 3 and counts the overflow of every flex container from its "
 	.. "main-start cross-start corner, while Chrome 156 uses only direction in boxes that are not scroll containers"
--- CSS Overflow 3, 2.2: the scrollable overflow area takes in the margin areas of flex items. It leaves out border boxes
--- with zero area, but not margin areas, so an empty item counts too. Chrome 156 counts margin areas only in scroll
--- containers. Flow follows the specification in every box. See `scrollableOverflow` in `src/compute/flexbox.luau`.
--- https://www.w3.org/TR/css-overflow-3/#scrollable
-const FLEX_MARGIN_AREA = "Flow follows CSS Overflow 3 and counts the margin area of every flex item, also an empty one, "
-	.. "in every box, while Chrome 156 does so only in scroll containers"
+-- CSS Overflow 3, 2.2: the scrollable overflow area takes in the margin areas of flex items. Gecko counts them in every
+-- box, and Chrome 156 and WebKit only in scroll containers. Flow follows the specification in every box. See
+-- `scrollableOverflow` in `src/compute/flexbox.luau`. https://www.w3.org/TR/css-overflow-3/#scrollable
+const FLEX_MARGIN_AREA = "Flow follows CSS Overflow 3, as Gecko does, and counts the margin area of flex items in every "
+	.. "box, while Chrome 156 and WebKit do so only in scroll containers"
 
 const skips: { [string]: { [string]: string } } = {
 	flex = {
@@ -181,6 +197,14 @@ const skips: { [string]: { [string]: string } } = {
 	itemSizes = {
 		wrapping_column_width_80 = WRAPPED_COLUMN_WIDTH,
 	},
+	random = {
+		["base/1/14 399fed2c"] = WRAPPED_COLUMN_WIDTH,
+		["column/1/3 f00f6886"] = WRAPPED_COLUMN_WIDTH,
+		["ratio/1/20 4ba16008"] = RATIO_CONTENT_WIDTH,
+		["ratio/1/33 0dc925d1"] = RATIO_PADDING_BASE,
+		["abs/1/51 cfa90092"] = STATIC_SAFE_AREA,
+		["mixed/1/55 1a7e73ef"] = STATIC_SAFE,
+	},
 	ratioItems = {
 		grow_from_border = RATIO_PADDING_BASE,
 	},
@@ -191,30 +215,123 @@ const skips: { [string]: { [string]: string } } = {
 const scrollSizes: { [string]: { [string]: string } } = {
 	aspectRatio = {
 		random_65_1 = FLEX_SCROLL_ORIGIN,
-		random_92_1 = FLEX_MARGIN_AREA,
-		random_519_2 = FLEX_MARGIN_AREA,
-		random_694_2 = FLEX_MARGIN_AREA,
 		random_872_1 = FLEX_SCROLL_ORIGIN,
 		random_980_1 = FLEX_SCROLL_ORIGIN,
 		random_1117_2 = FLEX_SCROLL_ORIGIN,
 		random_1559_1 = FLEX_SCROLL_ORIGIN,
 		random_1977_1 = FLEX_SCROLL_ORIGIN,
 		random_2024_1 = FLEX_SCROLL_ORIGIN,
-		random_2391_1 = FLEX_MARGIN_AREA,
-		random_2400_2 = FLEX_MARGIN_AREA,
-		random_2432_1 = FLEX_MARGIN_AREA,
 		random_3251_1 = FLEX_SCROLL_ORIGIN,
-		random_3356_1 = FLEX_MARGIN_AREA,
-		random_3571_1 = FLEX_MARGIN_AREA,
 		random_3884_1 = FLEX_SCROLL_ORIGIN,
 	},
 	balance = {
 		line_count_cross_space_wrap_reverse_balance = FLEX_SCROLL_ORIGIN,
 	},
+	random = {
+		["simple/1/7 14d9afd3"] = FLEX_SCROLL_ORIGIN,
+		["simple/1/14 5abc0b7d"] = FLEX_SCROLL_ORIGIN,
+		["simple/1/18 a9d70cba"] = FLEX_SCROLL_ORIGIN,
+		["simple/1/33 22fd643a"] = FLEX_SCROLL_ORIGIN,
+		["simple/1/35 3861f50b"] = FLEX_SCROLL_ORIGIN,
+		["simple/1/36 47fce156"] = FLEX_SCROLL_ORIGIN,
+		["simple/1/37 56e01650"] = FLEX_SCROLL_ORIGIN,
+		["simple/1/38 6202ae89"] = FLEX_SCROLL_ORIGIN,
+		["simple/1/54 d941406e"] = SCROLL_ROUNDING,
+		["base/1/2 bcdefb58"] = FLEX_SCROLL_ORIGIN,
+		["base/1/4 bf25c4ab"] = FLEX_MARGIN_AREA,
+		["base/1/5 9d04ff6f"] = FLEX_MARGIN_AREA,
+		["base/1/11 1b757f87"] = FLEX_SCROLL_ORIGIN,
+		["base/1/13 fd9b2d96"] = FLEX_SCROLL_ORIGIN,
+		["base/1/17 8a64c261"] = FLEX_SCROLL_ORIGIN,
+		["base/1/18 dbe93b6c"] = FLEX_SCROLL_ORIGIN,
+		["base/1/22 15883649"] = FLEX_SCROLL_ORIGIN,
+		["base/1/25 14154a3f"] = FLEX_SCROLL_ORIGIN,
+		["base/1/34 affeb7b0"] = FLEX_SCROLL_ORIGIN,
+		["base/1/35 cba7ea51"] = FLEX_SCROLL_ORIGIN,
+		["base/1/36 737a9044"] = FLEX_SCROLL_ORIGIN,
+		["base/1/39 ec6bddf3"] = FLEX_SCROLL_ORIGIN,
+		["base/1/49 6bd1f213"] = SCROLL_ROUNDING,
+		["base/1/53 3c255390"] = FLEX_SCROLL_ORIGIN,
+		["base/1/54 17d54617"] = FLEX_MARGIN_AREA,
+		["base/1/55 f88665ff"] = FLEX_SCROLL_ORIGIN,
+		["base/1/56 5a42e80e"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/1 a0fe2578"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/4 99650b19"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/8 db09cea6"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/15 d27707e7"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/18 329a5f79"] = FLEX_MARGIN_AREA,
+		["wrap/1/19 3cdac6e0"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/20 a59d77c2"] = FLEX_MARGIN_AREA,
+		["wrap/1/31 1d6c073e"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/35 58c475e2"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/44 742196e9"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/45 223acdee"] = FLEX_SCROLL_ORIGIN,
+		["wrap/1/52 5ad96e94"] = FLEX_SCROLL_ORIGIN,
+		["column/1/6 b703dcb0"] = FLEX_SCROLL_ORIGIN,
+		["column/1/20 fa04ea3a"] = FLEX_SCROLL_ORIGIN,
+		["column/1/29 bddc9879"] = SCROLL_ROUNDING,
+		["column/1/32 8c4e40cf"] = FLEX_SCROLL_ORIGIN,
+		["column/1/38 6cc2e90b"] = FLEX_SCROLL_ORIGIN,
+		["column/1/41 4579c43b"] = FLEX_SCROLL_ORIGIN,
+		["column/1/56 57c5afa7"] = FLEX_SCROLL_ORIGIN,
+		["baseline/1/6 61fab4e8"] = SCROLL_ROUNDING,
+		["baseline/1/16 2bf02db4"] = FLEX_MARGIN_AREA,
+		["baseline/1/20 daf10e54"] = FLEX_SCROLL_ORIGIN,
+		["baseline/1/24 1e4ff690"] = FLEX_SCROLL_ORIGIN,
+		["baseline/1/31 509e151c"] = SCROLL_ROUNDING,
+		["baseline/1/46 8295eb2f"] = FLEX_MARGIN_AREA,
+		["baseline/1/50 06c560f8"] = FLEX_SCROLL_ORIGIN,
+		["baseline/1/54 5c1c9be7"] = FLEX_SCROLL_ORIGIN,
+		["baseline/1/55 db385561"] = FLEX_SCROLL_ORIGIN,
+		["keywords/1/7 e93749b3"] = FLEX_MARGIN_AREA,
+		["keywords/1/16 dac4d595"] = FLEX_SCROLL_ORIGIN,
+		["keywords/1/22 b7d48c80"] = FLEX_SCROLL_ORIGIN,
+		["keywords/1/29 9c47c8e7"] = FLEX_SCROLL_ORIGIN,
+		["keywords/1/48 0f997c40"] = FLEX_SCROLL_ORIGIN,
+		["keywords/1/55 5538711b"] = FLEX_SCROLL_ORIGIN,
+		["ratio/1/16 3541e46c"] = SCROLL_ROUNDING,
+		["ratio/1/25 369bec8b"] = SCROLL_ROUNDING,
+		["ratio/1/27 135fd399"] = FLEX_SCROLL_ORIGIN,
+		["ratio/1/29 1fcdadd6"] = FLEX_MARGIN_AREA,
+		["ratio/1/30 49da1519"] = FLEX_SCROLL_ORIGIN,
+		["ratio/1/36 cfc70243"] = FLEX_SCROLL_ORIGIN,
+		["ratio/1/37 5ebdba81"] = FLEX_SCROLL_ORIGIN,
+		["ratio/1/42 f953b693"] = FLEX_SCROLL_ORIGIN,
+		["ratio/1/48 fc9181f7"] = FLEX_SCROLL_ORIGIN,
+		["ratio/1/49 818383bc"] = FLEX_SCROLL_ORIGIN,
+		["ratio/1/51 50904cc2"] = FLEX_SCROLL_ORIGIN,
+		["ratio/1/54 8545fa33"] = FLEX_MARGIN_AREA,
+		["ratio/1/55 6340fb29"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/12 aeb135db"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/14 fc4defd8"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/16 108398e7"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/17 2143768e"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/20 0111dc08"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/22 9dd1c6be"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/29 6aca2e91"] = SCROLL_ROUNDING,
+		["abs/1/33 bc945b1c"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/34 cb761cbe"] = SCROLL_ROUNDING,
+		["abs/1/36 15184048"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/39 c14b4f5e"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/41 8150345d"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/42 745b4bb8"] = FLEX_SCROLL_ORIGIN,
+		["abs/1/54 20739f99"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/2 bec42069"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/9 8ff812c8"] = TRUNCATED_TEXT,
+		["mixed/1/13 b2204dd8"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/17 31d6ddec"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/28 965de159"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/31 8769e5ac"] = SCROLL_ROUNDING,
+		["mixed/1/35 34d2f94c"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/39 c86de682"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/43 c219e0e1"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/47 9e918daa"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/51 91b927ca"] = FLEX_SCROLL_ORIGIN,
+		["mixed/1/54 1247d6d5"] = FLEX_SCROLL_ORIGIN,
+	},
 	scroll = {
 		column_reverse_visible = FLEX_SCROLL_ORIGIN,
 		empty_item_margin_visible = FLEX_MARGIN_AREA,
-		empty_item_visible = FLEX_MARGIN_AREA,
 		row_reverse_rtl_visible = FLEX_SCROLL_ORIGIN,
 		row_reverse_visible = FLEX_SCROLL_ORIGIN,
 		wrap_reverse_column_ltr_visible = FLEX_SCROLL_ORIGIN,

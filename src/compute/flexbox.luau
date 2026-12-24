@@ -573,28 +573,26 @@ const function generateItems(
 		const maxHeight = Length.resolve(style.maxHeight, percentHeight)
 		const lowX, lowY = (minWidth or -math.huge) + sizingInset.x, (minHeight or -math.huge) + sizingInset.y
 		const highX, highY = (maxWidth or math.huge) + sizingInset.x, (maxHeight or math.huge) + sizingInset.y
-		local transferredLowX, transferredLowY, transferredHighX, transferredHighY = lowX, lowY, highX, highY
+		local transferredLowX, transferredHighX = lowX, highX
 		-- Limits pass through the aspect ratio to an axis without a size of its own, if the other has none either. A size
 		-- from the aspect ratio has the limits of the size it comes from already. As in Chrome, WebKit and Gecko, the
 		-- limits that come through the ratio apply first and those of the axis itself after them, so that these win: a
 		-- transferred minimum is capped by the maximum on its axis, and a transferred maximum floored by the minimum.
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
-		-- As in Chrome and Gecko, the smallest size that a border box can have, its padding and border, also passes
+		-- As in Chrome and Gecko, the smallest height that a border box can have, its padding and border, also passes
 		-- through as a minimum. WebKit does not do that.
 		const ratio = style.aspectRatio
 		if ratio and not (width or height) then
-			-- Minimums of the box that the ratio applies to.
-			const floor = if style.boxSizing == "content-box" then vector.zero else inset
-			const fromWidth = math.max(minWidth or 0, floor.x)
-			const fromHeight = math.max(minHeight or 0, floor.y)
+			-- The minimum height of the box that the ratio applies to.
+			const fromHeight = math.max(minHeight or 0, if style.boxSizing == "content-box" then 0 else inset.y)
 			transferredLowX = clamp(fromHeight * ratio + sizingInset.x, lowX, highX)
-			transferredLowY = clamp(fromWidth / ratio + sizingInset.y, lowY, highY)
 			if maxHeight then
 				transferredHighX = clamp(maxHeight * ratio + sizingInset.x, math.max(lowX, transferredLowX), highX)
 			end
-			if maxWidth then
-				transferredHighY = clamp(maxWidth / ratio + sizingInset.y, math.max(lowY, transferredLowY), highY)
-			end
+			-- The limits of the width do not pass through to the height. The width counts them already, and a stretched
+			-- height that a maximum lowered would give the item a smaller flex base size than in Chrome, WebKit and
+			-- Gecko. A minimum does not raise the height that an item stretches to either, as in Chrome and Gecko.
+			-- In WebKit it does.
 		end
 		const preferredWidth: number | false = if width then width + sizingInset.x else false
 		const preferredHeight: number | false = if height then height + sizingInset.y else false
@@ -607,16 +605,16 @@ const function generateItems(
 			items.preferredMain[index], items.preferredCross[index] = preferredWidth, preferredHeight
 			items.minMain[index], items.minCross[index] = lowX, lowY
 			items.maxMain[index], items.maxCross[index] = highX, highY
-			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowX, transferredLowY
-			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighX, transferredHighY
+			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowX, lowY
+			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighX, highY
 		else
 			items.marginMain[index], items.marginCross[index] = margin.y, margin.x
 			items.insetMain[index], items.insetCross[index] = inset.y, inset.x
 			items.preferredMain[index], items.preferredCross[index] = preferredHeight, preferredWidth
 			items.minMain[index], items.minCross[index] = lowY, lowX
 			items.maxMain[index], items.maxCross[index] = highY, highX
-			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowY, transferredLowX
-			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighY, transferredHighX
+			items.transferredMinMain[index], items.transferredMinCross[index] = lowY, transferredLowX
+			items.transferredMaxMain[index], items.transferredMaxCross[index] = highY, transferredHighX
 		end
 		const alignment = alignmentOf(style, containerStyle)
 		const hasAutoCrossMargin = bit32.btest(autoMargins, CROSS_BOTH)
@@ -2172,8 +2170,14 @@ const function originOf(isRow: boolean, isReverse: boolean, isWrapReverse: boole
 	return isWrapReverse ~= isRtl, isMainFromEnd
 end
 
---- The area that the items and their own overflow cover, for `_overflowStart` and `_overflowEnd`.
+--- The area that the items and their own overflow cover, for `_overflowStart` and `_overflowEnd`, and the one that their
+--- margin areas cover, for `_marginAreaStart` and `_marginAreaEnd`.
 --- https://www.w3.org/TR/css-overflow-3/#scrollable
+---
+--- CSS Overflow 3 counts the margin areas in every box, also in the overflow that the box adds to the boxes around it.
+--- Chrome 156 and WebKit count them only in scroll containers. Gecko counts them in the scroll size of every box, but not
+--- in that of the boxes around it. Flow does the same. Two things count only in scroll containers: an empty item, and the
+--- padding after the items, which Gecko counts in every box.
 ---
 --- `origin` is the corner inside the border and scrollbars, and `clientSize` the size of the area from there.
 const function scrollableOverflow(
@@ -2186,25 +2190,23 @@ const function scrollableOverflow(
 	origin: vector,
 	clientSize: vector,
 	paddingStart: vector,
-	paddingEnd: vector
-): (vector, vector)
+	paddingEnd: vector,
+	innerWidth: number,
+	percentHeight: number?
+): (vector, vector, vector, vector)
 	const isScroller = isScrollContainer(container)
 	const isRtl = container.direction == "rtl"
 	const isFromRight, isFromBottom = originOf(isRow, isReverse, isWrapReverse, isRtl)
 	local overflowStart: vector, overflowEnd: vector = vector.zero, vector.zero
-	if isScroller then
-		const padding = paddingStart + paddingEnd
-		overflowStart = vector.create(if isRtl then math.min(clientSize.x - padding.x, 0) else 0, 0)
-		overflowEnd = padding
-	end
 	if isRtl then
 		overflowEnd = vector.create(clientSize.x, overflowEnd.y)
 	end
+	local areaStart: vector, areaEnd: vector = vector.zero, vector.zero
 	for index = 1, count do
 		const node = items.nodes[index]
 		const style = node._style
 		const position, size = node._position - origin, node._size
-		local itemStart, itemEnd = vector.zero, size
+		local itemStart: vector, itemEnd: vector = vector.zero, size
 		if not isScrollContainer(style) then
 			-- What sticks out of the item counts too, except on an axis that the item clips.
 			const visible = vector.create(
@@ -2214,38 +2216,65 @@ const function scrollableOverflow(
 			itemStart = vector.min((node._overflowStart + node._borderStart) * visible, vector.zero)
 			itemEnd = vector.max((node._overflowEnd + node._borderStart) * visible, size)
 		end
-		-- CSS Overflow 3 counts the margin area of every flex item. Only border boxes with zero area are left out, and
-		-- an empty item's margin area is not a border box, so it counts too. Chrome 156 counts margin areas only in
-		-- scroll containers, so that elsewhere an empty item makes no overflow. Flow follows the specification in every
-		-- box, so that hosts have one rule, and so that a box keeps its scroll size when it becomes a scroll container.
-		itemStart += position
-		itemEnd += position
-		if not isScroller then
-			itemStart = vector.min(itemStart, position - vector.max(items.marginStart[index], vector.zero))
-			itemEnd = vector.max(itemEnd, position + size + vector.max(items.marginEnd[index], vector.zero))
-		else
-			-- The margin of an item and the padding after it can be scrolled to as well.
-			const outerStart = position - vector.max(paddingStart + items.marginStart[index], vector.zero)
-			const outerEnd = position + size + vector.max(paddingEnd + items.marginEnd[index], vector.zero)
-			itemStart = vector.min(
-				itemStart,
-				vector.create(
-					if isFromRight then outerStart.x else itemStart.x,
-					if isFromBottom then outerStart.y else itemStart.y
+		-- An area with a width or height of zero does not count, and in a scroll container neither does one that is
+		-- entirely before the corner that the container is scrolled from.
+		if itemEnd.x > itemStart.x and itemEnd.y > itemStart.y then
+			itemStart += position
+			itemEnd += position
+			const isBeforeCorner = isScroller
+				and (
+					(if isFromRight then itemStart.x >= clientSize.x else itemEnd.x <= 0)
+					or (if isFromBottom then itemStart.y >= clientSize.y else itemEnd.y <= 0)
 				)
-			)
-			itemEnd = vector.max(
-				itemEnd,
-				vector.create(
-					if isFromRight then itemEnd.x else outerEnd.x,
-					if isFromBottom then itemEnd.y else outerEnd.y
-				)
-			)
+			if not isBeforeCorner then
+				overflowStart = vector.min(overflowStart, itemStart)
+				overflowEnd = vector.max(overflowEnd, itemEnd)
+			end
 		end
-		overflowStart = vector.min(overflowStart, itemStart)
-		overflowEnd = vector.max(overflowEnd, itemEnd)
+		const marginStart, marginEnd = items.marginStart[index], items.marginEnd[index]
+		local before, after = marginStart, marginEnd
+		if
+			not isScroller
+			and marginStart == vector.zero
+			and marginEnd == vector.zero
+			and style.position ~= "relative"
+		then
+			-- The margin area is the border box, which counts already.
+			continue
+		elseif isScroller then
+			-- The margin of an item and the padding after it can be scrolled to as well. Here even an empty item counts,
+			-- as in Chrome and WebKit, though not in Gecko.
+			const outerStart, outerEnd = paddingStart + marginStart, paddingEnd + marginEnd
+			before = vector.create(if isFromRight then outerStart.x else 0, if isFromBottom then outerStart.y else 0)
+			after = vector.create(if isFromRight then 0 else outerEnd.x, if isFromBottom then 0 else outerEnd.y)
+		else
+			const area = size + marginStart + marginEnd
+			if area.x <= 0 or area.y <= 0 then
+				continue
+			end
+		end
+		-- A relative offset moves the box, but its margin area also counts where it was: that is all that the browsers
+		-- count of an empty item, and they agree on it for offsets towards the start. Gecko counts it in both places. The
+		-- padding comes only after the place where the item was.
+		local static = position
+		if style.position == "relative" then
+			static -= relativeOffset(style, isRtl, innerWidth, percentHeight)
+			if size.x > 0 and size.y > 0 then
+				areaStart = vector.min(areaStart, position - marginStart)
+				areaEnd = vector.max(areaEnd, position + size + marginEnd)
+			end
+		end
+		areaStart = vector.min(areaStart, static - before)
+		areaEnd = vector.max(areaEnd, static + size + after)
 	end
 	if isScroller then
+		-- Where the margin areas and the container together have a width or height of zero, the margin areas do not
+		-- count, as in WebKit. In Chrome they do if the boxes of the items cover an area.
+		const coveredWidth = if isFromRight then clientSize.x - areaStart.x else math.max(areaEnd.x, clientSize.x)
+		const coveredHeight = if isFromBottom then clientSize.y - areaStart.y else math.max(areaEnd.y, clientSize.y)
+		if coveredWidth <= 0 or coveredHeight <= 0 then
+			areaStart, areaEnd = vector.zero, vector.zero
+		end
 		-- No one can scroll past the corner, so what lies beyond it does not count.
 		overflowStart =
 			vector.create(if isFromRight then overflowStart.x else 0, if isFromBottom then overflowStart.y else 0)
@@ -2254,7 +2283,7 @@ const function scrollableOverflow(
 			if isFromBottom then math.min(overflowEnd.y, clientSize.y) else overflowEnd.y
 		)
 	end
-	return overflowStart, overflowEnd
+	return overflowStart, overflowEnd, areaStart, areaEnd
 end
 
 --- Lays out the children with `display = "none"`, so that their caches and those of their descendants are cleared like all
@@ -2669,7 +2698,8 @@ const function flexbox(
 			).x
 			outerMain = math.min(outerMain, math.max(minContent, availableWidth))
 		end
-		outerMain = clamp(math.max(outerMain, knownMain or 0), minMain, maxMain)
+		-- Negative margins make the content no smaller than nothing: a scrollbar and the padding keep their room.
+		outerMain = clamp(math.max(outerMain, insetMain, knownMain or 0), minMain, maxMain)
 		innerMain = math.max(outerMain - insetMain, 0)
 	end
 	if request == (if isRow then "measureWidth" else "measureHeight") then
@@ -2881,7 +2911,7 @@ const function flexbox(
 	const clientSize = vector.max(size - borderStart - borderEnd - scrollbarSize, vector.zero)
 	-- The corner inside the border and scrollbars.
 	const origin = borderStart + vector.create(Content.scrollbarOnLeft(node), 0)
-	node._overflowStart, node._overflowEnd = scrollableOverflow(
+	node._overflowStart, node._overflowEnd, node._marginAreaStart, node._marginAreaEnd = scrollableOverflow(
 		items,
 		count,
 		style,
@@ -2891,7 +2921,9 @@ const function flexbox(
 		origin,
 		clientSize,
 		paddingStart,
-		paddingEnd
+		paddingEnd,
+		innerSize.x,
+		percentHeight
 	)
 	const result = vector.create(
 		size.x,

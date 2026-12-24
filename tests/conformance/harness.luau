@@ -62,6 +62,10 @@ export type Tree = {
 	read name: string,
 	read viewport: { read width: number, read height: number },
 	read input: Input,
+	--- Whether Chrome lays out the root in flow, as Flow does, so that absolute boxes with no positioned ancestor are placed
+	--- in the window. By default the root is an absolute box at the corner of the window, which contains them itself, and
+	--- which Chrome can give another width than a box in flow if it has an aspect ratio.
+	read isRootInFlow: boolean?,
 }
 
 --- The test of one case. `run` returns what went wrong, or nil.
@@ -132,27 +136,32 @@ const function scrollRange(layout: Flow.Layout, style: { read [string]: unknown 
 end
 
 --- Chrome's position of a node on the page, from its recorded positions, by the node. Recorded positions of out-of-flow
---- nodes are from their containing block: the nearest ancestor that is positioned, or the root for fixed nodes and where
---- there is none. Flow's are from the parent, as for every other node.
+--- nodes are from their containing block: the nearest ancestor that is positioned, or the window for fixed nodes and where
+--- there is none. Those of hidden nodes are 0. Flow's are from the parent, as for every other node.
 const function findPositions(
 	node: Node,
 	expected: Expected,
 	parent: vector,
 	positioned: vector,
-	root: vector,
+	window: vector,
 	positions: { [Node]: vector }
 )
 	const recorded = vector.create(expected.x, expected.y)
 	const position = node._style.position
-	const origin = if position == "absolute" then positioned elseif position == "fixed" then root else parent
+	const isHidden = node._style.display == "none"
+	const origin = if isHidden
+		then parent
+		elseif position == "absolute" then positioned
+		elseif position == "fixed" then window
+		else parent
 	const onPage = origin + recorded
 	positions[node] = onPage
-	const isRoot = node._parent == nil
-	const pageRoot = if isRoot then onPage else root
-	const below = if position ~= "static" or isRoot then onPage else positioned
+	const contains = isHidden or position ~= "static"
+	const positionedBelow = if contains then onPage else positioned
+	const windowBelow = if isHidden then onPage else window
 	for index, child in node._children do
 		if const expectedChild = (expected.children or {})[index] then
-			findPositions(child, expectedChild, onPage, below, pageRoot, positions)
+			findPositions(child, expectedChild, onPage, positionedBelow, windowBelow, positions)
 		end
 	end
 end

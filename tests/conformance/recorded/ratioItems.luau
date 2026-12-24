@@ -664,6 +664,39 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	minimum_height_content_box = {
+		children = {
+			{ height = 30, paddingTop = 20, width = 20, x = 0, y = 0 },
+			{ height = 20, paddingTop = 20, width = 40, x = 0, y = 30 },
+		},
+		height = 50,
+		width = 40,
+		x = 0,
+		y = 0,
+	},
+	stretched_minimum_width = {
+		children = { { height = 5, width = 10, x = 0, y = 0 } },
+		height = 5,
+		width = 10,
+		x = 0,
+		y = 0,
+	},
+	stretched_minimum_width_above_maximum = {
+		children = { { height = 15, width = 40, x = 0, y = 0 } },
+		height = 15,
+		scrollHeight = 0,
+		scrollWidth = 10,
+		width = 30,
+		x = 0,
+		y = 0,
+	},
+	stretched_minimum_width_percentage = {
+		children = { { height = 3.328125, width = 5, x = 0, y = 0 } },
+		height = 3.328125,
+		width = 10,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts

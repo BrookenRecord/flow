@@ -18,6 +18,8 @@ const function hidden(node: Node.Node)
 	node._scrollbarSize = vector.zero
 	node._overflowStart = vector.zero
 	node._overflowEnd = vector.zero
+	node._marginAreaStart = vector.zero
+	node._marginAreaEnd = vector.zero
 	node._baseline = 0
 	-- A hidden node places nothing, and leaves nothing for its ancestors to place.
 	if const boxes = node._outOfFlow then

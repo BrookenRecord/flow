@@ -68,8 +68,8 @@ end
 --- What lies beyond the corner that the node is scrolled from does not count. The overflow of a scroll container already
 --- leaves it out; that of other boxes keeps it, for their parents. Chrome 156 takes that corner from `direction` alone in
 --- boxes that are not scroll containers, and so counts what a reversed flex direction or `wrap-reverse` places beyond
---- the left or the top. Flow takes it from the flex direction in every box, so that hosts have one rule, and so that a
---- box keeps its scroll size when it becomes a scroll container.
+--- the left or the top. Flow takes it from the flex direction in every box, as Gecko does, so that hosts have one rule and
+--- the corner stays where it is when a box becomes a scroll container.
 const function scrollEdges(node: Node, start: vector, finish: vector): (vector, vector)
 	const scrollbar = node._scrollbarSize
 	const scrollbarStart = vector.create(scrollbarOnLeft(node), 0)
@@ -77,7 +77,8 @@ const function scrollEdges(node: Node, start: vector, finish: vector): (vector, 
 	-- Never before the start, as where the scrollbar is wider than the box.
 	const clientEnd = vector.max(finish - node._borderEnd - (scrollbar - scrollbarStart), clientStart)
 
-	const overflowStart, overflowEnd = node._overflowStart, node._overflowEnd
+	const overflowStart = vector.min(node._overflowStart, node._marginAreaStart)
+	const overflowEnd = vector.max(node._overflowEnd, node._marginAreaEnd)
 	-- Where nothing sticks out, as in most boxes, the corner does not matter.
 	if overflowStart == vector.zero and vector.min(overflowEnd, clientEnd - clientStart) == overflowEnd then
 		return clientStart, clientEnd

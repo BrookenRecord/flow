@@ -60,8 +60,10 @@ test.suite("Nested layout", function(suite)
 		const after = label({}, "HH")
 		const root = Node.new({ flexDirection = "column" }, { hidden, after })
 		Flow.computeLayout(root)
-		for name, value in stored(deep) do
-			assert.that(value ~= vector.zero, name)
+		for name in stored(deep) do
+			-- Only a container has the margin areas of items.
+			const owner = if string.match(name, "^_marginArea") then stored(hidden) else stored(deep)
+			assert.that(owner[name] ~= vector.zero or name == "_marginAreaStart", name)
 		end
 		-- Stretched to the root, which is as wide as `hidden`.
 		assert.eq(boxOf(after), { 0, 36, 36, 10 })

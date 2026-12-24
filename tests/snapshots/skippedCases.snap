@@ -113,17 +113,6 @@ aspectRatio.random_2294_1
 aspectRatio.random_234_1
 	root: expected width 900, got 300
 	root: expected scrollWidth 0, got 600
-aspectRatio.random_2391_1
-	root: expected scrollHeight 0, got 100
-	root.children[1]: expected scrollHeight 0, got 100
-aspectRatio.random_2400_2
-	root: expected scrollHeight 10, got 87
-	root.children[1]: expected scrollHeight 10, got 87
-	root.children[1].children[1]: expected scrollHeight 0, got 87
-aspectRatio.random_2432_1
-	root: expected scrollHeight 0, got 100
-	root.children[1]: expected scrollHeight 0, got 100
-	root.children[1].children[1]: expected scrollHeight 0, got 100
 aspectRatio.random_2433_1
 	root: expected width 450, got 200
 	root: expected scrollWidth 0, got 250
@@ -170,10 +159,6 @@ aspectRatio.random_3309_1
 aspectRatio.random_3321_1
 	root.children[1].children[1]: expected width 10, got 0
 	root.children[1].children[1]: expected scrollWidth 0, got 10
-aspectRatio.random_3356_1
-	root: expected scrollHeight 0, got 50
-	root.children[1]: expected scrollHeight 0, got 50
-	root.children[1].children[1]: expected scrollHeight 0, got 50
 aspectRatio.random_3380_1
 	root: expected width 300, got 120
 	root: expected scrollWidth 0, got 180
@@ -193,8 +178,6 @@ aspectRatio.random_3525_1
 	root.children[1]: expected width 40, got 30
 	root.children[2]: expected x 40, got 30
 	root.children[3]: expected x 110, got 100
-aspectRatio.random_3571_1
-	root.children[1]: expected scrollWidth 0, got 50
 aspectRatio.random_3587_1
 	root: expected width 130, got 120
 	root.children[1]: expected width 43.336, got 40
@@ -226,9 +209,6 @@ aspectRatio.random_3978_1
 aspectRatio.random_406_1
 	root: expected width 150, got 120
 	root: expected scrollWidth 0, got 30
-aspectRatio.random_519_2
-	root.children[1]: expected scrollHeight 0, got 50
-	root.children[1].children[1]: expected scrollHeight 0, got 50
 aspectRatio.random_557_1
 	root: expected width 300, got 120
 	root: expected scrollWidth 0, got 180
@@ -240,9 +220,6 @@ aspectRatio.random_65_1
 aspectRatio.random_677_1
 	root: expected width 300, got 120
 	root: expected scrollWidth 0, got 180
-aspectRatio.random_694_2
-	root.children[1]: expected scrollHeight 0, got 20
-	root.children[1].children[1]: expected scrollHeight 0, got 20
 aspectRatio.random_84_1
 	root: expected width 450, got 120
 	root: expected scrollWidth 0, got 330
@@ -251,10 +228,6 @@ aspectRatio.random_872_1
 aspectRatio.random_926_1
 	root: expected width 300, got 120
 	root: expected scrollWidth 0, got 180
-aspectRatio.random_92_1
-	root: expected scrollHeight 0, got 20
-	root.children[1]: expected scrollHeight 0, got 20
-	root.children[1].children[1]: expected scrollHeight 0, got 20
 aspectRatio.random_980_1
 	root: expected scrollHeight 5, got 0
 balance.line_count_cross_space_wrap
@@ -299,6 +272,260 @@ itemSizes.wrapping_column_width_80
 	root.children[2].children[1]: expected width 80, got 50
 	root.children[2]: expected scrollHeight 0, got 10
 	root.children[2].children[1]: expected scrollHeight 0, got 10
+random.abs/1/12 aeb135db
+	root.children[2]: expected scrollHeight 0, got 4
+random.abs/1/14 fc4defd8
+	root.children[1]: expected scrollHeight 0, got 5
+random.abs/1/16 108398e7
+	root: expected scrollHeight 0, got 11
+random.abs/1/17 2143768e
+	root: expected scrollHeight 30, got 0
+random.abs/1/20 0111dc08
+	root: expected scrollHeight 30, got 0
+random.abs/1/22 9dd1c6be
+	root: expected scrollWidth 0, got 20
+random.abs/1/29 6aca2e91
+	root.children[4]: expected scrollWidth 6, got 5
+	root.children[4].children[2]: expected scrollWidth 3, got 2
+random.abs/1/33 bc945b1c
+	root: expected scrollHeight 10, got 0
+random.abs/1/34 cb761cbe
+	root: expected scrollWidth 8, got 0
+	root.children[1]: expected scrollWidth 7, got 8
+random.abs/1/36 15184048
+	root: expected scrollHeight 0, got 55
+random.abs/1/39 c14b4f5e
+	root: expected scrollWidth 0, got 5
+random.abs/1/41 8150345d
+	root: expected scrollHeight 50, got 0
+random.abs/1/42 745b4bb8
+	root.children[1]: expected scrollWidth 25, got 0
+random.abs/1/51 cfa90092
+	root.children[3].children[3]: expected y -5, got 0
+	root.children[2]: expected scrollHeight 15, got 0
+random.abs/1/54 20739f99
+	root.children[3]: expected scrollWidth 0, got 32
+random.base/1/11 1b757f87
+	root: expected scrollHeight 0, got 7
+random.base/1/13 fd9b2d96
+	root: expected scrollHeight 115, got 0
+random.base/1/14 399fed2c
+	root.children[3].children[3]: expected width 90, got 50
+random.base/1/17 8a64c261
+	root: expected scrollHeight 0, got 5
+random.base/1/18 dbe93b6c
+	root.children[3]: expected scrollWidth 10, got 0
+random.base/1/2 bcdefb58
+	root: expected scrollHeight 0, got 9
+	root.children[1]: expected scrollHeight 0, got 10
+random.base/1/22 15883649
+	root: expected scrollHeight 0, got 20
+random.base/1/25 14154a3f
+	root.children[3]: expected scrollWidth 0, got 35
+random.base/1/34 affeb7b0
+	root: expected scrollWidth 77, got 0
+random.base/1/35 cba7ea51
+	root: expected scrollHeight 100, got 0
+random.base/1/36 737a9044
+	root: expected scrollWidth 10, got 0
+random.base/1/39 ec6bddf3
+	root: expected scrollHeight 40, got 0
+random.base/1/4 bf25c4ab
+	root.children[2]: expected scrollHeight 0, got 3
+	root.children[4]: expected scrollWidth 7, got 0
+random.base/1/49 6bd1f213
+	root: expected scrollWidth 41, got 40
+	root.children[1]: expected scrollWidth 20, got 60
+	root.children[1].children[4]: expected scrollHeight 17, got 18
+random.base/1/5 9d04ff6f
+	root: expected scrollWidth 15, got 0
+	root.children[1]: expected scrollHeight 0, got 8
+random.base/1/53 3c255390
+	root: expected scrollWidth 0, got 30
+random.base/1/54 17d54617
+	root.children[1]: expected scrollHeight 1, got 11
+random.base/1/55 f88665ff
+	root: expected scrollWidth 0, got 95
+random.base/1/56 5a42e80e
+	root.children[1]: expected scrollWidth 0, got 43
+random.baseline/1/16 2bf02db4
+	root.children[1]: expected scrollWidth 0, got 20
+random.baseline/1/20 daf10e54
+	root: expected scrollWidth 190, got 0
+	root: expected scrollHeight 0, got 60
+	root.children[2]: expected scrollWidth 16, got 0
+random.baseline/1/24 1e4ff690
+	root: expected scrollWidth 38, got 0
+random.baseline/1/31 509e151c
+	root.children[3]: expected scrollWidth 7, got 8
+random.baseline/1/46 8295eb2f
+	root: expected scrollWidth 0, got 4
+random.baseline/1/50 06c560f8
+	root: expected scrollWidth 35, got 0
+random.baseline/1/54 5c1c9be7
+	root: expected scrollWidth 0, got 50
+random.baseline/1/55 db385561
+	root.children[1]: expected scrollWidth 0, got 120
+random.baseline/1/6 61fab4e8
+	root: expected scrollWidth 18, got 0
+	root.children[2]: expected scrollWidth 5, got 6
+random.column/1/20 fa04ea3a
+	root: expected scrollHeight 0, got 79
+random.column/1/29 bddc9879
+	root.children[1]: expected scrollWidth 15, got 16
+random.column/1/3 f00f6886
+	root.children[2]: expected x 50, got 60
+	root.children[2]: expected width 50, got 40
+random.column/1/32 8c4e40cf
+	root: expected scrollWidth 0, got 5
+random.column/1/38 6cc2e90b
+	root: expected scrollHeight 0, got 26
+random.column/1/41 4579c43b
+	root: expected scrollHeight 7, got 0
+random.column/1/56 57c5afa7
+	root: expected scrollHeight 0, got 15
+random.column/1/6 b703dcb0
+	root.children[2]: expected scrollWidth 0, got 10
+random.keywords/1/16 dac4d595
+	root: expected scrollWidth 35, got 0
+	root: expected scrollHeight 36, got 0
+	root.children[1]: expected scrollWidth 35, got 0
+random.keywords/1/22 b7d48c80
+	root.children[1]: expected scrollWidth 0, got 10
+	root.children[1]: expected scrollHeight 5, got 0
+random.keywords/1/29 9c47c8e7
+	root: expected scrollHeight 0, got 22
+	root.children[3]: expected scrollHeight 0, got 32
+random.keywords/1/48 0f997c40
+	root: expected scrollWidth 0, got 10
+	root: expected scrollHeight 5, got 0
+random.keywords/1/55 5538711b
+	root: expected scrollHeight 0, got 5
+random.keywords/1/7 e93749b3
+	root: expected scrollHeight 31, got 41
+random.mixed/1/13 b2204dd8
+	root: expected scrollHeight 15, got 0
+random.mixed/1/17 31d6ddec
+	root.children[2]: expected scrollWidth 11, got 0
+random.mixed/1/2 bec42069
+	root: expected scrollWidth 10, got 0
+	root: expected scrollHeight 29, got 0
+random.mixed/1/28 965de159
+	root: expected scrollHeight 20, got 0
+random.mixed/1/31 8769e5ac
+	root.children[2].children[1]: expected scrollHeight 22, got 23
+random.mixed/1/35 34d2f94c
+	root: expected scrollWidth 0, got 80
+random.mixed/1/39 c86de682
+	root: expected scrollWidth 15, got 35
+random.mixed/1/43 c219e0e1
+	root.children[1]: expected scrollWidth 5, got 0
+random.mixed/1/47 9e918daa
+	root: expected scrollHeight 5, got 0
+random.mixed/1/51 91b927ca
+	root.children[2]: expected scrollWidth 0, got 80
+random.mixed/1/54 1247d6d5
+	root: expected scrollHeight 23, got 0
+	root.children[1]: expected scrollHeight 13, got 0
+random.mixed/1/55 1a7e73ef
+	root.children[1]: expected x -75, got 0
+	root.children[1].children[1]: expected x 80, got 5
+random.mixed/1/9 8ff812c8
+	root: expected scrollHeight 17, got 10
+	root.children[2]: expected scrollHeight 12, got 0
+	root.children[2].children[1]: expected scrollHeight 7, got 0
+random.ratio/1/16 3541e46c
+	root: expected scrollWidth 10, got 0
+	root.children[2].children[2]: expected scrollHeight 2, got 3
+random.ratio/1/20 4ba16008
+	root.children[3]: expected x 270, got 265
+	root.children[3]: expected width 60, got 70
+	root.children[3].children[2]: expected width 3, got 6.333
+	root.children[3].children[3]: expected x 60, got 69.333
+	root.children[3].children[3]: expected y 30, got 10
+	root.children[3].children[4]: expected x 60, got 69.333
+	root.children[3].children[4]: expected y 30, got 10
+	root.children[3].children[4]: expected width 0, got 0.667
+	root: expected scrollHeight 10, got 90
+	root.children[3]: expected scrollHeight 10, got 90
+random.ratio/1/25 369bec8b
+	root.children[4]: expected scrollWidth 8, got 9
+random.ratio/1/27 135fd399
+	root: expected scrollWidth 0, got 10
+random.ratio/1/29 1fcdadd6
+	root.children[1]: expected scrollWidth 25, got 35
+random.ratio/1/30 49da1519
+	root: expected scrollWidth 0, got 20
+	root: expected scrollHeight 10, got 0
+	root.children[1]: expected scrollHeight 10, got 0
+random.ratio/1/33 0dc925d1
+	root.children[1]: expected y 56.25, got 57.5
+	root.children[1]: expected height 87.5, got 85
+	root.children[1].children[2]: expected width 62.5, got 60
+	root.children[1].children[2]: expected height 62.5, got 60
+	root.children[2]: expected y 143.75, got 142.5
+random.ratio/1/36 cfc70243
+	root.children[2]: expected scrollHeight 15, got 0
+random.ratio/1/37 5ebdba81
+	root: expected scrollWidth 0, got 10
+random.ratio/1/42 f953b693
+	root.children[1]: expected scrollWidth 30, got 0
+random.ratio/1/48 fc9181f7
+	root.children[2]: expected scrollHeight 10, got 24
+random.ratio/1/49 818383bc
+	root: expected scrollHeight 170, got 0
+random.ratio/1/51 50904cc2
+	root: expected scrollHeight 0, got 92
+random.ratio/1/54 8545fa33
+	root: expected scrollWidth 10, got 13
+random.ratio/1/55 6340fb29
+	root: expected scrollWidth 40, got 0
+random.simple/1/14 5abc0b7d
+	root: expected scrollWidth 35, got 0
+random.simple/1/18 a9d70cba
+	root: expected scrollWidth 0, got 125
+	root.children[1]: expected scrollWidth 0, got 25
+random.simple/1/33 22fd643a
+	root.children[2]: expected scrollHeight 105, got 0
+random.simple/1/35 3861f50b
+	root: expected scrollHeight 0, got 110
+random.simple/1/36 47fce156
+	root: expected scrollWidth 30, got 0
+random.simple/1/37 56e01650
+	root.children[2]: expected scrollWidth 0, got 15
+random.simple/1/38 6202ae89
+	root: expected scrollWidth 0, got 34
+random.simple/1/54 d941406e
+	root: expected scrollWidth 8, got 7
+random.simple/1/7 14d9afd3
+	root: expected scrollHeight 0, got 70
+random.wrap/1/1 a0fe2578
+	root.children[2]: expected scrollWidth 22, got 0
+random.wrap/1/15 d27707e7
+	root.children[3]: expected scrollWidth 20, got 0
+random.wrap/1/18 329a5f79
+	root.children[2]: expected scrollWidth 20, got 25
+random.wrap/1/19 3cdac6e0
+	root.children[1]: expected scrollWidth 7, got 93
+random.wrap/1/20 a59d77c2
+	root.children[1]: expected scrollWidth 12, got 17
+random.wrap/1/31 1d6c073e
+	root: expected scrollHeight 10, got 0
+	root.children[1]: expected scrollWidth 0, got 37
+random.wrap/1/35 58c475e2
+	root: expected scrollWidth 20, got 0
+random.wrap/1/4 99650b19
+	root: expected scrollWidth 50, got 0
+	root.children[3]: expected scrollWidth 0, got 50
+	root.children[3]: expected scrollHeight 0, got 20
+random.wrap/1/44 742196e9
+	root: expected scrollWidth 60, got 0
+random.wrap/1/45 223acdee
+	root.children[3]: expected scrollHeight 0, got 18
+random.wrap/1/52 5ad96e94
+	root: expected scrollWidth 10, got 0
+random.wrap/1/8 db09cea6
+	root: expected scrollWidth 10, got 0
 ratioItems.grow_from_border
 	root.children[1]: expected width 60, got 50
 	root.children[1]: expected height 30, got 25
@@ -309,8 +536,6 @@ scroll.column_reverse_visible
 scroll.empty_item_margin_visible
 	root.children[1]: expected scrollWidth 0, got 30
 	root.children[1]: expected scrollHeight 0, got 10
-scroll.empty_item_visible
-	root.children[1]: expected scrollWidth 0, got 30
 scroll.row_reverse_rtl_visible
 	root.children[1]: expected scrollWidth 0, got 30
 scroll.row_reverse_visible

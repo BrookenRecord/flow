@@ -225,6 +225,15 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(boxOf(box), { 195 - 10, 145 - 10, 5, 5 })
 	end)
 
+	suite:case("belong to the padding box of the root on an axis where the window is not known", function(assert)
+		const box = Node.new({ position = "absolute", right = 0, bottom = 0, width = 5, height = 5 })
+		const root = Node.new({ borderLeft = 4, borderTop = 2, width = 54, height = 32 }, { box })
+		Flow.computeLayout(root, { width = 200 })
+		assert.eq(boxOf(box), { 195, 27, 5, 5 })
+		Flow.computeLayout(root, { height = 100 })
+		assert.eq(boxOf(box), { 49, 95, 5, 5 })
+	end)
+
 	suite:case("include a root that is out of flow, in a known window", function(assert)
 		const root = Node.new({ position = "absolute", right = 10, bottom = 10, width = 50, height = 20 })
 		Flow.computeLayout(root, { width = 200, height = 100 })
@@ -814,6 +823,25 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(container._overflowEnd, vector.create(0, 0))
 	end)
 
+	suite:case("count only if they reach past the corner that their container is scrolled from", function(assert)
+		const function scrollWidthWith(flexDirection: "row" | "column-reverse", left: number, top: number): number
+			const box = Node.new({ position = "absolute", left = left, top = top, width = 90, height = 10 })
+			const container = Node.new(
+				{ position = "relative", flexDirection = flexDirection, overflow = "hidden", width = 50, height = 80 },
+				{ box }
+			)
+			Flow.computeLayout(container)
+			return container.layout.scrollWidth
+		end
+		-- Chrome and WebKit. Gecko counts a box that ends at the corner.
+		assert.eq(scrollWidthWith("row", 0, -10), 50)
+		assert.eq(scrollWidthWith("row", 0, -9), 90)
+		-- Chrome. WebKit and Gecko count a box that starts at the corner.
+		assert.eq(scrollWidthWith("column-reverse", 0, 80), 50)
+		assert.eq(scrollWidthWith("column-reverse", 0, 60), 90)
+		assert.eq(scrollWidthWith("column-reverse", 85, 60), 175)
+	end)
+
 	suite:case("resolve vertical margin percentages against the width", function(assert)
 		const box = Node.new({ position = "absolute", top = 0, marginTop = "10%", width = 5, height = 5 })
 		Flow.computeLayout(Node.new({ position = "relative", width = 200, height = 100 }, { box }))
@@ -905,6 +933,13 @@ test.suite("Out-of-flow boxes", function(suite)
 		)
 		Flow.computeLayout(root)
 		assert.eq(box.layout.x, 15)
+	end)
+
+	suite:case("leave the scrollbars of the root out of the window", function(assert)
+		const box = Node.new({ position = "fixed", right = 0, bottom = 0, width = 10, height = 10 })
+		const root = Node.new({ width = 100, height = 50, overflow = "scroll", scrollbarWidth = 15 }, { box })
+		Flow.computeLayout(root, { width = 200, height = 100 })
+		assert.eq(boxOf(box), { 175, 75, 10, 10 })
 	end)
 end)
 
@@ -1034,5 +1069,13 @@ test.suite("Out-of-flow boxes with sizing keywords", function(suite)
 		})
 		Flow.computeLayout(root, { rounding = false })
 		assert.eq(boxesOf(root), { { 0, 0, 200, 50 }, { 0, 0, 60, 10 }, { 0, 20, 30, 20 }, { 0, 40, 25, 10 } })
+	end)
+
+	-- Chrome, WebKit and Gecko.
+	suite:case("give a centered box no room where its containing block has no size", function(assert)
+		const box = label({ position = "absolute" }, "HH H")
+		const item = Node.new({ marginLeft = 50, width = 20, flexShrink = 0, justifyContent = "center" }, { box })
+		Flow.computeLayout(Node.new(nil, { Node.new({ position = "relative", width = 0, height = 0 }, { item }) }))
+		assert.eq(boxOf(box), { 0, 0, 20, 20 })
 	end)
 end)
