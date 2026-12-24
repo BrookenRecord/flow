@@ -310,7 +310,8 @@ Put results in the pull request, not in docs or comments.
 | Public results | Plain numbers |
 
 Luau makes room for a table's named fields in powers of two. A field more on a node or a style is free until the number
-passes the next power, and then doubles that part of the table. An array also grows in steps as values are added, unless
-`table.create` makes room for all of them at once.
+passes the next power, and then doubles that part of the table. Leave one place free in a node all the same: Luau drops
+fields that are nil when it collects garbage, and builds a full table again when one of them gets a value. An array also
+grows in steps as values are added, unless `table.create` makes room for all of them at once.
 
 Back a choice between vectors and plain numbers in hot code with a benchmark, both interpreted and native.

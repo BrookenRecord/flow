@@ -582,3 +582,5 @@ scroll.wrap_reverse_row_ltr_visible
 scroll.wrap_reverse_row_reverse_ltr_visible
 	root.children[1]: expected scrollWidth 0, got 30
 	root.children[1]: expected scrollHeight 0, got 40
+textAlignment.scroll_container_unsafe_center
+	root.children[2]: expected scrollHeight 6, got 3

@@ -8,6 +8,9 @@ const Node = Flow.Node
 
 const label = Node.new({ padding = 0.5, border = 1.25 })
 label:setMeasure(text("HH HHH", 6.7))
+-- Its text sits at the bottom of the box.
+const lowered = Node.new({ height = 24.6, paddingBottom = 0.7, alignContent = "end" })
+lowered:setMeasure(text("HH"))
 
 const function thirds(count: number): { Flow.Node }
 	const boxes: { Flow.Node } = {}
@@ -25,6 +28,7 @@ const root = Node.new(
 		Node.new({ flexDirection = "column", padding = 0.4, marginLeft = 10.2 }, thirds(2)),
 		Node.new({ flexDirection = "column", display = "none", padding = 0.4 }, thirds(1)),
 		label,
+		lowered,
 	}
 )
 

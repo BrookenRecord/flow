@@ -58,6 +58,10 @@ const STATIC_SAFE = "Flow follows CSS Box Alignment 3, as WebKit does, and honou
 -- https://www.w3.org/TR/css-align-3/#align-items-property
 const STATIC_SAFE_ITEMS = "Flow follows CSS Box Alignment 3, as WebKit and Gecko do, and honours safe in align-items for "
 	.. "a static position, while Chrome 156 honours it only in align-self"
+-- CSS Box Alignment 3, 5.3: a scroll container can be scrolled up to content that its alignment places above the top.
+-- https://www.w3.org/TR/css-align-3/#overflow-scroll-position
+const UNSAFE_SCROLL_AREA = "Flow scrolls every box from the top, as Gecko does, and leaves out content that an unsafe "
+	.. "alignment moves above it, while Chrome 156 follows CSS Box Alignment 3, 5.3, and counts it"
 -- CSS Box Alignment 3, 4.4.1.2, compares the box with its inset-modified containing block, which can be much larger than
 -- its static-position rectangle. https://www.w3.org/TR/css-align-3/#auto-safety-position
 const STATIC_SAFE_AREA = "Flow follows WebKit and Gecko, where a safe alignment keeps a box in its static-position "
@@ -244,6 +248,9 @@ const scrollSizes: { [string]: { [string]: string } } = {
 	},
 	balance = {
 		line_count_cross_space_wrap_reverse_balance = FLEX_SCROLL_ORIGIN,
+	},
+	textAlignment = {
+		scroll_container_unsafe_center = UNSAFE_SCROLL_AREA,
 	},
 	random = {
 		["simple/1/7 14d9afd3"] = FLEX_SCROLL_ORIGIN,

@@ -27,6 +27,10 @@ export type AvailableSpace = number | "min-content" | "max-content"
 --- keeps its proportions. Return the content's real size even on a known side. The box keeps the known size, and Flow
 --- compares the two to detect overflow.
 ---
+--- The host draws the content. It starts at the top of the content box unless the node's `alignContent` moves it, and then
+--- `contentOffsetY` of the layout says how far. The baseline returned here is that of content at the top, and Flow moves
+--- it along.
+---
 --- Flow may call this several times in one layout, or not at all, and reuses earlier answers. The result must depend
 --- only on the arguments and the content. Call `markDirty` when the content changes.
 ---
@@ -98,6 +102,15 @@ export type Layout = {
 	--- The height of the same area. Content above the top does not count, except where the content starts at the bottom,
 	--- as with `flexDirection = "column-reverse"`, or in a row with `flexWrap = "wrap-reverse"`.
 	read scrollHeight: number,
+
+	--- How far the content of a node with a measure function is below the top of its content box: 0, unless `alignContent`
+	--- moves it. Negative where an `unsafe` value moves content above the top. Draw the content at
+	--- `borderTop + paddingTop + contentOffsetY` from the top of the node.
+	---
+	--- This is the distance between two rounded edges, of the content box and of the content. Turn rounding off for the
+	--- exact one. Tables have this field only once content has moved, so a loop over a table may not find it. Reading it
+	--- always gives a number.
+	read contentOffsetY: number,
 }
 
 --- The same table, as Flow itself sees it.
@@ -118,7 +131,14 @@ type MutableLayout = {
 	unroundedContentHeight: number,
 	scrollWidth: number,
 	scrollHeight: number,
+	contentOffsetY: number,
 }
+
+--- What a layout table gives for a field that it lacks. The other 16 fields fill a power of two, so one more would double
+--- the table. Only nodes whose content has moved pay for it.
+const LAYOUT_DEFAULTS = { __index = { contentOffsetY = 0 } }
+table.freeze(LAYOUT_DEFAULTS.__index)
+table.freeze(LAYOUT_DEFAULTS)
 
 const Node = {}
 Node.__index = Node
@@ -145,6 +165,8 @@ type NodeData = {
 	_size: vector,
 	_marginStart: vector,
 	_marginEnd: vector,
+	--- In a leaf, `z` is how far `alignContent` moves the content down from the top of the content box. A field of its own
+	--- would take the last free place in the node's table, and Luau would build that table again in the first layout.
 	_paddingStart: vector,
 	_paddingEnd: vector,
 	_borderStart: vector,
@@ -292,7 +314,9 @@ end
 
 --- Creates a node. Children that already have a parent move to the new node.
 function Node.new(style: StyleInput?, children: { read Node }?): Node
-	const layout: MutableLayout = {
+	-- The cast is needed because the checker takes a field that comes through `__index` to be read-only. Writing to it is
+	-- fine: that adds the field to the table itself.
+	const layout = setmetatable({
 		x = 0,
 		y = 0,
 		width = 0,
@@ -309,7 +333,7 @@ function Node.new(style: StyleInput?, children: { read Node }?): Node
 		unroundedContentHeight = 0,
 		scrollWidth = 0,
 		scrollHeight = 0,
-	}
+	}, LAYOUT_DEFAULTS) :: MutableLayout
 	const node: Node = setmetatable({
 		layout = layout,
 		_style = if style == nil then DEFAULT_STYLE else Style.parse(style, 2),
