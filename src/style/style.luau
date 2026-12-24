@@ -84,6 +84,12 @@ export type StyleInput = {
 	read rowGap: LengthInput?,
 	read columnGap: LengthInput?,
 	read alignItems: ItemAlignment?,
+	--- Places the lines of a container that wraps. In a node with a measure function, it moves the content instead, as in
+	--- a CSS block that is taller than its text: to the middle with `"center"`, `"space-around"` and `"space-evenly"`, or
+	--- to the bottom with `"end"` and `"flex-end"`. The other values leave it at the top, `"space-between"` and `"stretch"`
+	--- included. The host has to draw the content where `contentOffsetY` of the layout says. Content taller than its box
+	--- stays at the top, unless the value is `unsafe`.
+	--- https://www.w3.org/TR/css-align-3/#distribution-block
 	read alignContent: ContentAlignment?,
 	read justifyContent: ContentAlignment?,
 
@@ -103,7 +109,8 @@ export type StyleInput = {
 	read order: number?,
 }
 
---- The part of a parsed style that only matters to a node with children.
+--- The part of a parsed style that only matters to a node with children, except for `alignContent`, which also moves the
+--- content of a leaf.
 type ContainerStyle = {
 	read flexDirection: FlexDirection,
 	read flexWrap: FlexWrap,

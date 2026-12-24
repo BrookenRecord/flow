@@ -1,5 +1,6 @@
 --- Layout for nodes without children: their style and their measure function decide their size.
 
+const Alignment = require("../style/alignment")
 const Content = require("./content")
 const Contract = require("./contract")
 const Counters = require("../tree/counters")
@@ -9,6 +10,7 @@ const Style = require("../style/style")
 const describe = require("../describe")
 
 type AvailableSpace = Node.AvailableSpace
+type ContentAlignment = Alignment.ContentAlignment
 type MeasureFunction = Node.MeasureFunction
 type Node = Node.Node
 type Style = Style.Style
@@ -17,6 +19,8 @@ const AUTO = Length.AUTO
 const MIN_CONTENT = Length.MIN_CONTENT
 const MAX_CONTENT = Length.MAX_CONTENT
 const FIT_CONTENT = Length.FIT_CONTENT
+const KEYWORDS = Alignment.KEYWORDS
+const IS_SAFE = Alignment.IS_SAFE
 
 const function clamp(size: number, minimum: number, maximum: number): number
 	return math.max(minimum, math.min(size, maximum))
@@ -25,6 +29,27 @@ end
 const function isScrollContainer(style: Style): boolean
 	const x, y = style.overflowX, style.overflowY
 	return x == "hidden" or x == "scroll" or y == "hidden" or y == "scroll"
+end
+
+--- CSS Box Alignment 3, 5.1.1. Block Containers: how far `alignContent` moves the content down, as a unit, in a content box
+--- that has `freeSpace` left below it. `normal` and `stretch` leave it at the top, and the values that share out space act
+--- as their fallbacks: `space-between` as `safe start`, and the other two as `safe center`.
+--- https://www.w3.org/TR/css-align-3/#distribution-block
+---
+--- Content that does not fit stays at the top, unless the value is `unsafe`. The specification makes an exception for
+--- scroll containers, which would show such content from where it is aligned and scroll up to the rest. Chrome 156 and
+--- Gecko keep it at the top there too, and so does Flow: hosts can then show every box from the start of its
+--- content, unless the value is `unsafe`.
+const function contentOffset(alignContent: ContentAlignment, freeSpace: number): number
+	const keyword = KEYWORDS[alignContent]
+	if freeSpace < 0 and (keyword == alignContent or IS_SAFE[alignContent]) then
+		return 0
+	elseif keyword == "center" or keyword == "space-around" or keyword == "space-evenly" then
+		return freeSpace / 2
+	elseif keyword == "end" or keyword == "flex-end" then
+		return freeSpace
+	end
+	return 0
 end
 
 --- Converts available space to the form a measure function takes. `limited` is that space within the node's minimum and
@@ -254,18 +279,28 @@ const function leaf(
 		naturalHeight = if growsY then math.max(fromRatio, math.min(naturalHeight, maximum.y)) else fromRatio
 	end
 	const usedHeight = height or clamp(naturalHeight, minimum.y, maximum.y)
+	const size = vector.create(usedWidth, usedHeight)
+	local offset = 0
+	const alignContent = style.container.alignContent
+	if alignContent ~= "normal" and node._measure then
+		-- From the content box that hosts see. Its height and that of the content are multiples of 1/64, so that no
+		-- offset comes from the error of a sum.
+		-- It stops at 0 where a scrollbar is higher than the room for it. In Chrome 156 and WebKit it becomes negative
+		-- there, and `unsafe` moves the content further up.
+		const _, insideHeight = Content.sizeInside(size, contentInset)
+		offset = contentOffset(alignContent, insideHeight - contentHeight)
+	end
 	-- Without a baseline from the content, the bottom of the border box stands in for it.
-	const baseline = if contentBaseline then contentBaseline + paddingStart.y + borderStart.y else usedHeight
+	const baseline = if contentBaseline then contentBaseline + offset + paddingStart.y + borderStart.y else usedHeight
 	const result = vector.create(usedWidth, usedHeight, baseline)
 	if request ~= "layout" then
 		return result
 	end
 
-	const size = vector.create(usedWidth, usedHeight)
 	node._size = size
 	-- With the precision of a result, so that it is the baseline that a measurement gives.
 	node._baseline = result.z
-	node._paddingStart = paddingStart
+	node._paddingStart = vector.create(paddingStart.x, paddingStart.y, offset)
 	node._paddingEnd = paddingEnd
 	node._borderStart = borderStart
 	node._borderEnd = borderEnd
@@ -281,18 +316,23 @@ const function leaf(
 		or style.overflowY == "hidden"
 		or style.overflowY == "scroll"
 	local extentX = contentWidth + (if isRtl then paddingEnd.x else paddingStart.x)
-	local extentY = contentHeight + paddingStart.y
+	-- What `unsafe` moves above the top is out of reach. Chrome 156 and Gecko agree on that, but in a scroll container
+	-- Chrome counts it and can scroll up to it, as in CSS Box Alignment 3, 5.3. Flow keeps to one rule for all boxes, as
+	-- Gecko does: they are scrolled from the top. https://www.w3.org/TR/css-align-3/#overflow-scroll-position
+	local extentY = contentHeight + offset + paddingStart.y
 	if isScrollContainer then
 		extentX += if isRtl then paddingStart.x else paddingEnd.x
 		extentY += paddingEnd.y
 	end
+	-- The boxes around this one still count that part, as in all three browsers, unless this one clips it.
+	const overflowTop = if isScrollContainer then 0 else math.min(offset + paddingStart.y, 0)
 	if isRtl then
 		-- Content that does not fit sticks out on the left.
 		const clientWidth = math.max(usedWidth - borderSum.x - scrollbarSize.x, 0)
-		node._overflowStart = vector.create(math.min(clientWidth - extentX, 0), 0)
+		node._overflowStart = vector.create(math.min(clientWidth - extentX, 0), overflowTop)
 		node._overflowEnd = vector.create(clientWidth, extentY)
 	else
-		node._overflowStart = vector.zero
+		node._overflowStart = vector.create(0, overflowTop)
 		node._overflowEnd = vector.create(extentX, extentY)
 	end
 	return result

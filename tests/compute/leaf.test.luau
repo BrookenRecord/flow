@@ -321,6 +321,202 @@ test.suite("Leaf baselines", function(suite)
 	end)
 end)
 
+--- Values from Chrome 156, WebKit and Gecko, which agree on them unless a comment says otherwise.
+test.suite("Leaf content alignment", function(suite)
+	const SCREEN = { width = 200, height = 100, rounding = false }
+
+	--- A node with content of 10 by 10 pixels, laid out as the second item of a row, and how far the baseline moves the
+	--- empty item before it.
+	const function aligned(style: Flow.StyleInput, rowStyle: Flow.StyleInput?): (Node, number)
+		const node = leaf(style, text("H"))
+		const empty = Node.new({ width = 5 })
+		const row = Node.new(rowStyle or { width = 200, alignItems = "baseline" }, { empty, node })
+		Flow.computeLayout(row, SCREEN)
+		return node, empty.layout.y
+	end
+
+	const function offsetOf(style: Flow.StyleInput, rowStyle: Flow.StyleInput?): number
+		return (aligned(style, rowStyle)).layout.contentOffsetY
+	end
+
+	suite:case("moves content and its baseline in a box with room to spare", function(assert)
+		const offsets: { [string]: number } = {
+			normal = 0,
+			stretch = 0,
+			start = 0,
+			["flex-start"] = 0,
+			["space-between"] = 0,
+			["safe start"] = 0,
+			["unsafe start"] = 0,
+			center = 20,
+			["space-around"] = 20,
+			["space-evenly"] = 20,
+			["safe center"] = 20,
+			["unsafe center"] = 20,
+			["end"] = 40,
+			["flex-end"] = 40,
+			["safe end"] = 40,
+			["safe flex-end"] = 40,
+			["unsafe end"] = 40,
+			["unsafe flex-end"] = 40,
+		}
+		for value, offset in offsets do
+			for _, overflow in { "visible", "hidden" } :: { "visible" | "hidden" } do
+				-- The checker knows a key of a map only as a string.
+				const alignContent = value :: "center"
+				const node, neighbour = aligned({ height = 50, overflow = overflow, alignContent = alignContent })
+				assert.eq({ node.layout.contentOffsetY, neighbour }, { offset, 8 + offset })
+				assert.eq({ node.layout.height, node.layout.scrollHeight }, { 50, 50 })
+			end
+		end
+	end)
+
+	suite:case("keeps content that does not fit at the top, unless the value is unsafe", function(assert)
+		for _, value in { "normal", "center", "end", "space-around", "space-between", "safe center", "safe end" } do
+			const alignContent = value :: "center"
+			const node, neighbour = aligned({ height = 4, alignContent = alignContent })
+			assert.eq({ node.layout.contentOffsetY, neighbour, node.layout.scrollHeight }, { 0, 8, 10 })
+			-- Chrome and Gecko. The baseline of a scroll container stays within its box. WebKit moves the content.
+			const scrolled, below = aligned({ height = 4, overflow = "hidden", alignContent = alignContent })
+			assert.eq({ scrolled.layout.contentOffsetY, below, scrolled.layout.scrollHeight }, { 0, 4, 10 })
+		end
+	end)
+
+	suite:case("leaves what an unsafe value moves above the top out of the scroll size", function(assert)
+		-- Chrome and Gecko. WebKit counts all of the content.
+		const centred, belowCentre = aligned({ height = 4, alignContent = "unsafe center" })
+		assert.eq({ centred.layout.contentOffsetY, belowCentre, centred.layout.scrollHeight }, { -3, 5, 7 })
+		const ended, belowEnd = aligned({ height = 4, alignContent = "unsafe end" })
+		assert.eq({ ended.layout.contentOffsetY, belowEnd, ended.layout.scrollHeight }, { -6, 2, 4 })
+		-- Gecko alone. The other two count all of the content, and Chrome can scroll up to it.
+		const scrolled = aligned({ height = 4, overflow = "hidden", alignContent = "unsafe center" })
+		assert.eq({ scrolled.layout.contentOffsetY, scrolled.layout.scrollHeight }, { -3, 7 })
+		-- All three, with room inside the padding. A scroll container scrolls to the padding after its content.
+		const padded = aligned({
+			height = 14,
+			paddingTop = 3,
+			paddingBottom = 6,
+			borderTop = 1,
+			overflow = "hidden",
+			alignContent = "unsafe center",
+		})
+		assert.eq({ padded.layout.contentOffsetY, padded.layout.scrollHeight }, { -3, 16 })
+	end)
+
+	suite:case("keeps what an unsafe value moves above the top for the boxes around it", function(assert)
+		const function scrollSizeAround(style: Flow.StyleInput, container: Flow.StyleInput): { number }
+			const parent = Node.new(container, { leaf(style, text("HHHHHHHHH")) })
+			Flow.computeLayout(Node.new({ width = 60, height = 60 }, { parent }))
+			return { parent.layout.scrollWidth, parent.layout.scrollHeight }
+		end
+		const above: Flow.StyleInput = { width = 20, height = 0, alignContent = "unsafe end" }
+		assert.eq(scrollSizeAround(above, { width = 60, height = 60, alignItems = "flex-start" }), { 90, 60 })
+		const reverse: Flow.StyleInput = { width = 60, height = 5, flexDirection = "column-reverse" }
+		assert.eq(scrollSizeAround(above, reverse), { 90, 10 })
+		-- A box that clips the text leaves nothing for them.
+		const clipped: Flow.StyleInput = { width = 20, height = 0, overflow = "clip", alignContent = "unsafe end" }
+		assert.eq(scrollSizeAround(clipped, reverse), { 60, 5 })
+	end)
+
+	suite:case("shares out the room inside padding, border and scrollbar", function(assert)
+		const node, neighbour = aligned({
+			height = 60,
+			paddingTop = 3,
+			paddingBottom = 6,
+			borderTop = 1,
+			alignContent = "center",
+		})
+		assert.eq({ node.layout.contentOffsetY, neighbour }, { 20, 32 })
+		const contentBox = { boxSizing = "content-box", height = 30, padding = 5, alignContent = "end" }
+		assert.eq(offsetOf(contentBox :: Flow.StyleInput), 20)
+		-- Chrome and WebKit. Scrollbars take no room in this Gecko.
+		const scrolled = { width = 60, height = 60, overflow = "scroll", scrollbarWidth = 15, alignContent = "end" }
+		assert.eq(offsetOf(scrolled :: Flow.StyleInput), 35)
+	end)
+
+	suite:case("follows the height that the box gets, however it gets it", function(assert)
+		assert.eq(offsetOf({ minHeight = 33, alignContent = "center" }), 11.5)
+		assert.eq(offsetOf({ aspectRatio = 0.5, alignContent = "center" }), 5)
+		assert.eq(offsetOf({ width = 40, aspectRatio = 0.5, alignContent = "end" }), 70)
+		assert.eq(offsetOf({ width = 40, aspectRatio = 10, minHeight = 0, alignContent = "center" }), 0)
+		assert.eq(offsetOf({ maxHeight = 6, alignContent = "unsafe center" }), -2)
+		assert.eq(offsetOf({ height = "50%", alignContent = "end" }, { height = 100 }), 40)
+		-- A percentage of a height that is not known acts as `auto`, which leaves no room.
+		assert.eq(offsetOf({ height = "50%", alignContent = "end" }), 0)
+		assert.eq(offsetOf({ alignContent = "center" }, { height = 70 }), 30)
+	end)
+
+	suite:case("moves content without a baseline, whose box still aligns by its bottom", function(assert)
+		const node = leaf({ height = 30, alignContent = "center" }, fixed(20, 10))
+		const empty = Node.new({ width = 5 })
+		Flow.computeLayout(Node.new({ alignItems = "baseline" }, { empty, node }))
+		assert.eq({ node.layout.contentOffsetY, empty.layout.y }, { 10, 30 })
+	end)
+
+	suite:case("measures the baseline that a full layout has", function(assert)
+		math.randomseed(1)
+		const values: { index<Flow.StyleInput, "alignContent"> } = { "center", "end", "unsafe center", "unsafe end" }
+		for _ = 1, 500 do
+			const style: Flow.StyleInput = {
+				height = math.random() * 60,
+				paddingTop = math.random() * 5,
+				borderBottom = math.random() * 5,
+				alignContent = values[math.random(#values)],
+			}
+			const height, baseline = math.random() * 30, math.random() * 30
+			const node = leaf(style, function()
+				return 10, height, baseline
+			end)
+			const huge = math.huge
+			const measured = Dispatch.compute(node, "measureBaseline", false, nil, nil, true, nil, nil, huge, huge)
+			const laidOut = Dispatch.compute(node, "layout", false, nil, nil, true, nil, nil, huge, huge)
+			assert.that(measured == laidOut and node._baseline == measured.z)
+			const free = math.floor((node._size.y - node._paddingStart.y - node._borderEnd.y) * 64 + 0.5) / 64
+				- math.ceil(height * 64) / 64
+			const share = if style.alignContent == "center" or style.alignContent == "unsafe center" then 0.5 else 1
+			const isSafe = style.alignContent == "center" or style.alignContent == "end"
+			Flow.computeLayout(node, { rounding = false })
+			assert.eq(node.layout.contentOffsetY, if isSafe then math.max(free, 0) * share else free * share)
+		end
+	end)
+
+	suite:case("never publishes an offset of an earlier layout", function(assert)
+		const node = leaf({ height = 50 }, text("H"))
+		const empty = Node.new({ width = 5 })
+		const root = Node.new({ alignItems = "baseline" }, { empty, node })
+		const function expect(offset: number, neighbour: number)
+			assert.that(root:isDirty())
+			Flow.computeLayout(root)
+			assert.eq({ node.layout.contentOffsetY, empty.layout.y }, { offset, neighbour })
+		end
+		expect(0, 8)
+		node:setStyle({ height = 50, alignContent = "center" })
+		expect(20, 28)
+		node:setStyle({ height = 50, alignContent = "end" })
+		expect(40, 48)
+		node:setStyle({ height = 30, alignContent = "end" })
+		expect(20, 28)
+		node:setStyle({ height = 50, alignContent = "start" })
+		expect(0, 8)
+		node:setStyle({ height = 50, alignContent = "end", display = "none" })
+		expect(0, 0)
+		node:setStyle({ height = 50, alignContent = "end" })
+		expect(40, 48)
+		root:setStyle({ alignItems = "baseline", display = "none" })
+		expect(0, 0)
+		root:setStyle({ alignItems = "baseline" })
+		expect(40, 48)
+		-- Without a measure function there is no content to move, and with children they are what `alignContent` moves.
+		node:setMeasure(nil)
+		expect(0, 50)
+		node:setMeasure(text("H"))
+		expect(40, 48)
+		node:setMeasure(nil)
+		node:insertChild(leaf({}, text("H")))
+		expect(0, 8)
+	end)
+end)
+
 test.suite("Leaf sizing", function(suite)
 	suite:case("applies sizes to the border box or the content box", function(assert)
 		const function sized(boxSizing: "border-box" | "content-box"): { number }

@@ -53,6 +53,17 @@ const function round(node: Node.Node, parentFraction: vector): vector
 	const scrollSize = roundEdges(scrollEnd) - roundEdges(scrollStart)
 	layout.scrollWidth, layout.scrollHeight = scrollSize.x, scrollSize.y
 
+	-- From the edge of the content box to that of the content, so that content that stays keeps an offset of 0.
+	local offset = node._paddingStart.z
+	if offset ~= 0 then
+		const boxStart = exactStart + node._borderStart + node._paddingStart
+		offset = (roundEdges(boxStart + vector.create(0, offset)) - roundEdges(boxStart)).y
+	end
+	if layout.contentOffsetY ~= offset then
+		-- Only then, because the first write enlarges the table: see `LAYOUT_DEFAULTS` in `node.luau`.
+		layout.contentOffsetY = offset
+	end
+
 	return exactStart - roundedStart
 end
 

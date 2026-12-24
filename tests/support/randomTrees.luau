@@ -122,7 +122,7 @@ const function randomStyle(): Flow.StyleInput
 		flexWrap = maybe(0.3, pick(if useBalance then BALANCED_WRAPS else WRAPS)),
 		alignContent = maybe(
 			0.3,
-			pick({ "flex-start", "center", "stretch", "space-between", "space-around", "safe end" })
+			pick({ "flex-start", "center", "stretch", "space-between", "space-around", "safe end", "unsafe end" })
 		),
 		gap = maybe(0.2, pick(edges)),
 		alignItems = maybe(0.3, pick({ "flex-start", "center", "flex-end", "stretch", "safe end", "baseline" })),
@@ -221,6 +221,11 @@ const function run(seed: number, steps: number, keywords: boolean?, balance: boo
 		if actual._baseline ~= expected._baseline then
 			error(`seed {seed}: {path}_baseline is {actual._baseline}, expected {expected._baseline}`, 0)
 		end
+		-- Read by name, because a layout table lacks the field until content has moved.
+		const offset, expectedOffset = actual.layout.contentOffsetY, expected.layout.contentOffsetY
+		if offset ~= expectedOffset then
+			error(`seed {seed}: {path}contentOffsetY is {offset}, expected {expectedOffset}`, 0)
+		end
 		for name, value in expected.layout :: { read [string]: number } do
 			const got = (actual.layout :: { read [string]: number })[name]
 			if got ~= value then
@@ -248,6 +253,10 @@ const function run(seed: number, steps: number, keywords: boolean?, balance: boo
 			const scrollStart, scrollEnd = Content.scrollEdges(node, vector.zero, node._size)
 			const scrollSize = scrollEnd - scrollStart + vector.zero
 			layout.scrollWidth, layout.scrollHeight = scrollSize.x, scrollSize.y
+			layout.contentOffsetY = node._paddingStart.z
+		end
+		if published.contentOffsetY ~= node._layout.contentOffsetY then
+			error(`seed {seed}: {path}contentOffsetY was published as {published.contentOffsetY}`, 0)
 		end
 		for name, value in node._layout :: { read [string]: unknown } do
 			const got = (published :: { read [string]: unknown })[name]

@@ -221,6 +221,36 @@ test.suite("Rounding", function(suite)
 		})
 	end)
 
+	suite:case(
+		"rounds the offset of content between edges on the page, and never moves content that stays",
+		function(assert)
+			const function offsetAt(marginTop: number, style: Flow.StyleInput): number
+				const node = Node.new(style)
+				node:setMeasure(function()
+					return 10, 10
+				end)
+				Flow.computeLayout(Node.new({}, { Node.new({ marginTop = marginTop }, { node }) }))
+				return node.layout.contentOffsetY
+			end
+			-- The content starts at 11.5 below the top of the box. On the page that is 11.5, then 11.9, then 12.
+			const centred: Flow.StyleInput = { height = 33, alignContent = "center" }
+			assert.eq(offsetAt(0, centred), 12)
+			assert.eq(offsetAt(0.4, centred), 12)
+			assert.eq(offsetAt(0.5, centred), 11)
+			-- From 0.6 + 0.6 to 5.2 more: 1.2 and 6.4. Padding and border are 1 pixel each once rounded, which is not where
+			-- the content starts, and the offset does not make up for it.
+			const inset: Flow.StyleInput = { height = 21.6, paddingTop = 0.6, borderTop = 0.6, alignContent = "center" }
+			assert.eq(offsetAt(0, inset), 5)
+			assert.eq(offsetAt(0, { height = 11.2, paddingTop = 0.6, borderTop = 0.6, alignContent = "end" }), 0)
+			-- The same with a border alone: from 0.6 to 6.1. Without the border it would be from 0 to 5.5, which is 6.
+			assert.eq(offsetAt(0, { height = 21.6, borderTop = 0.6, alignContent = "center" }), 5)
+			-- Above the top: -2.5 rounds to -2, and from 0.5 it is 1 and -2.
+			const unsafe: Flow.StyleInput = { height = 5, alignContent = "unsafe center" }
+			assert.eq(offsetAt(0, unsafe), -2)
+			assert.eq(offsetAt(0.5, unsafe), -3)
+		end
+	)
+
 	suite:case("rounds halves up, also for negative positions", function(assert)
 		const function edges(x: number): { number }
 			const node = Node.new({ marginLeft = x, width = 10 })

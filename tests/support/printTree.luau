@@ -1,6 +1,6 @@
 --- Prints a laid-out tree for snapshots: one line for each node, with its `layout`. Sides are in CSS order: top, right,
 --- bottom, left. Padding and borders that are all 0 are left out, and fractions end after three decimals. Only nodes with
---- a measure function show their unrounded content size.
+--- a measure function show their unrounded content size, and `at` with the offset of content that `alignContent` moves.
 
 const Flow = require("../../src")
 
@@ -24,7 +24,8 @@ const function printNode(node: Flow.Node, fork: string, indent: string)
 	const content = if node._measure
 		then `  content {format(layout.unroundedContentWidth)} x {format(layout.unroundedContentHeight)}`
 		else ""
-	print(`{fork}{box}{padding}{border}{content}`)
+	const offset = if layout.contentOffsetY == 0 then "" else `  at {format(layout.contentOffsetY)}`
+	print(`{fork}{box}{padding}{border}{content}{offset}`)
 	for index, child in node._children do
 		const isLast = index == #node._children
 		printNode(

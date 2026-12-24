@@ -15,6 +15,7 @@ const cases: { [string]: { harness.Case } } = {
 	ratioItems = harness.fromRecording(require("./trees/ratioItems"), require("@self/ratioItems")),
 	root = harness.fromRecording(require("./trees/root"), require("@self/root")),
 	scroll = harness.fromRecording(require("./trees/scroll"), require("@self/scroll")),
+	textAlignment = harness.fromRecording(require("./trees/textAlignment"), require("@self/textAlignment")),
 }
 
 return cases

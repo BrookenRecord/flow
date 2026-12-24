@@ -148,6 +148,12 @@ const function copy(node: Node)
 	const scrollStart, scrollEnd = Content.scrollEdges(node, vector.zero, node._size)
 	const scrollSize = scrollEnd - scrollStart + vector.zero
 	layout.scrollWidth, layout.scrollHeight = scrollSize.x, scrollSize.y
+
+	const offset = paddingStart.z
+	if layout.contentOffsetY ~= offset then
+		-- Only then, because the first write enlarges the table: see `LAYOUT_DEFAULTS` in `node.luau`.
+		layout.contentOffsetY = offset
+	end
 end
 
 --- Stands in for the fraction passed to children when rounding is off. Real fractions have no `z`.
