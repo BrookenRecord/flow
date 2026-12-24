@@ -259,13 +259,13 @@ aspectRatio.random_980_1
 	root: expected scrollHeight 5, got 0
 balance.line_count_cross_space_wrap
 	root: expected height 20, got 30
-	root.children[1]: expected width 80, got 55
+	root.children[1]: expected width 80, got 50
 	root.children[1]: expected height 10, got 20
 	root.children[2]: expected y 10, got 20
 balance.line_count_cross_space_wrap_reverse
 	root: expected height 20, got 30
-	root.children[1]: expected x 30, got 55
-	root.children[1]: expected width 80, got 55
+	root.children[1]: expected x 30, got 60
+	root.children[1]: expected width 80, got 50
 	root.children[1]: expected height 10, got 20
 	root.children[2]: expected y 10, got 20
 balance.line_count_cross_space_wrap_reverse_balance
@@ -294,6 +294,11 @@ flex.aspect_ratio_flex_row_fill_max_height__content_box_ltr
 	root.children[1]: expected height 20, got 60
 flex.aspect_ratio_flex_row_fill_max_height__content_box_rtl
 	root.children[1]: expected height 20, got 60
+itemSizes.wrapping_column_width_80
+	root.children[2]: expected width 80, got 50
+	root.children[2].children[1]: expected width 80, got 50
+	root.children[2]: expected scrollHeight 0, got 10
+	root.children[2].children[1]: expected scrollHeight 0, got 10
 ratioItems.grow_from_border
 	root.children[1]: expected width 60, got 50
 	root.children[1]: expected height 30, got 25

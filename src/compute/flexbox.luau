@@ -1725,10 +1725,8 @@ end
 --- 9.4. Cross Size Determination, step 11: the used cross size of each item. Stretched items fill their line.
 --- https://www.w3.org/TR/css-flexbox-1/#algo-stretch
 ---
---- The specification keeps the hypothetical cross size of the other items. In a column that wraps, Chrome fits the width of
---- an item that its content decides into its line instead, which can be wider than the room it was measured in. That
---- leaves out widths of `min-content` and `max-content`, which do not depend on the room. `isFitToLine` asks for that,
---- with `innerWidth` and `availableWidth` as for `determineColumnWidths`.
+--- The other items keep their hypothetical cross size, as in WebKit and Gecko. In a column that wraps, Chrome 156 fits an
+--- item whose content decides its width into its line instead, which can be wider than the room it was measured in.
 ---
 --- An item of a row can be stretched by a height of `stretch` and still take part in baseline alignment. Chrome then
 --- places it by its baseline at the stretched height, which is definite, also where it is alone in its line and where
@@ -1740,61 +1738,37 @@ const function determineUsedCrossSizes(
 	last: number,
 	isRow: boolean,
 	lineCross: number,
-	isFitToLine: boolean,
-	innerWidth: number?,
 	parentWidth: number?,
 	percentHeight: number?,
-	availableWidth: number,
 	isLineHeightDefinite: boolean
 )
 	for index = first, last do
-		const sizing = items.crossSizing[index]
-		if sizing == STRETCHED then
-			const cross = math.max(
-				clamp(lineCross - items.marginCross[index], items.minCross[index], items.maxCross[index]),
-				items.insetCross[index]
-			)
-			items.grewByLine[index] = items.grewByLine[index] and cross > items.targetCross[index]
-			if isRow and items.alignsBaseline[index] then
-				const node = items.nodes[index]
-				const width = items.targetMain[index]
-				const result = Dispatch.compute(
-					node,
-					"measureBaseline",
-					true,
-					width,
-					cross,
-					isHeightDefinite(items, index, true, isLineHeightDefinite),
-					parentWidth,
-					percentHeight,
-					width,
-					cross
-				)
-				items.baseline[index] = itemBaseline(node, result.z, result.y) + items.marginStart[index].y
-			end
-			items.targetCross[index] = cross
-		elseif isFitToLine and sizing == IN_ROOM and not items.preferredCross[index] then
-			const node = items.nodes[index]
-			const margin = items.marginCross[index]
-			const minimum, maximum = items.transferredMinCross[index], items.transferredMaxCross[index]
-			const room = clamp(lineCross - margin, minimum, maximum)
-			if node._style.aspectRatio or room <= clamp(withoutInset(availableWidth, margin), minimum, maximum) then
-				continue
-			end
-			const width = Dispatch.compute(
-				node,
-				"measureWidth",
-				true,
-				nil,
-				nil,
-				true,
-				innerWidth,
-				percentHeight,
-				room,
-				math.huge
-			).x
-			items.targetCross[index] = math.max(clamp(width, minimum, maximum), items.insetCross[index])
+		if items.crossSizing[index] ~= STRETCHED then
+			continue
 		end
+		const cross = math.max(
+			clamp(lineCross - items.marginCross[index], items.minCross[index], items.maxCross[index]),
+			items.insetCross[index]
+		)
+		items.grewByLine[index] = items.grewByLine[index] and cross > items.targetCross[index]
+		if isRow and items.alignsBaseline[index] then
+			const node = items.nodes[index]
+			const width = items.targetMain[index]
+			const result = Dispatch.compute(
+				node,
+				"measureBaseline",
+				true,
+				width,
+				cross,
+				isHeightDefinite(items, index, true, isLineHeightDefinite),
+				parentWidth,
+				percentHeight,
+				width,
+				cross
+			)
+			items.baseline[index] = itemBaseline(node, result.z, result.y) + items.marginStart[index].y
+		end
+		items.targetCross[index] = cross
 	end
 end
 
@@ -1898,8 +1872,8 @@ const function alignCrossAxis(
 	-- baseline towards the cross-start against the cross-start of the line. That is the bottom or the right where
 	-- `wrap-reverse` or a right-to-left column puts it there, but not both.
 	-- https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-baseline
-	-- Chrome measures how far the items reach with their hypothetical cross sizes, which differ from the used ones where an
-	-- item of a column that wraps is fitted into its line.
+	-- Chrome measures how far the items reach with their hypothetical cross sizes, which differ from the used ones where a
+	-- height of `stretch` stretches an item.
 	const before, after = items.lineBeforeBaseline[line], items.lineAfterBaseline[line]
 	const isBaselineAtEnd = isWrapReverse ~= isFlipped
 	for index = first, last do
@@ -2785,11 +2759,8 @@ const function flexbox(
 			lineLast[line],
 			isRow,
 			items.lineCross[line],
-			isWrap and not isRow,
-			innerWidth,
 			knownInnerWidth,
 			percentHeight,
-			availableCross,
 			isLineHeightDefinite
 		)
 		first = lineLast[line] + 1

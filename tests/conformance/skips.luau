@@ -43,6 +43,10 @@ const STATIC_SAFE_ITEMS = "Flow follows CSS Box Alignment 3, as WebKit and Gecko
 -- its static-position rectangle. https://www.w3.org/TR/css-align-3/#auto-safety-position
 const STATIC_SAFE_AREA = "Flow follows WebKit and Gecko, where a safe alignment keeps a box in its static-position "
 	.. "rectangle, while Chrome 156 follows CSS Box Alignment 3, 4.4.1.2, and keeps it in its containing block"
+-- CSS Flexbox 1, 9.4, step 11: an item that does not stretch keeps its hypothetical cross size, which step 7 finds in the
+-- room of the container. https://www.w3.org/TR/css-flexbox-1/#algo-stretch
+const WRAPPED_COLUMN_WIDTH = "Flow follows CSS Flexbox 1, 9.4, as WebKit and Gecko do, and keeps the width that an item "
+	.. "of a wrapping column has in the container, while Chrome 156 fits it into its line"
 -- Chrome floors each derived size to its unit: in these trees 6.6640625, then 1.6640625 for a percentage of it, then
 -- 2.4921875 from the aspect ratio. The unit is 1/64 of a device pixel, and these were recorded at a device pixel ratio of
 -- 2. Chrome reports scroll sizes in whole pixels, so a box that small decides them.
@@ -173,6 +177,9 @@ const skips: { [string]: { [string]: string } } = {
 	balance = {
 		line_count_cross_space_wrap = LINE_COUNT_WRAP,
 		line_count_cross_space_wrap_reverse = LINE_COUNT_WRAP,
+	},
+	itemSizes = {
+		wrapping_column_width_80 = WRAPPED_COLUMN_WIDTH,
 	},
 	ratioItems = {
 		grow_from_border = RATIO_PADDING_BASE,

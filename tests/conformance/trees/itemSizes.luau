@@ -1,0 +1,44 @@
+--- Trees for Flow's own conformance suite of the sizes and lines of flex items, which `lute run recordChrome` lays out in
+--- Chrome: columns that wrap.
+
+const harness = require("../harness")
+
+const VIEWPORT = { width = 400, height = 400 }
+
+const trees: { harness.Tree } = {}
+
+const function add(name: string, input: harness.Input)
+	table.insert(trees, { name = name, viewport = VIEWPORT, input = input })
+end
+
+-- An item whose content decides its width, in a line that is wider or narrower than the container.
+for _, width in { 40, 80 } do
+	add(`wrapping_column_width_{width}`, {
+		style = { flexDirection = "column", flexWrap = "wrap", alignItems = "flex-start", width = 50, height = 100 },
+		children = {
+			{ style = { width = width, height = 10 } },
+			{ style = {}, children = { { style = { flexGrow = 1, height = 10 }, text = "HHHH HHHH" } } },
+		},
+	})
+end
+
+-- The percentage height of the inner column does not add a line to it: its height comes from its content.
+add("nested_wrapping_columns", {
+	style = { width = 200, alignItems = "flex-start" },
+	children = {
+		{
+			style = { flexDirection = "column", flexWrap = "wrap" },
+			children = {
+				{
+					style = { flexDirection = "column", flexWrap = "wrap", flexBasis = 60, minHeight = 120 },
+					children = {
+						{ style = { width = 50, height = 40 } },
+						{ style = { minHeight = 120 }, text = "H" },
+					},
+				},
+			},
+		},
+	},
+})
+
+return trees

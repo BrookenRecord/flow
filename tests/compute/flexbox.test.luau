@@ -1247,8 +1247,9 @@ test.suite("Flexbox lines", function(suite)
 		)
 	end)
 
-	suite:case("fit an item of a wrapping column into its line", function(assert)
-		-- The specification keeps the width that the item had in the room of the container, 50.
+	suite:case("keep the width that an item of a wrapping column has in the container", function(assert)
+		-- As in WebKit and Gecko, and in the specification. Chrome 156 makes the first item 60 wide, as its line has room
+		-- for that.
 		assert.eq(
 			layOut({
 				style = { flexDirection = "column", flexWrap = "wrap", width = 50, alignItems = "flex-start" },
@@ -1259,9 +1260,9 @@ test.suite("Flexbox lines", function(suite)
 			}),
 			{
 				{ 0, 0, 50, 30 },
-				{ 0, 0, 60, 20 },
+				{ 0, 0, 50, 20 },
 				{ 0, 0, 30, 10 },
-				{ 30, 0, 30, 10 },
+				{ 0, 10, 30, 10 },
 				{ 0, 20, 80, 10 },
 			}
 		)
@@ -1770,19 +1771,15 @@ test.suite("Flexbox baselines", function(suite)
 		assert.eq(root.layout.width, 26)
 	end)
 
-	suite:case(
-		"line up the items of a wrapping column at the sizes they had before they fit their line",
-		function(assert)
-			-- Chrome fits the first item into its line, but lines it up as it was before.
-			const wrapping = Node.new(
-				{ flexDirection = "column", flexWrap = "wrap-reverse", width = 33 },
-				{ label({ alignSelf = "baseline" }, "HHH HH"), label(nil, "HHHHHH") }
-			)
-			const root = Node.new({ width = 50, height = 300 }, { wrapping })
-			Flow.computeLayout(root)
-			assert.eq(boxesOf(wrapping), { { 0, 0, 33, 300 }, { 0, 0, 50, 20 }, { -27, 20, 60, 10 } })
-		end
-	)
+	suite:case("line up an item of a wrapping column that is narrower than its line", function(assert)
+		const wrapping = Node.new(
+			{ flexDirection = "column", flexWrap = "wrap-reverse", width = 33 },
+			{ label({ alignSelf = "baseline" }, "HHH HH"), label(nil, "HHHHHH") }
+		)
+		const root = Node.new({ width = 50, height = 300 }, { wrapping })
+		Flow.computeLayout(root)
+		assert.eq(boxesOf(wrapping), { { 0, 0, 33, 300 }, { 0, 0, 33, 20 }, { -27, 20, 60, 10 } })
+	end)
 
 	suite:case("lay out an item that aligns by its baseline only once", function(assert)
 		const function callsFor(alignment: index<Flow.StyleInput, "alignItems">): number
@@ -2464,9 +2461,8 @@ test.suite("Flexbox sizing keywords", function(suite)
 		end
 	)
 
-	suite:case("not fit widths of min-content and max-content into their line in a column that wraps", function(assert)
-		-- A box that fills whatever room it is measured in, and is 20 wide in content sizes, shows whether it was measured
-		-- again in the width of the line.
+	suite:case("measure widths in the room of a column that wraps, not of the line", function(assert)
+		-- A box that fills whatever room it is measured in, and is 20 wide in content sizes, shows which room that was.
 		const function fill(): Node
 			const node = Node.new({})
 			node:setMeasure(function(knownWidth, _knownHeight, availableWidth)
@@ -2484,7 +2480,7 @@ test.suite("Flexbox sizing keywords", function(suite)
 		Flow.computeLayout(root, { rounding = false })
 		assert.eq(
 			boxesOf(root),
-			{ { 0, 0, 50, 100 }, { 0, 0, 80, 10 }, { 0, 10, 80, 10 }, { 0, 20, 20, 10 }, { 0, 30, 20, 10 } }
+			{ { 0, 0, 50, 100 }, { 0, 0, 80, 10 }, { 0, 10, 50, 10 }, { 0, 20, 20, 10 }, { 0, 30, 20, 10 } }
 		)
 	end)
 end)
