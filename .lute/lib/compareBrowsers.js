@@ -7,18 +7,6 @@ const status = document.getElementById("status");
 // WebKit's and Gecko's names for sizes that fill the available room.
 const STRETCH_NAMES = ["-webkit-fill-available", "-moz-available"];
 
-// Puts the root where Flow puts it: in flow, at the corner of the window where its lines start. `layOut` positions the
-// root, which would make it the containing block of absolute boxes that have no other. As a float it takes the same size
-// without that. The window contains those boxes, and with a transform also fixed ones.
-function placeRoot(root, window, style) {
-	const isRtl = style.direction === "rtl";
-	root.style.left = root.style.top = "";
-	root.style.position = style.position || "";
-	root.style.float = isRtl ? "right" : "left";
-	window.style.direction = isRtl ? "rtl" : "ltr";
-	window.style.transform = "translate(0)";
-}
-
 // The x, y, width and height of a node and those below it. Positions are from the parent. Hidden nodes have no box, so
 // all their numbers are 0.
 function addBoxes(element, parentBox, isParentHidden, boxes) {
@@ -48,7 +36,7 @@ function measure(tree) {
 		unsupported.push(`${name}: ${text}`);
 	};
 	const boxes = layOut(tree, refuse, (root, window) => {
-		placeRoot(root, window, tree.input.style);
+		placeRootInFlow(root, window, tree.input.style);
 		const result = [];
 		addBoxes(root, window.getBoundingClientRect(), false, result);
 		return result;

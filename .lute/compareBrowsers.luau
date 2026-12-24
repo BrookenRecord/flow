@@ -65,8 +65,8 @@ const function fail(problem: string): never
 	return process.exit(1)
 end
 
---- A tree as it stands in the modules of `tests/conformance/trees`. `recordChrome` positions every root, so one with
---- absolute boxes needs `position = "relative"` there.
+--- A tree as it stands in the modules of `tests/conformance/trees`. `recordChrome` positions a root without
+--- `isRootInFlow`, so one with absolute boxes needs that or `position = "relative"` there.
 const function toSource(tree: Tree): string
 	const viewport, input = source.toSource(tree.viewport), source.toSource(tree.input)
 	return `\{ name = "{tree.name}", viewport = {viewport}, input = {input} },`
