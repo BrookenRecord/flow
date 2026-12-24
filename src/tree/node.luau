@@ -92,8 +92,8 @@ export type Layout = {
 	--- hosts have one rule. An empty item counts only in a scroll container, and only if the container or the margin areas
 	--- of its items have an area, as in WebKit.
 	---
-	--- Rounded by its edges, so that the area ends where the rounded box of its last content does. Chrome 156 rounds
-	--- the size instead, which can differ by a pixel.
+	--- Rounded by its edges, so that the area ends where the rounded box of its last content does. Chrome 156, WebKit
+	--- and Gecko all round the size instead, which can differ by a pixel.
 	read scrollWidth: number,
 	--- The height of the same area. Content above the top does not count, except where the content starts at the bottom,
 	--- as with `flexDirection = "column-reverse"`, or in a row with `flexWrap = "wrap-reverse"`.
