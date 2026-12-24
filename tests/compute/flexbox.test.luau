@@ -3246,4 +3246,13 @@ test.suite("Flex items with an aspect ratio", function(suite)
 		-- 50 at most, from a base of 80. Together with the 30 of the other item, that is 50 too much.
 		assert.that(math.abs(item.layout.width - 480 / 11) < 1 / 64, `{item.layout.width}`)
 	end)
+
+	-- Chrome and Gecko. In WebKit the minimum passes through the ratio to the height, and both are 20 high.
+	suite:case("stretch to a height that their minimum width does not raise", function(assert)
+		const item = Node.new({ aspectRatio = 0.5, minWidth = 10 })
+		const row = Node.new({ aspectRatio = 2 }, { item })
+		Flow.computeLayout(row)
+		assert.eq({ row.layout.width, row.layout.height }, { 10, 5 })
+		assert.eq({ item.layout.width, item.layout.height }, { 10, 5 })
+	end)
 end)

@@ -573,27 +573,26 @@ const function generateItems(
 		const maxHeight = Length.resolve(style.maxHeight, percentHeight)
 		const lowX, lowY = (minWidth or -math.huge) + sizingInset.x, (minHeight or -math.huge) + sizingInset.y
 		const highX, highY = (maxWidth or math.huge) + sizingInset.x, (maxHeight or math.huge) + sizingInset.y
-		local transferredLowX, transferredLowY, transferredHighX = lowX, lowY, highX
+		local transferredLowX, transferredHighX = lowX, highX
 		-- Limits pass through the aspect ratio to an axis without a size of its own, if the other has none either. A size
 		-- from the aspect ratio has the limits of the size it comes from already. As in Chrome, WebKit and Gecko, the
 		-- limits that come through the ratio apply first and those of the axis itself after them, so that these win: a
 		-- transferred minimum is capped by the maximum on its axis, and a transferred maximum floored by the minimum.
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
-		-- As in Chrome and Gecko, the smallest size that a border box can have, its padding and border, also passes
+		-- As in Chrome and Gecko, the smallest height that a border box can have, its padding and border, also passes
 		-- through as a minimum. WebKit does not do that.
 		const ratio = style.aspectRatio
 		if ratio and not (width or height) then
-			-- Minimums of the box that the ratio applies to.
-			const floor = if style.boxSizing == "content-box" then vector.zero else inset
-			const fromWidth = math.max(minWidth or 0, floor.x)
-			const fromHeight = math.max(minHeight or 0, floor.y)
+			-- The minimum height of the box that the ratio applies to.
+			const fromHeight = math.max(minHeight or 0, if style.boxSizing == "content-box" then 0 else inset.y)
 			transferredLowX = clamp(fromHeight * ratio + sizingInset.x, lowX, highX)
-			transferredLowY = clamp(fromWidth / ratio + sizingInset.y, lowY, highY)
 			if maxHeight then
 				transferredHighX = clamp(maxHeight * ratio + sizingInset.x, math.max(lowX, transferredLowX), highX)
 			end
-			-- A maximum width does not pass through to the height. The width counts it already, and a stretched height
-			-- that it lowered would give the item a smaller flex base size than in Chrome, WebKit and Gecko.
+			-- The limits of the width do not pass through to the height. The width counts them already, and a stretched
+			-- height that a maximum lowered would give the item a smaller flex base size than in Chrome, WebKit and
+			-- Gecko. A minimum does not raise the height that an item stretches to either, as in Chrome and Gecko.
+			-- In WebKit it does.
 		end
 		const preferredWidth: number | false = if width then width + sizingInset.x else false
 		const preferredHeight: number | false = if height then height + sizingInset.y else false
@@ -606,7 +605,7 @@ const function generateItems(
 			items.preferredMain[index], items.preferredCross[index] = preferredWidth, preferredHeight
 			items.minMain[index], items.minCross[index] = lowX, lowY
 			items.maxMain[index], items.maxCross[index] = highX, highY
-			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowX, transferredLowY
+			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowX, lowY
 			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighX, highY
 		else
 			items.marginMain[index], items.marginCross[index] = margin.y, margin.x
@@ -614,7 +613,7 @@ const function generateItems(
 			items.preferredMain[index], items.preferredCross[index] = preferredHeight, preferredWidth
 			items.minMain[index], items.minCross[index] = lowY, lowX
 			items.maxMain[index], items.maxCross[index] = highY, highX
-			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowY, transferredLowX
+			items.transferredMinMain[index], items.transferredMinCross[index] = lowY, transferredLowX
 			items.transferredMaxMain[index], items.transferredMaxCross[index] = highY, transferredHighX
 		end
 		const alignment = alignmentOf(style, containerStyle)

@@ -747,6 +747,45 @@ const trees: { harness.Tree } = {
 			},
 		},
 	},
+	-- The padding of a content box does not pass through the ratio with a minimum height.
+	{
+		name = "minimum_height_content_box",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start", flexDirection = "column" },
+			children = {
+				{ style = { boxSizing = "content-box", aspectRatio = 2, minHeight = 10, paddingTop = 20 } },
+				{ style = { boxSizing = "border-box", aspectRatio = 2, minHeight = 10, paddingTop = 20 } },
+			},
+		},
+	},
+	-- A minimum width does not pass through the ratio to the height that the item stretches to. Chrome and Gecko. WebKit
+	-- makes the item higher. The root is in flow, where it takes a width from its own ratio.
+	{
+		name = "stretched_minimum_width",
+		viewport = VIEWPORT,
+		isRootInFlow = true,
+		input = { style = { aspectRatio = 2 }, children = { { style = { aspectRatio = 0.5, minWidth = 10 } } } },
+	},
+	-- All three agree on the size of the root here, and in the next tree.
+	{
+		name = "stretched_minimum_width_above_maximum",
+		viewport = VIEWPORT,
+		isRootInFlow = true,
+		input = {
+			style = { aspectRatio = 2, maxWidth = 30 },
+			children = { { style = { aspectRatio = 2, maxWidth = 20, minWidth = 40 } } },
+		},
+	},
+	{
+		name = "stretched_minimum_width_percentage",
+		viewport = { width = 150, height = 80 },
+		isRootInFlow = true,
+		input = {
+			style = { aspectRatio = 3, width = 10, maxWidth = 10 },
+			children = { { style = { aspectRatio = 1, minWidth = "50%" } } },
+		},
+	},
 }
 
 return trees
