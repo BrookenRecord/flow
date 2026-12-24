@@ -405,8 +405,8 @@ const function layOutBox(
 	end
 
 	-- Percentages in the box resolve against a height that does not come from its content. One that the content made
-	-- larger than the ratio gives is not definite, as in flexbox, though Chrome resolves them against the height from the
-	-- ratio.
+	-- larger than the ratio gives is not definite, and they resolve against the height from the ratio instead, as in
+	-- flexbox, Chrome, WebKit and Gecko.
 	local isGrownByContent = false
 
 	-- CSS Sizing 4, 4.2. Effects on Automatic Sizes: a side without a size of its own gets one from the other through the
@@ -457,7 +457,7 @@ const function layOutBox(
 			const heightStyle = style.height
 			if canGrow and style.minHeight == AUTO and (heightStyle == AUTO or isContentSized(heightStyle)) then
 				-- With its size styles, so that a box that lays out children stretches them into the height from the
-				-- ratio, and their content does not count, as in Chrome.
+				-- ratio, and their content does not count, as in Chrome and Gecko.
 				const measured = compute(
 					box,
 					"measureHeight",
