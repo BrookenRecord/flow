@@ -40,6 +40,15 @@ const RATIO_PADDING_BASE = "Flow follows CSS Sizing 4, 4.4, where only minimum a
 const RATIO_CONTENT_WIDTH = "Flow follows CSS Sizing 4, 4.3, as Gecko does, and lets the content of a box with an aspect "
 	.. "ratio make it wider than its maximum height allows, while Chrome 156 and WebKit do not. That content includes the "
 	.. "width that padding gives an item through its ratio, as in Chrome, which Gecko leaves out"
+-- CSS Sizing 4, 4.4: a definite minimum or maximum height passes through the aspect ratio to the limits of the width, which
+-- CSS Flexbox 1, 9.4, step 11, keeps a stretched width within.
+-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers https://www.w3.org/TR/css-flexbox-1/#algo-stretch
+const RATIO_STRETCHED_WIDTH = "Flow follows CSS Sizing 4, 4.4, as WebKit and Gecko do, and passes the minimum and maximum "
+	.. "height of an item through its aspect ratio to the width that it stretches to, while Chrome 156 does not"
+-- The same section makes no exception for an item that is taller than its minimum height.
+const RATIO_STRETCHED_GROWN = "Flow follows CSS Sizing 4, 4.4, as Gecko does, and passes the minimum height of an item "
+	.. "that is taller through its aspect ratio to the width that it stretches to. Chrome 156 passes nothing, and WebKit "
+	.. "the height that the item has"
 -- CSS Box Alignment 3 and CSS Flexbox 1, 4.1: the static position of an absolute child is where it would be as the sole
 -- item, so `safe` in `justify-content` keeps one that overflows at the start. WebKit does the same, and Gecko does not.
 -- https://www.w3.org/TR/css-align-3/#overflow-values https://www.w3.org/TR/css-flexbox-1/#abspos-items
@@ -114,6 +123,8 @@ const skips: { [string]: { [string]: string } } = {
 
 		absolute_aspect_ratio_fill_max_height = TEXT_ITEM,
 		aspect_ratio_flex_row_fill_max_height = TEXT_ITEM,
+
+		aspect_ratio_flex_column_stretch_fill_max_width = RATIO_STRETCHED_WIDTH,
 
 		absolute_safe_justify_content_end_overflow = STATIC_SAFE,
 	},
@@ -202,11 +213,18 @@ const skips: { [string]: { [string]: string } } = {
 		["column/1/3 f00f6886"] = WRAPPED_COLUMN_WIDTH,
 		["ratio/1/20 4ba16008"] = RATIO_CONTENT_WIDTH,
 		["ratio/1/33 0dc925d1"] = RATIO_PADDING_BASE,
+		["mixed/1/46 3c06997b"] = RATIO_STRETCHED_WIDTH,
 		["abs/1/51 cfa90092"] = STATIC_SAFE_AREA,
 		["mixed/1/55 1a7e73ef"] = STATIC_SAFE,
 	},
 	ratioItems = {
 		grow_from_border = RATIO_PADDING_BASE,
+		stretched_width_grown = RATIO_STRETCHED_GROWN,
+		stretched_width_maximum_above_height = RATIO_STRETCHED_WIDTH,
+		stretched_width_maximum_below_padding = RATIO_STRETCHED_WIDTH,
+		stretched_width_maximum_height = RATIO_STRETCHED_WIDTH,
+		stretched_width_minimum_above_height = RATIO_STRETCHED_WIDTH,
+		stretched_width_minimum_height = RATIO_STRETCHED_WIDTH,
 	},
 }
 

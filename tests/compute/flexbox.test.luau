@@ -3271,6 +3271,103 @@ test.suite("Flex items with an aspect ratio", function(suite)
 		assert.eq({ item.layout.width, item.layout.height }, { 10, 5 })
 	end)
 
+	--- The width of an item in a column of the given size.
+	const function stretchedWidth(
+		width: number,
+		item: Flow.StyleInput,
+		height: number?,
+		flexWrap: index<Flow.StyleInput, "flexWrap">
+	): number
+		const node = Node.new(item)
+		const column = Node.new(
+			{ flexDirection = "column", width = width, height = height, flexWrap = flexWrap },
+			{ node }
+		)
+		Flow.computeLayout(Node.new({ alignItems = "flex-start" }, { column }), { width = 400, height = 400 })
+		return node.layout.width
+	end
+
+	-- WebKit and Gecko. In Chrome the items are as wide as the column.
+	suite:case("stretch in a column within the limits of their height", function(assert)
+		assert.eq(stretchedWidth(30, { aspectRatio = 10, minHeight = 20 }), 200)
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, maxHeight = 20 }), 40)
+		-- A minimum wins over a maximum, also where the width has a minimum of its own.
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, minHeight = 30, maxHeight = 20 }), 60)
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, minHeight = 30, maxHeight = 20, minWidth = 10 }), 60)
+		-- With a height in the style, whether the limits change it or not.
+		assert.eq(stretchedWidth(30, { aspectRatio = 10, height = 10, minHeight = 20 }), 200)
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, height = 10, maxHeight = 20 }), 40)
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, flexBasis = 5, maxHeight = 20 }), 40)
+		-- Percentages count if they resolve.
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, maxHeight = "20%" }, 100), 40)
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, maxHeight = "20%" }), 200)
+	end)
+
+	-- WebKit and Gecko. In Chrome the items are as wide as the column.
+	suite:case("count padding and border in the limits of their height", function(assert)
+		assert.eq(
+			stretchedWidth(30, { aspectRatio = 2, boxSizing = "content-box", padding = 3, border = 2, minHeight = 20 }),
+			50
+		)
+		assert.eq(
+			stretchedWidth(200, { aspectRatio = 2, boxSizing = "content-box", padding = 3, border = 2, maxHeight = 20 }),
+			50
+		)
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, maxHeight = 10, paddingTop = 30 }), 60)
+		assert.eq(stretchedWidth(30, { aspectRatio = 2, minHeight = 20, paddingTop = 30 }), 60)
+		-- The height counts the padding at the top and bottom, and the width that on the left and right.
+		const function uneven(minHeight: number?, maxHeight: number?): Flow.StyleInput
+			return {
+				aspectRatio = 2,
+				boxSizing = "content-box",
+				paddingTop = 10,
+				paddingLeft = 7,
+				borderBottom = 2,
+				minHeight = minHeight,
+				maxHeight = maxHeight,
+			}
+		end
+		assert.eq(stretchedWidth(30, uneven(20)), 47)
+		assert.eq(stretchedWidth(200, uneven(nil, 20)), 47)
+	end)
+
+	-- Chrome and Gecko. WebKit makes the item 60 wide.
+	suite:case("ignore the ratio of a minimum height in a column that does not resolve", function(assert)
+		assert.eq(stretchedWidth(30, { aspectRatio = 2, minHeight = "20%", paddingTop = 30 }), 30)
+	end)
+
+	suite:case("stretch in a column within limits of their width alone", function(assert)
+		-- WebKit and Gecko: a limit that comes through the ratio stays within those of the width.
+		assert.eq(stretchedWidth(30, { aspectRatio = 10, minHeight = 20, maxWidth = 80 }), 80)
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, maxHeight = 20, minWidth = 80 }), 80)
+		-- Chrome and WebKit: it does not replace one of the same kind.
+		assert.eq(stretchedWidth(30, { aspectRatio = 10, minHeight = 20, minWidth = 40 }), 40)
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, maxHeight = 20, maxWidth = 100 }), 100)
+	end)
+
+	-- Gecko. Chrome makes the items as wide as the column, and WebKit passes their used height through the ratio.
+	suite:case("stretch in a column within their minimum height where they are higher", function(assert)
+		const grown: Flow.StyleInput = { aspectRatio = 10, minHeight = 20, flexGrow = 1 }
+		assert.eq(stretchedWidth(30, grown, 20), 200)
+		assert.eq(stretchedWidth(30, grown, 21), 200)
+		assert.eq(stretchedWidth(30, grown, 60), 200)
+		assert.eq(stretchedWidth(30, { aspectRatio = 10, height = 30, minHeight = 20 }), 200)
+	end)
+
+	suite:case("fill their line in a column despite the limits of their height", function(assert)
+		-- Chrome and Gecko. WebKit makes the item 40 wide.
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, flexBasis = 30, maxHeight = 20 }, nil, "wrap"), 200)
+		-- Chrome. WebKit and Gecko make the item 40 wide.
+		assert.eq(stretchedWidth(200, { aspectRatio = 2, width = "stretch", maxHeight = 20 }), 200)
+	end)
+
+	-- WebKit and Gecko.
+	suite:case("are placed by the width that the limits of their height give", function(assert)
+		const item = Node.new({ aspectRatio = 2, maxHeight = 20, marginLeft = 4, marginRight = 6 })
+		Flow.computeLayout(Node.new({ direction = "rtl", flexDirection = "column", width = 200 }, { item }))
+		assert.eq({ item.layout.x, item.layout.width }, { 154, 40 })
+	end)
+
 	-- WebKit and Gecko. Chrome gives the item the width that the ratio gives from its height.
 	suite:case("keep a content width in a column where they shrink", function(assert)
 		const item = label({ aspectRatio = 1, width = "max-content", minHeight = 0 }, "HHHHH")

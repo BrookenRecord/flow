@@ -786,6 +786,144 @@ const trees: { harness.Tree } = {
 			children = { { style = { aspectRatio = 1, minWidth = "50%" } } },
 		},
 	},
+	-- In a column that does not wrap, limits of the height pass through the ratio to the width that an item stretches to, also
+	-- where the item has a height or is shorter than its maximum. Chrome gives these items the width of the column.
+	{
+		name = "stretched_width_minimum_height",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 30 },
+					children = { { style = { aspectRatio = 10, minHeight = 20 } } },
+				},
+			},
+		},
+	},
+	{
+		name = "stretched_width_maximum_height",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 200 },
+					children = { { style = { aspectRatio = 2, maxHeight = 20 } } },
+				},
+			},
+		},
+	},
+	{
+		name = "stretched_width_minimum_above_height",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 30 },
+					children = { { style = { aspectRatio = 10, height = 10, minHeight = 20 } } },
+				},
+			},
+		},
+	},
+	{
+		name = "stretched_width_maximum_above_height",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 200 },
+					children = { { style = { aspectRatio = 2, height = 10, maxHeight = 20 } } },
+				},
+			},
+		},
+	},
+	{
+		name = "stretched_width_maximum_below_padding",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 200 },
+					children = { { style = { aspectRatio = 2, maxHeight = 10, paddingTop = 30 } } },
+				},
+			},
+		},
+	},
+	-- They do not replace limits that the width has itself. Chrome and WebKit. Gecko makes the first item 200 wide, and the
+	-- second one 40.
+	{
+		name = "stretched_width_own_minimum",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 30 },
+					children = { { style = { aspectRatio = 10, minHeight = 20, minWidth = 40 } } },
+				},
+			},
+		},
+	},
+	{
+		name = "stretched_width_own_maximum",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 200 },
+					children = { { style = { aspectRatio = 2, maxHeight = 20, maxWidth = 100 } } },
+				},
+			},
+		},
+	},
+	-- A minimum counts also where the item is taller. Gecko makes the item 200 wide. WebKit passes its used height through
+	-- the ratio and makes it 600 wide, and Chrome gives it the width of the column.
+	{
+		name = "stretched_width_grown",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 30, height = 60 },
+					children = { { style = { aspectRatio = 10, flexGrow = 1, minHeight = 20 } } },
+				},
+			},
+		},
+	},
+	-- A maximum does not count in a column that wraps. Chrome and Gecko. WebKit makes the item 40 wide.
+	{
+		name = "stretched_width_wrapping",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 200, flexWrap = "wrap" },
+					children = { { style = { aspectRatio = 2, flexBasis = 30, maxHeight = 20 } } },
+				},
+			},
+		},
+	},
+	-- Nor do limits with a width of `stretch`. Chrome alone: WebKit and Gecko make the item 40 wide.
+	{
+		name = "stretched_width_keyword",
+		viewport = VIEWPORT,
+		input = {
+			style = { alignItems = "flex-start" },
+			children = {
+				{
+					style = { flexDirection = "column", width = 200 },
+					children = { { style = { aspectRatio = 2, width = "stretch", maxHeight = 20 } } },
+				},
+			},
+		},
+	},
 }
 
 return trees
