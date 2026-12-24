@@ -583,25 +583,140 @@ test.suite("Out-of-flow boxes", function(suite)
 	end)
 
 	suite:case("take safe alignment for their static position also from the parent's alignItems", function(assert)
-		-- The parent's `safe end` keeps the box that overflows it at the start. Chrome 156 takes `safe` only from
-		-- the box's own `alignSelf`, and puts it at -130.
+		-- As in WebKit and Gecko. Chrome 156 takes `safe` only from the box's own `alignSelf`, and puts the box at -130.
 		const box = Node.new({ position = "absolute", width = 10, height = 150 })
 		const parent = Node.new({ height = 20, alignItems = "safe end" }, { box })
 		const root = Node.new({ position = "relative", width = 300, height = 300, paddingTop = 100 }, { parent })
 		Flow.computeLayout(root)
-		assert.eq(box.layout.y, -100)
+		assert.eq(box.layout.y, 0)
 		box:setStyle({ position = "absolute", width = 10, height = 150, alignSelf = "end" })
 		Flow.computeLayout(root)
 		assert.eq(box.layout.y, -130)
 	end)
 
-	suite:case("keep a static position that overflows at the start where justifyContent is safe", function(assert)
-		-- As an item in flow would be. Chrome 156 ignores `safe` here, and puts both boxes at -30.
-		const function xIn(justifyContent: index<Flow.StyleInput, "justifyContent">): number
+	suite:case("are kept in their static position rectangle by safe alignment", function(assert)
+		-- As in WebKit and Gecko. Chrome 156 keeps them in the containing block instead.
+		const function place(
+			containing: "parent" | "root" | "window",
+			position: "absolute" | "fixed",
+			parentStyle: { [string]: unknown },
+			boxStyle: { [string]: unknown }
+		): { number }
+			const style: { [string]: unknown } =
+				{ width = 50, height = 40, padding = 2, marginLeft = 30, marginTop = 35 }
+			if containing == "parent" then
+				style.position = "relative"
+			end
+			for property, value in parentStyle do
+				style[property] = value
+			end
+			boxStyle.position = position
+			const box = Node.new(boxStyle :: Flow.StyleInput)
+			const parent = Node.new(style :: Flow.StyleInput, { box })
+			const root = Node.new({
+				width = 200,
+				height = 200,
+				alignItems = "flex-start",
+				position = if containing == "root" then "relative" else "static",
+			}, { parent })
+			Flow.computeLayout(root, { width = 300, height = 300 })
+			return { box.layout.x, box.layout.y }
+		end
+		const placements: { { "parent" | "root" | "window" | "absolute" | "fixed" } } =
+			{ { "parent", "absolute" }, { "root", "absolute" }, { "window", "absolute" }, { "window", "fixed" } }
+		for _, placement in placements do
+			const containing = placement[1] :: "parent" | "root" | "window"
+			const position = placement[2] :: "absolute" | "fixed"
+			const label = `{position} in the {containing}`
+			for _, alignment in { "safe end", "safe center" } do
+				assert.eq(
+					place(containing, position, {}, { width = 80, height = 80, alignSelf = alignment }),
+					{ 2, 2 },
+					label
+				)
+				-- A box larger than the rectangle, but not than the containing block.
+				assert.eq(
+					place(containing, position, {}, { width = 45, height = 45, alignSelf = alignment }),
+					{ 2, 2 },
+					label
+				)
+				-- The start of the rectangle is the one of the parent, which can be on the right.
+				assert.eq(
+					place(containing, position, { flexDirection = "column", direction = "rtl" }, {
+						width = 80,
+						height = 80,
+						alignSelf = alignment,
+					}),
+					{ -32, 2 },
+					label
+				)
+				-- `wrap-reverse` does not change where the start is, and the margin there keeps its size.
+				assert.eq(
+					place(containing, position, { flexWrap = "wrap-reverse" }, {
+						width = 80,
+						height = 80,
+						marginTop = 5,
+						marginBottom = -4,
+						alignSelf = alignment,
+					}),
+					{ 2, 7 },
+					label
+				)
+				-- As in WebKit. Chrome 156 and Gecko ignore `safe` in `justifyContent`.
+				assert.eq(
+					place(containing, position, { justifyContent = alignment }, { width = 80, height = 10 }),
+					{ 2, 2 },
+					label
+				)
+				assert.eq(
+					place(containing, position, { justifyContent = alignment, flexDirection = "row-reverse" }, {
+						width = 80,
+						height = 10,
+						marginLeft = 7,
+						marginRight = 3,
+					}),
+					{ 9, 2 },
+					label
+				)
+			end
+			-- A box that fits only without its margins.
+			assert.eq(
+				place(containing, position, {}, {
+					width = 20,
+					height = 35,
+					marginTop = 4,
+					marginBottom = 9,
+					alignSelf = "safe flex-end",
+				}),
+				{ 2, 6 },
+				label
+			)
+			assert.eq(
+				place(containing, position, {}, { width = 20, height = 10, alignSelf = "safe end" }),
+				{ 2, 28 },
+				label
+			)
+		end
+	end)
+
+	suite:case("start at the right of the window if they are a right-to-left root", function(assert)
+		-- As in Chrome, WebKit and Gecko.
+		for _, position in { "absolute", "fixed" } :: { "absolute" | "fixed" } do
+			const root = Node.new({ position = position, direction = "rtl", width = 50, height = 10 })
+			Flow.computeLayout(root, { width = 400, height = 300 })
+			assert.eq({ root.layout.x, root.layout.y }, { 350, 0 }, position)
+		end
+	end)
+
+	suite:case("overflow the start of their static position rectangle unless justifyContent is safe", function(assert)
+		const function xIn(
+			justifyContent: index<Flow.StyleInput, "justifyContent">,
+			flexDirection: index<Flow.StyleInput, "flexDirection">
+		): number
 			const box = Node.new({ position = "absolute", width = 80, height = 10 })
 			const root = Node.new({
 				position = "relative",
-				flexDirection = "row-reverse",
+				flexDirection = flexDirection,
 				justifyContent = justifyContent,
 				width = 50,
 				height = 10,
@@ -609,11 +724,15 @@ test.suite("Out-of-flow boxes", function(suite)
 			Flow.computeLayout(root)
 			return box.layout.x
 		end
-		-- `space-between` falls back to `safe flex-start` for a single item.
-		assert.eq(xIn("space-between"), 0)
-		assert.eq(xIn("safe end"), 0)
-		-- Without `safe`, the box overflows at the end of the main axis, which is the left in row-reverse.
-		assert.eq(xIn("flex-start"), -30)
+		-- As in Chrome, WebKit and Gecko. The specification makes the fallbacks of the distributions safe, which would
+		-- give 0.
+		assert.eq(xIn("space-between", "row"), 0)
+		assert.eq(xIn("space-between", "row-reverse"), -30)
+		assert.eq(xIn("space-around", "row"), -15)
+		assert.eq(xIn("space-evenly", "row-reverse"), -15)
+		assert.eq(xIn("flex-start", "row-reverse"), -30)
+		-- As in WebKit. Chrome 156 and Gecko put it at -30.
+		assert.eq(xIn("safe end", "row"), 0)
 	end)
 
 	suite:case("are not written by measurements", function(assert)
@@ -770,11 +889,12 @@ test.suite("Out-of-flow boxes", function(suite)
 		assert.eq(columnBox.layout.x, -5)
 	end)
 
-	suite:case("collapse onto their static position when it is before the containing block", function(assert)
+	suite:case("are aligned in a static position rectangle before the containing block", function(assert)
+		-- As in WebKit and Gecko. Chrome 156 puts the box below the rectangle, at 20.
 		const box = Node.new({ position = "absolute", width = 10, height = 10, alignSelf = "safe end" })
 		const parent = Node.new({ marginTop = -50, height = 20, width = 100 }, { box })
 		Flow.computeLayout(Node.new({ position = "relative", width = 300, height = 300 }, { parent }))
-		assert.eq(box.layout.y, 20)
+		assert.eq(box.layout.y, 10)
 	end)
 
 	suite:case("leave the scrollbar of a right-to-left root out of the initial containing block", function(assert)

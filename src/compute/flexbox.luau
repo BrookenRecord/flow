@@ -2919,13 +2919,13 @@ end
 --- 4.1. Absolutely-Positioned Flex Children: the static position of an out-of-flow child is where it would be as the sole
 --- flex item of the container, in its content box, aligned on the main axis by `justify-content` and on the cross axis by
 --- its `align-self`, where `auto` takes the parent's `align-items`. Safety counts on both axes. `stretch` aligns as
---- `flex-start`, because such a child is not stretched. Distributions take their fallback alignments for a single item,
---- which are safe (CSS Box Alignment 3). https://www.w3.org/TR/css-flexbox-1/#abspos-items
---- https://www.w3.org/TR/css-align-3/#distribution-values
+--- `flex-start`, because such a child is not stretched. https://www.w3.org/TR/css-flexbox-1/#abspos-items
 ---
---- Chrome 156 ignores `safe` in `justify-content` here, and with it the safe fallbacks of the distributions. Flow follows
---- the specifications, so that the box lands where an item in flow would. See `OutOfFlow.StaticPosition` for what this
---- returns.
+--- Distributions take their fallback alignments for a single item. CSS Box Alignment 3 makes those safe, but in Chrome,
+--- WebKit and Gecko they are not, and Flow follows the browsers. An explicit `safe` in `justify-content` counts, as in the
+--- specification and WebKit. Chrome 156 and Gecko ignore it. https://www.w3.org/TR/css-align-3/#distribution-values
+---
+--- See `OutOfFlow.StaticPosition` for what this returns.
 const function staticPosition(container: Node, child: Node): (vector, vector, vector, vector)
 	const style = container._style
 	const containerStyle = style.container
@@ -2950,10 +2950,6 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	const isMainReversed = isReverse ~= isMainRtl
 	const justifyValue = containerStyle.justifyContent
 	const justify = KEYWORDS[justifyValue]
-	const isMainSafe = IS_SAFE[justifyValue]
-		or justify == "space-between"
-		or justify == "space-around"
-		or justify == "space-evenly"
 	local main = edgeOf(isMainReversed)
 	if justify == "start" then
 		main = edgeOf(isMainRtl)
@@ -2972,8 +2968,7 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	const isCrossReversed = (flexWrap == "wrap-reverse" or flexWrap == "wrap-reverse balance") ~= isCrossRtl
 	-- CSS Box Alignment 3, align-self: `auto` behaves as the parent's `align-items`, safety included, because the
 	-- static position places the box as a flex item. https://www.w3.org/TR/css-align-3/#align-self-property
-	-- Chrome 156 takes `safe` only from the box's own `alignSelf`. Flow follows the specification, so that `auto`
-	-- means the same for a box in and out of flow.
+	-- WebKit and Gecko do the same. Chrome 156 takes `safe` only from the box's own `alignSelf`.
 	local align, isSafe = alignmentOf(child._style, style)
 	if align == "self-start" or align == "self-end" then
 		const isFlipped = not isRow and child._style.direction ~= style.direction
@@ -2990,12 +2985,13 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 		cross = 0.5
 	end
 
-	const safe = if isSafe then 1 else 0
-	const mainSafe = if isMainSafe then 1 else 0
+	-- A safe alignment puts a box that does not fit at the start.
+	const mainOverflow = if IS_SAFE[justifyValue] then edgeOf(isMainRtl) else main
+	const crossOverflow = if isSafe then edgeOf(isCrossRtl) else cross
 	if isRow then
-		return start, finish, vector.create(main, cross), vector.create(mainSafe, safe)
+		return start, finish, vector.create(main, cross), vector.create(mainOverflow, crossOverflow)
 	end
-	return start, finish, vector.create(cross, main), vector.create(safe, mainSafe)
+	return start, finish, vector.create(cross, main), vector.create(crossOverflow, mainOverflow)
 end
 
 --- See `Content.ScrollOrigin`.

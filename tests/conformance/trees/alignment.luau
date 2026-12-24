@@ -1,5 +1,5 @@
 --- Trees for Flow's own conformance suite of alignment without room, which `lute run recordChrome` lays out in Chrome: the
---- items that are larger than the space they are aligned in.
+--- items and absolute boxes that are larger than the space they are aligned in.
 
 const harness = require("../harness")
 
@@ -38,6 +38,39 @@ for _, justifyContent in { "space-between", "space-around", "safe flex-end" } do
 			{ { style = item }, { style = item } }
 		)
 	end
+end
+
+-- The static position of an absolute box that is larger than its parent, along the main axis.
+for _, justifyContent in { "space-between", "space-around", "space-evenly", "safe flex-end" } do
+	for _, direction in { "row", "row-reverse", "column-reverse" } do
+		add(
+			`static_{justifyContent}_{direction}`,
+			{ position = "relative", flexDirection = direction, justifyContent = justifyContent },
+			{ { style = { position = "absolute", width = 80, height = 60 } } }
+		)
+	end
+end
+
+-- The same along the cross axis, with the parent and with the root as the containing block. `alignItems` counts as the
+-- box's own `alignSelf` does.
+for _, containing in { "parent", "root" } do
+	const isParent = containing == "parent"
+	const container: Style = if isParent then { position = "relative" } else {}
+	const root: Style = if isParent then {} else { position = "relative" }
+	for _, alignment in { "flex-end", "safe flex-end", "safe center" } do
+		add(
+			`static_self_{alignment}_{containing}`,
+			container,
+			{ { style = { position = "absolute", width = 20, height = 60, alignSelf = alignment } } },
+			root
+		)
+	end
+	add(
+		`static_items_safe_flex_end_{containing}`,
+		{ position = container.position, alignItems = "safe flex-end" },
+		{ { style = { position = "absolute", width = 20, height = 60 } } },
+		root
+	)
 end
 
 return trees
