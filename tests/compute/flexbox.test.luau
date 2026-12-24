@@ -578,16 +578,33 @@ test.suite("Flexbox details", function(suite)
 		)
 	end)
 
-	suite:case("keep space-between at the start when there is no space to distribute", function(assert)
-		-- `space-between` falls back to `safe flex-start`. Chrome 156 lets the item overflow at the end, which is the
-		-- left in row-reverse.
-		assert.eq(
-			layOut({
-				style = { flexDirection = "row-reverse", justifyContent = "space-between", width = 50, height = 10 },
-				children = { { style = { width = 80, height = 10, flexShrink = 0 } } },
-			})[2],
-			{ 0, 0, 80, 10 }
-		)
+	suite:case("let space-between overflow at the end when there is no space to distribute", function(assert)
+		-- As in Chrome, WebKit and Gecko. The specification falls back to `safe flex-start`, which would give 0.
+		const function positionsIn(
+			direction: Direction,
+			justifyContent: index<Flow.StyleInput, "justifyContent">,
+			count: number
+		): { number }
+			const children: { Spec } = {}
+			for index = 1, count do
+				children[index] = { style = { width = 80 / count, height = 80 / count, flexShrink = 0 } }
+			end
+			const layout = layOut({
+				style = { flexDirection = direction, justifyContent = justifyContent, width = 50, height = 50 },
+				children = children,
+			})
+			const positions: { number } = {}
+			for index = 2, count + 1 do
+				table.insert(positions, layout[index][if direction == "row-reverse" then 1 else 2])
+			end
+			return positions
+		end
+		for _, direction in { "row-reverse", "column-reverse" } :: { Direction } do
+			assert.eq(positionsIn(direction, "space-between", 1), { -30 }, direction)
+			assert.eq(positionsIn(direction, "space-between", 2), { 10, -30 }, direction)
+			-- Asking for `safe` keeps the start of the container.
+			assert.eq(positionsIn(direction, "safe flex-start", 1), { 0 }, direction)
+		end
 	end)
 
 	suite:case("treat a percentage minimum of an unknown size as 0", function(assert)

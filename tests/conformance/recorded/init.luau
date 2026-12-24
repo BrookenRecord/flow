@@ -4,6 +4,7 @@
 const harness = require("./harness")
 
 const cases: { [string]: { harness.Case } } = {
+	alignment = harness.fromRecording(require("./trees/alignment"), require("@self/alignment")),
 	aspectRatio = harness.fromRecording(require("./trees/aspectRatio"), require("@self/aspectRatio")),
 	balance = harness.fromRecording(require("./trees/balance"), require("@self/balance")),
 	margins = harness.fromRecording(require("./trees/margins"), require("@self/margins")),

@@ -1856,14 +1856,13 @@ const function alignMainAxis(
 			return freeSpace / (count + 1), gap + freeSpace / (count + 1)
 		end
 	elseif keyword == "space-around" or keyword == "space-evenly" then
-		-- Without space to distribute between items, these act as `safe center`, and `space-between` as
-		-- `safe flex-start`. https://www.w3.org/TR/css-align-3/#distribution-values
-		-- Chrome 156 lets `space-between` overflow at the end instead. Flow follows the specification, which keeps
-		-- the start of the content reachable.
+		-- Without space to distribute between items, these act as `safe center`, as in Chrome and Gecko. WebKit puts items
+		-- that do not fit at the main-start, also where the flex direction is reversed.
+		-- https://www.w3.org/TR/css-align-3/#distribution-values
 		keyword, isSafe = "center", true
-	elseif keyword == "space-between" then
-		keyword, isSafe = "flex-start", true
 	end
+	-- `space-between` acts as `flex-start` then, which can overflow the start of a reversed container, as in Chrome, WebKit
+	-- and Gecko. The specification makes that fallback safe too.
 	if isSafe and freeSpace < 0 then
 		keyword = "start"
 	end
