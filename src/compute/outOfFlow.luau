@@ -45,8 +45,8 @@ const IS_SAFE = Alignment.IS_SAFE
 ---
 --- Returns the start and the end of the rectangle, measured from the corner of the parent's border box; on each axis,
 --- where the box is aligned in it, as a fraction of the space that it leaves: 0 at the left or top, 0.5 in the center, 1
---- at the right or bottom; and on each axis 1 where the alignment is `safe`, and 0 otherwise. Reads only the styles of both
---- and the layout that the parent stored.
+--- at the right or bottom; and the same for a box that is larger than the rectangle, which a `safe` alignment puts at the
+--- start. Reads only the styles of both and the layout that the parent stored.
 export type StaticPosition = (parent: Node, child: Node) -> (vector, vector, vector, vector)
 
 --- By the `display` of the parent. Algorithms are added here rather than required, as in `Dispatch.algorithms`.
@@ -150,8 +150,8 @@ const function insetModified(
 ): (number, number)
 	local start, finish = 0, size
 	-- An inset that is `auto` is the weaker one, or else the one at the logical end. It gives way where the two overlap.
-	-- With both `auto`, 3.5.1 makes the end the weaker one too, but Chrome lets the side away from the static position
-	-- give way, so that the room collapses onto the static position. https://www.w3.org/TR/css-position-3/#resolving-insets
+	-- With both `auto`, which one gives way makes no difference: the length is 0 either way, and the position of the box
+	-- comes from its static position rectangle instead.
 	local isStartWeaker = isReversed
 	if insetStart and insetEnd then
 		start, finish = insetStart, size - insetEnd
@@ -162,9 +162,9 @@ const function insetModified(
 	elseif staticAlignment == 0 then
 		-- Both are `auto`: the static position takes the place of the inset on the side that the box is aligned to, and
 		-- the other is 0. Aligned to the center, the box gets as much room on both sides as there is on the nearer one.
-		start, isStartWeaker = staticStart, false
+		start = staticStart
 	elseif staticAlignment == 1 then
-		finish, isStartWeaker = staticEnd, true
+		finish = staticEnd
 	else
 		const center = (staticStart + staticEnd) / 2
 		if math.abs(center) <= math.abs(size - center) then
@@ -230,7 +230,7 @@ const function position(
 	staticStart: number,
 	staticEnd: number,
 	staticAlignment: number,
-	isStaticSafe: boolean,
+	staticOverflowAlignment: number,
 	alignment: SelfAlignment,
 	safety: Safety,
 	isReversed: boolean,
@@ -241,12 +241,12 @@ const function position(
 	-- Where the logical start of the axis is, as a fraction.
 	const startFraction = if isReversed then 1 else 0
 	if not insetStart and not insetEnd then
-		-- The box is aligned in its static position rectangle, but a safe alignment puts one that does not fit its
-		-- inset-modified containing block at its start.
-		if isStaticSafe and marginBox > room then
-			return alignIn(start, finish, marginBox, startFraction) + marginStart
-		end
-		return alignIn(staticStart, staticEnd, marginBox, staticAlignment) + marginStart
+		-- The box is aligned in its static position rectangle, which is also what a safe alignment keeps it in, as in
+		-- WebKit and Gecko. CSS Box Alignment 3 and Chrome 156 keep it in its inset-modified containing block instead.
+		-- https://www.w3.org/TR/css-align-3/#auto-safety-position
+		const overflows = marginBox > staticEnd - staticStart
+		const fraction = if overflows then staticOverflowAlignment else staticAlignment
+		return alignIn(staticStart, staticEnd, marginBox, fraction) + marginStart
 	elseif not insetEnd then
 		-- With one inset `auto`, against the edge of the other.
 		return start + marginStart
@@ -300,7 +300,7 @@ const function layOutBox(
 	staticStart: vector,
 	staticEnd: vector,
 	staticAlignment: vector,
-	staticSafe: vector,
+	staticOverflowAlignment: vector,
 	isRtl: boolean,
 	scrollsX: boolean,
 	scrollsY: boolean
@@ -405,8 +405,8 @@ const function layOutBox(
 	end
 
 	-- Percentages in the box resolve against a height that does not come from its content. One that the content made
-	-- larger than the ratio gives is not definite, as in flexbox, though Chrome resolves them against the height from the
-	-- ratio.
+	-- larger than the ratio gives is not definite, and they resolve against the height from the ratio instead, as in
+	-- flexbox, Chrome, WebKit and Gecko.
 	local isGrownByContent = false
 
 	-- CSS Sizing 4, 4.2. Effects on Automatic Sizes: a side without a size of its own gets one from the other through the
@@ -457,7 +457,7 @@ const function layOutBox(
 			const heightStyle = style.height
 			if canGrow and style.minHeight == AUTO and (heightStyle == AUTO or isContentSized(heightStyle)) then
 				-- With its size styles, so that a box that lays out children stretches them into the height from the
-				-- ratio, and their content does not count, as in Chrome.
+				-- ratio, and their content does not count, as in Chrome and Gecko.
 				const measured = compute(
 					box,
 					"measureHeight",
@@ -545,7 +545,7 @@ const function layOutBox(
 			staticStart.x,
 			staticEnd.x,
 			staticAlignment.x,
-			staticSafe.x == 1,
+			staticOverflowAlignment.x,
 			alignmentX,
 			safetyX,
 			isRtl,
@@ -564,7 +564,7 @@ const function layOutBox(
 			staticStart.y,
 			staticEnd.y,
 			staticAlignment.y,
-			staticSafe.y == 1,
+			staticOverflowAlignment.y,
 			alignmentY,
 			safetyY,
 			false,
@@ -613,7 +613,7 @@ const function placeBox(
 		end
 		error(`Cannot place an out-of-flow box: no static position for display "{display}"`, 0)
 	end
-	const staticStart, staticEnd, staticAlignment, staticSafe = staticPosition(parentNode, box)
+	const staticStart, staticEnd, staticAlignment, staticOverflowAlignment = staticPosition(parentNode, box)
 	const location = layOutBox(
 		compute,
 		box,
@@ -621,7 +621,7 @@ const function placeBox(
 		staticStart + shift,
 		staticEnd + shift,
 		staticAlignment,
-		staticSafe,
+		staticOverflowAlignment,
 		isRtl,
 		scrollsX,
 		scrollsY
@@ -832,14 +832,15 @@ end
 const function placeInWindow(root: Node, compute: Algorithm, width: number, height: number)
 	const isRtl = root._style.direction == "rtl"
 	const corner = vector.create(if isRtl then width else 0, 0)
+	const alignment = vector.create(if isRtl then 1 else 0, 0)
 	root._position = layOutBox(
 		compute,
 		root,
 		vector.create(width, height),
 		corner,
 		corner,
-		vector.create(if isRtl then 1 else 0, 0),
-		vector.zero,
+		alignment,
+		alignment,
 		isRtl,
 		false,
 		false

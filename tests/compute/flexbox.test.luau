@@ -578,16 +578,46 @@ test.suite("Flexbox details", function(suite)
 		)
 	end)
 
-	suite:case("keep space-between at the start when there is no space to distribute", function(assert)
-		-- `space-between` falls back to `safe flex-start`. Chrome 156 lets the item overflow at the end, which is the
-		-- left in row-reverse.
-		assert.eq(
-			layOut({
-				style = { flexDirection = "row-reverse", justifyContent = "space-between", width = 50, height = 10 },
-				children = { { style = { width = 80, height = 10, flexShrink = 0 } } },
-			})[2],
-			{ 0, 0, 80, 10 }
-		)
+	suite:case("let space-between overflow at the end when there is no space to distribute", function(assert)
+		-- As in Chrome, WebKit and Gecko. The specification falls back to `safe flex-start`, which would give 0.
+		const function positionsIn(
+			direction: Direction,
+			justifyContent: index<Flow.StyleInput, "justifyContent">,
+			count: number
+		): { number }
+			const children: { Spec } = {}
+			for index = 1, count do
+				children[index] = { style = { width = 80 / count, height = 80 / count, flexShrink = 0 } }
+			end
+			const layout = layOut({
+				style = { flexDirection = direction, justifyContent = justifyContent, width = 50, height = 50 },
+				children = children,
+			})
+			const positions: { number } = {}
+			for index = 2, count + 1 do
+				table.insert(positions, layout[index][if direction == "row-reverse" then 1 else 2])
+			end
+			return positions
+		end
+		for _, direction in { "row-reverse", "column-reverse" } :: { Direction } do
+			assert.eq(positionsIn(direction, "space-between", 1), { -30 }, direction)
+			assert.eq(positionsIn(direction, "space-between", 2), { 10, -30 }, direction)
+			-- Asking for `safe` keeps the start of the container.
+			assert.eq(positionsIn(direction, "safe flex-start", 1), { 0 }, direction)
+		end
+	end)
+
+	suite:case("not take the precision of a size for one that its minimum changed", function(assert)
+		-- The padding of the second item, which it cannot shrink below, is its width, but for the 32 bits of the padding.
+		-- Were it frozen before the first, that would have a flex factor of 0.25 to itself, and shrink by less.
+		const row = layOut({
+			style = { columnGap = 5, paddingRight = 1, width = 10 },
+			children = {
+				{ style = { flexShrink = 0.25, width = "50%" } },
+				{ style = { paddingRight = "10%", width = "10%" } },
+			},
+		})
+		assert.eq({ math.round(row[2][3] * 1000), math.round(row[3][3] * 1000) }, { 3100, 900 })
 	end)
 
 	suite:case("treat a percentage minimum of an unknown size as 0", function(assert)
@@ -1230,8 +1260,9 @@ test.suite("Flexbox lines", function(suite)
 		)
 	end)
 
-	suite:case("fit an item of a wrapping column into its line", function(assert)
-		-- The specification keeps the width that the item had in the room of the container, 50.
+	suite:case("keep the width that an item of a wrapping column has in the container", function(assert)
+		-- As in WebKit and Gecko, and in the specification. Chrome 156 makes the first item 60 wide, as its line has room
+		-- for that.
 		assert.eq(
 			layOut({
 				style = { flexDirection = "column", flexWrap = "wrap", width = 50, alignItems = "flex-start" },
@@ -1242,9 +1273,9 @@ test.suite("Flexbox lines", function(suite)
 			}),
 			{
 				{ 0, 0, 50, 30 },
-				{ 0, 0, 60, 20 },
+				{ 0, 0, 50, 20 },
 				{ 0, 0, 30, 10 },
-				{ 30, 0, 30, 10 },
+				{ 0, 10, 30, 10 },
 				{ 0, 20, 80, 10 },
 			}
 		)
@@ -1754,18 +1785,115 @@ test.suite("Flexbox baselines", function(suite)
 	end)
 
 	suite:case(
-		"line up the items of a wrapping column at the sizes they had before they fit their line",
+		"keep the items of a wrapping column in one line if negative margins make them fit its height",
 		function(assert)
-			-- Chrome fits the first item into its line, but lines it up as it was before.
-			const wrapping = Node.new(
-				{ flexDirection = "column", flexWrap = "wrap-reverse", width = 33 },
-				{ label({ alignSelf = "baseline" }, "HHH HH"), label(nil, "HHHHHH") }
-			)
-			const root = Node.new({ width = 50, height = 300 }, { wrapping })
-			Flow.computeLayout(root)
-			assert.eq(boxesOf(wrapping), { { 0, 0, 33, 300 }, { 0, 0, 50, 20 }, { -27, 20, 60, 10 } })
+			const function place(
+				outer: Flow.StyleInput,
+				height: number?,
+				maxHeight: number?,
+				first: number
+			): { { number } }
+				const style: Flow.StyleInput = {
+					flexDirection = "column",
+					flexWrap = "wrap",
+					alignContent = "flex-start",
+					height = height,
+					maxHeight = maxHeight,
+				}
+				return layOut({
+					style = { width = 200, height = 200, alignItems = "flex-start" },
+					children = {
+						{
+							style = outer,
+							children = {
+								{
+									style = style,
+									children = {
+										{ style = { width = 10, height = first } },
+										{ style = { width = 5, height = 8 } },
+										{ style = { width = 7, height = 0, marginTop = -10 } },
+									},
+								},
+							},
+						},
+					},
+				})
+			end
+			-- The height comes from the content, and the first two items alone are taller than that. As in Chrome, WebKit and
+			-- Gecko.
+			const together = { { 0, 0, 10, 10 }, { 0, 10, 5, 8 }, { 0, 8, 7, 0 } }
+			for _, flexDirection in { "row", "column" } :: { Direction } do
+				const layout = place({ flexDirection = flexDirection, alignItems = "flex-start" }, nil, nil, 10)
+				assert.eq(layout[3], { 0, 0, 10, 8 }, flexDirection)
+				assert.eq(table.move(layout, 4, 6, 1, {}), together, flexDirection)
+			end
+			-- A definite height breaks them, and so does a maximum that the first two do not fit in.
+			const definite = place({ alignItems = "flex-start" }, 8, nil, 10)
+			assert.eq(definite[5], { 10, 0, 5, 8 })
+			const limited = place({ alignItems = "flex-start" }, nil, 45, 45)
+			assert.eq(limited[5], { 10, 0, 5, 8 })
 		end
 	)
+
+	suite:case(
+		"count the gaps when negative margins make the items of a wrapping column fit its height",
+		function(assert)
+			-- The items are 20 tall together, and 44 with the gaps. As in Chrome, WebKit and Gecko.
+			const layout = layOut({
+				style = { flexDirection = "column", alignItems = "flex-start", maxHeight = 30 },
+				children = {
+					{
+						style = { flexDirection = "column", flexWrap = "wrap", rowGap = 12, minHeight = 0 },
+						children = {
+							{ style = { width = 10, height = 30 } },
+							{ style = { width = 15, height = 20 } },
+							{ style = { width = 5, height = 0, marginTop = -30 } },
+						},
+					},
+				},
+			})
+			assert.eq(table.move(layout, 3, 5, 1, {}), { { 0, 0, 10, 30 }, { 10, 0, 15, 20 }, { 10, 2, 5, 0 } })
+		end
+	)
+
+	suite:case("balance a column that negative margins make fit its height as it was measured", function(assert)
+		-- As in Chrome 156, the only browser that balances lines.
+		const function place(lineCount: number?, marginTop: number): { { number } }
+			const layout = layOut({
+				style = { alignItems = "flex-start" },
+				children = {
+					{
+						style = { flexDirection = "column", flexWrap = "balance", flexLineCount = lineCount },
+						children = {
+							{ style = { width = 10, height = 10 } },
+							{ style = { width = 15, height = 8 } },
+							{ style = { width = 20, height = 6 } },
+							{ style = { width = 7, height = 0, marginTop = marginTop } },
+						},
+					},
+				},
+			})
+			return table.move(layout, 2, 6, 1, {})
+		end
+		assert.eq(
+			place(nil, -10),
+			{ { 0, 0, 20, 14 }, { 0, 0, 10, 10 }, { 0, 10, 15, 8 }, { 0, 18, 20, 6 }, { 0, 14, 7, 0 } }
+		)
+		assert.eq(
+			place(2, -18),
+			{ { 0, 0, 30, 10 }, { 0, 0, 10, 10 }, { 10, 0, 15, 8 }, { 10, 8, 20, 6 }, { 10, -4, 7, 0 } }
+		)
+	end)
+
+	suite:case("line up an item of a wrapping column that is narrower than its line", function(assert)
+		const wrapping = Node.new(
+			{ flexDirection = "column", flexWrap = "wrap-reverse", width = 33 },
+			{ label({ alignSelf = "baseline" }, "HHH HH"), label(nil, "HHHHHH") }
+		)
+		const root = Node.new({ width = 50, height = 300 }, { wrapping })
+		Flow.computeLayout(root)
+		assert.eq(boxesOf(wrapping), { { 0, 0, 33, 300 }, { 0, 0, 33, 20 }, { -27, 20, 60, 10 } })
+	end)
 
 	suite:case("lay out an item that aligns by its baseline only once", function(assert)
 		const function callsFor(alignment: index<Flow.StyleInput, "alignItems">): number
@@ -1796,6 +1924,18 @@ test.suite("Flexbox baselines", function(suite)
 			end
 			assert.eq(baselineOf("measureBaseline"), 30)
 			assert.eq(baselineOf("layout"), 30)
+		end
+		-- The items fit a height from the content together, because of the margin, but break at a definite one.
+		for _, isDefinite in { true, false } do
+			const column = Node.new({ flexDirection = "column", flexWrap = "wrap", justifyContent = "flex-end" }, {
+				Node.new({ width = 5, height = 20 }),
+				Node.new({ width = 5, height = 15 }),
+				Node.new({ width = 5, height = 0, marginTop = -20 }),
+			})
+			for _, request in { "measureBaseline", "layout" } :: { Contract.Request } do
+				const baseline = compute(column, request, true, 80, 18, isDefinite, 80, nil, 80, huge).z
+				assert.eq(baseline, if isDefinite then 18 else 23, request)
+			end
 		end
 	end)
 
@@ -2447,9 +2587,8 @@ test.suite("Flexbox sizing keywords", function(suite)
 		end
 	)
 
-	suite:case("not fit widths of min-content and max-content into their line in a column that wraps", function(assert)
-		-- A box that fills whatever room it is measured in, and is 20 wide in content sizes, shows whether it was measured
-		-- again in the width of the line.
+	suite:case("measure widths in the room of a column that wraps, not of the line", function(assert)
+		-- A box that fills whatever room it is measured in, and is 20 wide in content sizes, shows which room that was.
 		const function fill(): Node
 			const node = Node.new({})
 			node:setMeasure(function(knownWidth, _knownHeight, availableWidth)
@@ -2467,7 +2606,7 @@ test.suite("Flexbox sizing keywords", function(suite)
 		Flow.computeLayout(root, { rounding = false })
 		assert.eq(
 			boxesOf(root),
-			{ { 0, 0, 50, 100 }, { 0, 0, 80, 10 }, { 0, 10, 80, 10 }, { 0, 20, 20, 10 }, { 0, 30, 20, 10 } }
+			{ { 0, 0, 50, 100 }, { 0, 0, 80, 10 }, { 0, 10, 50, 10 }, { 0, 20, 20, 10 }, { 0, 30, 20, 10 } }
 		)
 	end)
 end)

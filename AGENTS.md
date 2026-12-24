@@ -6,7 +6,7 @@ embedded VM.
 **Goals**
 
 - Several layout algorithms (flexbox, block, grid) that nest in any combination.
-- Results that match the CSS specifications and Chrome. Where they disagree, the choice is made case by case.
+- Results that match the CSS specifications and browsers. See Conformance for where they disagree.
 - Fast relayout with little garbage.
 - No runtime dependencies.
 
@@ -199,14 +199,17 @@ block, as a leaf does in Flow.
   `importTaffy` names. Record Flow's again with `recordChrome`, after changing a module in `tests/conformance/trees/`.
 - Add a tree to Flow's suites when Flow and Chrome disagree on it and no case shows that. Cut it down to the smallest
   tree that still disagrees, and fix Flow before adding it. Also add small trees for values that no other case covers.
-- Where Chrome departs from a specification, Chrome does not win by default. Weigh it case by case: follow Chrome
-  where pages depend on its behaviour, and the specification, or Taffy's reading of it, where Chrome's result is
-  inconsistent, unfinished or less useful to a host. The owner decides when unsure. The comment at that place says which
-  is followed and why.
+- Where Chrome, WebKit and Gecko all agree, follow them, even against a specification.
+- Where they disagree and Chrome departs from a specification, Chrome does not win by default. Weigh it case by case:
+  follow Chrome where pages depend on its behaviour, and the specification, or Taffy's reading of it, where Chrome's
+  result is inconsistent, unfinished or less useful to a host. The owner decides when unsure.
+- The comment at a place that departs from a specification or from Chrome says which is followed and why, and which
+  browsers agree.
 - Cases for unsupported features go in `tests/conformance/skips.luau` with a reason that says what they need. So do
-  cases where Flow follows a specification over Chrome, with a reason that names the specification and the version of
-  Chrome. Skipped cases still run, and one that passes fails the run. A case whose scroll sizes alone differ goes in
-  its `scrollSizes` table instead: the rest of the case is compared as usual, and scroll sizes that match fail the run.
+  cases where Flow follows a specification or other browsers over Chrome, with a reason that names the section of the
+  specification, the version of Chrome and the browsers that agree with Flow. Skipped cases still run, and one that
+  passes fails the run. A case whose scroll sizes alone differ goes in its `scrollSizes` table instead: the rest of the
+  case is compared as usual, and scroll sizes that match fail the run.
 - A case skipped for an unsupported feature has to raise the error for it. Any other skipped case has to lay out, and
   `tests/snapshots/skippedCases.snap` records how it differs from Chrome.
 - Taffy records each tree four times, with both box sizings and both directions. To skip all four, name their group: the

@@ -353,7 +353,8 @@ end
 ---
 --- CSS Sizing 4, 4.2: the height that an aspect ratio gives from a definite width is definite, and a known width always
 --- is. Where the content made the node taller (4.3), percentages still resolve against the height from the ratio, as in
---- Chrome. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+--- Chrome, WebKit and Gecko. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-automatic
+--- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
 ---
 --- The limits keep this height equal to the one that the node gets where the ratio decides it. A row finds the baselines
 --- of its items without saying that such a height is definite, so the baseline of the final layout depends on that. A
@@ -555,7 +556,7 @@ const function generateItems(
 		local width, height = Length.resolve(style.width, innerWidth), Length.resolve(style.height, percentHeight)
 		-- `stretch` makes the margin box as large as the inner size of the container where that is definite, which
 		-- makes the size definite too. Otherwise it acts as `auto`, also against a height that is known but not
-		-- definite, as in Chrome. https://www.w3.org/TR/css-sizing-4/#stretch-fit-sizing
+		-- definite, as in Chrome and Gecko. https://www.w3.org/TR/css-sizing-4/#stretch-fit-sizing
 		-- https://www.w3.org/TR/css-flexbox-1/#definite-sizes
 		if style.hasSizingKeyword then
 			if not width and innerWidth and style.width == STRETCH then
@@ -574,11 +575,12 @@ const function generateItems(
 		const highX, highY = (maxWidth or math.huge) + sizingInset.x, (maxHeight or math.huge) + sizingInset.y
 		local transferredLowX, transferredLowY, transferredHighX, transferredHighY = lowX, lowY, highX, highY
 		-- Limits pass through the aspect ratio to an axis without a size of its own, if the other has none either. A size
-		-- from the aspect ratio has the limits of the size it comes from already. As in Chrome, the limits that come
-		-- through the ratio apply first and those of the axis itself after them, so that these win: a transferred minimum
-		-- is capped by the maximum on its axis, and a transferred maximum floored by the minimum.
+		-- from the aspect ratio has the limits of the size it comes from already. As in Chrome, WebKit and Gecko, the
+		-- limits that come through the ratio apply first and those of the axis itself after them, so that these win: a
+		-- transferred minimum is capped by the maximum on its axis, and a transferred maximum floored by the minimum.
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
-		-- Chrome also transfers the smallest size that a border box can have, its padding and border, as a minimum.
+		-- As in Chrome and Gecko, the smallest size that a border box can have, its padding and border, also passes
+		-- through as a minimum. WebKit does not do that.
 		const ratio = style.aspectRatio
 		if ratio and not (width or height) then
 			-- Minimums of the box that the ratio applies to.
@@ -691,9 +693,9 @@ end
 --- Percentages in the item resolve against the inner size of the container, with `percentHeight` its inner height if
 --- that is definite. https://www.w3.org/TR/css-flexbox-1/#definite-sizes
 ---
---- Chrome measures the height of an item in a column without any height to resolve its percentages against, and so does
---- Flow. That departs from 9.8, which resolves them against the height of the container where that is definite. It
---- matters to an item that wraps, whose lines break at its height or maximum height when it is measured.
+--- Chrome, WebKit and Gecko measure the height of an item in a column without any height to resolve its percentages
+--- against, and so does Flow. That departs from 9.8, which resolves them against the height of the container where that is
+--- definite. It matters to an item that wraps, whose lines break at its height or maximum height when it is measured.
 ---
 --- `constraint` is `-math.huge` for the min-content size and `math.huge` for the max-content size. A column needs no
 --- constraint, because the two are the same for a height. https://www.w3.org/TR/css-sizing-3/#min-content-block-size
@@ -928,8 +930,9 @@ const function determineBaseSizes(
 			end
 			-- With a definite cross size, the min-content size is the size that the ratio gives, which the content can
 			-- only add to (CSS Sizing 4, 4.2 and 4.3), and the specified size suggestion below can make it smaller. Where
-			-- the main size is a sizing keyword, or a percentage that acts as `auto`, Chrome takes the size from the
-			-- ratio alone. https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
+			-- the main size is a sizing keyword, or a percentage that acts as `auto`, Flow takes the size from the
+			-- ratio alone, as Chrome does. With a sizing keyword in a row, WebKit and Gecko count the content.
+			-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
 			if ratio and cross then
 				const transferred = transfer(items, index, isRow, true, ratio, cross)
 				content = if preferredMain or (if isRow then style.width else style.height) == AUTO
@@ -945,7 +948,8 @@ const function determineBaseSizes(
 			const lowest = if items.minCross[index] == -math.huge then -math.huge else fromLowestCross
 			base = clamp(base, lowest, fromHighestCross)
 		end
-		-- The specification lets padding and border make the inner base size negative. Chrome does not.
+		-- The specification lets padding and border make the inner base size negative. Chrome, WebKit and
+		-- Gecko do not.
 		base = math.max(base, insetMain)
 		items.baseSize[index] = base
 		items.isBaseDefinite[index] = not (isFromContent or isContentBasis)
@@ -958,7 +962,8 @@ end
 --- https://www.w3.org/TR/css-flexbox-1/#intrinsic-main-sizes
 ---
 --- The specification has the item that needs the most space for each unit of its flex factor set the pace for the whole
---- line. That is not compatible with the web. Chrome gives each item its own contribution, as far as it can flex.
+--- line. That is not compatible with the web. Chrome, WebKit and Gecko give each item its own contribution, as far as it
+--- can flex.
 --- https://github.com/w3c/csswg-drafts/issues/8884
 ---
 --- `constraint` is `-math.huge` for the min-content size and `math.huge` for the max-content size. A container that wraps
@@ -981,9 +986,10 @@ const function intrinsicRowSize(
 	local largest = 0
 	for index = first, last do
 		-- 9.9.3. Flex Item Intrinsic Size Contributions: the content size of an item, but no smaller than its base size
-		-- if it cannot shrink, and no larger if it cannot grow. Then its minimum and maximum apply.
-		-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-item-contributions
-		-- Chrome clamps by the base size only where that is definite. Where the content decided it, as `content` and
+		-- if it cannot shrink, and no larger if it cannot grow. Then its minimum and maximum apply. The Editor's Draft
+		-- clamps by the base size, which the version of October 2025 leaves out.
+		-- https://drafts.csswg.org/css-flexbox-1/#intrinsic-item-contributions
+		-- Chrome, WebKit and Gecko clamp by it only where it is definite. Where the content decided it, as `content` and
 		-- the sizing keywords in the flex basis ask, the contribution is the item's own, from its width or its content.
 		const base = items.baseSize[index]
 		const isBaseDefinite = items.isBaseDefinite[index]
@@ -992,8 +998,8 @@ const function intrinsicRowSize(
 		const maximum = items.transferredMaxMain[index]
 		local size = base
 		-- The min-content contribution of the item, before the flex factors cap it: its preferred size, or else its
-		-- min-content size. A wrapping container is never smaller than that of any item, as in Chrome, even where the
-		-- flex factors make it smaller. https://www.w3.org/TR/css-sizing-3/#min-content-contribution
+		-- min-content size. A wrapping container is never smaller than that of any item, as in Chrome, WebKit and Gecko,
+		-- even where the flex factors make it smaller. https://www.w3.org/TR/css-sizing-3/#min-content-contribution
 		local minContribution = base
 		const isFixed = isBaseDefinite and items.grow[index] == 0 and items.shrink[index] == 0
 		if maximum > minimum and (isWrap or not isFixed) then
@@ -1099,6 +1105,15 @@ const function collectLines(items: Items, count: number, canBreak: boolean, gap:
 	lines += 1
 	lineLast[lines] = count
 	return lines
+end
+
+--- Whether a line with every item fits in the inner main size, however long it is before the last one.
+const function fitsInOneLine(items: Items, count: number, gap: number, innerMain: number): boolean
+	local length = sumOfGaps(gap, count)
+	for index = 1, count do
+		length += items.hypotheticalMain[index] + items.marginMain[index]
+	end
+	return toUnits(length - innerMain) <= 0
 end
 
 -- The largest finite 32-bit number. Sizes are capped at it, so that sums of them stay numbers.
@@ -1352,6 +1367,11 @@ const function balanceSizes(sizes: { read number }, limit: number, gap: number, 
 	return counts
 end
 
+-- A limit that changes an item's size by less than this does not violate it: the two are the same but for the 32 bits
+-- that some of the sizes were stored in. Browsers have no such differences, because their sizes are whole numbers of a
+-- larger unit, such as 1/64 px in Chrome.
+const LEAST_VIOLATION = 1 / 1024
+
 --- 9.7. Resolving Flexible Lengths: grows or shrinks the items of a line to fill the main size of the container.
 --- https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths
 const function resolveFlexibleLengths(items: Items, first: number, last: number, gap: number, innerMain: number)
@@ -1422,8 +1442,10 @@ const function resolveFlexibleLengths(items: Items, first: number, last: number,
 			end
 			const clamped = clamp(size, items.usedMinMain[index], items.maxMain[index])
 			targetMain[index] = clamped
-			violation[index] = clamped - size
-			totalViolation += clamped - size
+			const change = clamped - size
+			const itemViolation = if math.abs(change) < LEAST_VIOLATION then 0 else change
+			violation[index] = itemViolation
+			totalViolation += itemViolation
 		end
 
 		-- e. Freeze over-flexed items.
@@ -1456,6 +1478,7 @@ const function isHeightDefinite(items: Items, index: number, isRow: boolean, isL
 	-- every stretched size as definite. https://www.w3.org/TR/css-flexbox-1/#algo-stretch
 	-- Chrome departs from that for an item with an aspect ratio. Its stretched height is definite only where the line is
 	-- the definite inner height of the container, or where the line made it taller than its hypothetical cross size.
+	-- WebKit and Gecko follow the specification there.
 	const isStretched = items.crossSizing[index] == STRETCHED
 	if isStretched and (isLineHeightDefinite or items.grewByLine[index]) then
 		return true
@@ -1465,8 +1488,8 @@ const function isHeightDefinite(items: Items, index: number, isRow: boolean, isL
 		return isStretched
 	end
 	-- Otherwise an item with an aspect ratio has a definite height where the ratio gives it, within its limits, as in
-	-- Chrome. Where the content or the line made it taller than that, Chrome resolves percentages against the height from
-	-- the ratio. That is not a known height here, so they do not resolve.
+	-- Chrome. Where the content made it taller than that, its height is not definite, but percentages in it still resolve
+	-- against the height from the ratio, as in Chrome, WebKit and Gecko: see `heightFromRatio`.
 	const fromRatio = transfer(items, index, false, false, ratio, items.targetMain[index])
 	return items.targetCross[index] <= clamp(fromRatio, items.minCross[index], items.maxCross[index])
 end
@@ -1511,12 +1534,12 @@ const function determineHypotheticalCrossSizes(
 		const main = items.targetMain[index]
 		local size = 0
 		-- The content may make a size from the aspect ratio larger up to the maximum of the axis itself, past a maximum
-		-- that comes through the ratio, as in Chrome.
+		-- that comes through the ratio, as in Chrome and Gecko.
 		local grown = -math.huge
 		-- An aspect ratio gives the cross size, unless the content needs more.
 		-- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-minimum
-		-- Chrome applies this only to a size that is `auto`, or a sizing keyword that the content decides, which acts as
-		-- `auto` in the block axis of a row. A percentage that acts as `auto` does not count.
+		-- As in Chrome and WebKit, this applies only to a size that is `auto`, or a sizing keyword that the content
+		-- decides, which acts as `auto` in the block axis of a row. A percentage that acts as `auto` counts only in Gecko.
 		local isContentMinimum = false
 		if ratio then
 			const crossStyle = if isRow then style.height else style.width
@@ -1550,7 +1573,7 @@ const function determineHypotheticalCrossSizes(
 				items.transferredMaxCross[index]
 			)
 			-- With its size styles, an item with an aspect ratio stretches its own items into the height that the ratio
-			-- gives, and the content of those does not count, as in Chrome.
+			-- gives, and the content of those does not count, as in Chrome and Gecko.
 			const content = if isRow
 				then Dispatch.compute(
 					node,
@@ -1615,9 +1638,9 @@ end
 --- `percentHeight` are as for the final layout of the items.
 ---
 --- The specification collects only items whose inline axis is parallel to the main axis, which leaves out the items of a
---- column. Chrome lines those up as well, by baselines synthesized from their border boxes: on the left, because the
---- alphabetic baseline of vertical text is on that side, as a vertical writing mode is assumed for a horizontal box. Flow
---- does the same. https://www.w3.org/TR/css-align-3/#baseline-export
+--- column. Chrome, WebKit and Gecko line those up as well, by baselines synthesized from their border boxes: on the left,
+--- because the alphabetic baseline of vertical text is on that side, as a vertical writing mode is assumed for a
+--- horizontal box. Flow does the same. https://www.w3.org/TR/css-align-3/#baseline-export
 const function findBaselines(
 	items: Items,
 	line: number,
@@ -1679,8 +1702,8 @@ end
 --- reaches furthest before it, and room after it for the one that reaches furthest after it.
 --- https://www.w3.org/TR/css-flexbox-1/#algo-cross-line
 ---
---- 9.9.2 sizes a column from the contributions of its items alone, without their baselines, and so does Chrome where the
---- column does not wrap, and for the min-content width of one that does.
+--- 9.9.2 sizes a column from the contributions of its items alone, without their baselines, and so do Chrome, WebKit and
+--- Gecko where the column does not wrap, and for the min-content width of one that does.
 --- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
 const function largestCrossSize(items: Items, first: number, last: number, withBaselines: boolean): number
 	local largest, above, below = 0, -math.huge, -math.huge
@@ -1702,8 +1725,9 @@ end
 --- https://www.w3.org/TR/css-flexbox-1/#algo-line-stretch
 --- https://www.w3.org/TR/css-align-3/#distribution-flex
 ---
---- The specification stretches lines only in a container whose cross size is definite. Chrome also stretches them to
---- the cross size that the container gets from its content and its limits, such as its minimum height, and so does Flow.
+--- The specification stretches lines only in a container whose cross size is definite. Chrome, WebKit and Gecko also
+--- stretch them to the cross size that the container gets from its content and its limits, such as its minimum height, and
+--- so does Flow.
 const function stretchLines(items: Items, lineCount: number, container: Style, gap: number, innerCross: number)
 	const keyword = KEYWORDS[container.container.alignContent]
 	if keyword ~= "stretch" and keyword ~= "normal" then
@@ -1725,76 +1749,51 @@ end
 --- 9.4. Cross Size Determination, step 11: the used cross size of each item. Stretched items fill their line.
 --- https://www.w3.org/TR/css-flexbox-1/#algo-stretch
 ---
---- The specification keeps the hypothetical cross size of the other items. In a column that wraps, Chrome fits the width of
---- an item that its content decides into its line instead, which can be wider than the room it was measured in. That
---- leaves out widths of `min-content` and `max-content`, which do not depend on the room. `isFitToLine` asks for that,
---- with `innerWidth` and `availableWidth` as for `determineColumnWidths`.
+--- The other items keep their hypothetical cross size, as in WebKit and Gecko. In a column that wraps, Chrome 156 fits an
+--- item whose content decides its width into its line instead, which can be wider than the room it was measured in.
 ---
---- An item of a row can be stretched by a height of `stretch` and still take part in baseline alignment. Chrome then
---- places it by its baseline at the stretched height, which is definite, also where it is alone in its line and where
---- the height does not change. The line keeps the cross size that the hypothetical height gave. `parentWidth` and
---- `isLineHeightDefinite` are as for the final layout of the items, which gives the same baseline.
+--- An item of a row can be stretched by a height of `stretch` and still take part in baseline alignment. Chrome,
+--- WebKit and Gecko then place it by its baseline at the stretched height, which is definite, also where it is alone in
+--- its line. As in Chrome, that includes a height that does not change, and the line keeps the cross size that the
+--- hypothetical height gave. `parentWidth` and `isLineHeightDefinite` are as for the final layout of the items, which
+--- gives the same baseline.
 const function determineUsedCrossSizes(
 	items: Items,
 	first: number,
 	last: number,
 	isRow: boolean,
 	lineCross: number,
-	isFitToLine: boolean,
-	innerWidth: number?,
 	parentWidth: number?,
 	percentHeight: number?,
-	availableWidth: number,
 	isLineHeightDefinite: boolean
 )
 	for index = first, last do
-		const sizing = items.crossSizing[index]
-		if sizing == STRETCHED then
-			const cross = math.max(
-				clamp(lineCross - items.marginCross[index], items.minCross[index], items.maxCross[index]),
-				items.insetCross[index]
-			)
-			items.grewByLine[index] = items.grewByLine[index] and cross > items.targetCross[index]
-			if isRow and items.alignsBaseline[index] then
-				const node = items.nodes[index]
-				const width = items.targetMain[index]
-				const result = Dispatch.compute(
-					node,
-					"measureBaseline",
-					true,
-					width,
-					cross,
-					isHeightDefinite(items, index, true, isLineHeightDefinite),
-					parentWidth,
-					percentHeight,
-					width,
-					cross
-				)
-				items.baseline[index] = itemBaseline(node, result.z, result.y) + items.marginStart[index].y
-			end
-			items.targetCross[index] = cross
-		elseif isFitToLine and sizing == IN_ROOM and not items.preferredCross[index] then
-			const node = items.nodes[index]
-			const margin = items.marginCross[index]
-			const minimum, maximum = items.transferredMinCross[index], items.transferredMaxCross[index]
-			const room = clamp(lineCross - margin, minimum, maximum)
-			if node._style.aspectRatio or room <= clamp(withoutInset(availableWidth, margin), minimum, maximum) then
-				continue
-			end
-			const width = Dispatch.compute(
-				node,
-				"measureWidth",
-				true,
-				nil,
-				nil,
-				true,
-				innerWidth,
-				percentHeight,
-				room,
-				math.huge
-			).x
-			items.targetCross[index] = math.max(clamp(width, minimum, maximum), items.insetCross[index])
+		if items.crossSizing[index] ~= STRETCHED then
+			continue
 		end
+		const cross = math.max(
+			clamp(lineCross - items.marginCross[index], items.minCross[index], items.maxCross[index]),
+			items.insetCross[index]
+		)
+		items.grewByLine[index] = items.grewByLine[index] and cross > items.targetCross[index]
+		if isRow and items.alignsBaseline[index] then
+			const node = items.nodes[index]
+			const width = items.targetMain[index]
+			const result = Dispatch.compute(
+				node,
+				"measureBaseline",
+				true,
+				width,
+				cross,
+				isHeightDefinite(items, index, true, isLineHeightDefinite),
+				parentWidth,
+				percentHeight,
+				width,
+				cross
+			)
+			items.baseline[index] = itemBaseline(node, result.z, result.y) + items.marginStart[index].y
+		end
+		items.targetCross[index] = cross
 	end
 end
 
@@ -1856,14 +1855,13 @@ const function alignMainAxis(
 			return freeSpace / (count + 1), gap + freeSpace / (count + 1)
 		end
 	elseif keyword == "space-around" or keyword == "space-evenly" then
-		-- Without space to distribute between items, these act as `safe center`, and `space-between` as
-		-- `safe flex-start`. https://www.w3.org/TR/css-align-3/#distribution-values
-		-- Chrome 156 lets `space-between` overflow at the end instead. Flow follows the specification, which keeps
-		-- the start of the content reachable.
+		-- Without space to distribute between items, these act as `safe center`, as in Chrome and Gecko. WebKit puts items
+		-- that do not fit at the main-start, also where the flex direction is reversed.
+		-- https://www.w3.org/TR/css-align-3/#distribution-values
 		keyword, isSafe = "center", true
-	elseif keyword == "space-between" then
-		keyword, isSafe = "flex-start", true
 	end
+	-- `space-between` acts as `flex-start` then, which can overflow the start of a reversed container, as in Chrome, WebKit
+	-- and Gecko. The specification makes that fallback safe too.
 	if isSafe and freeSpace < 0 then
 		keyword = "start"
 	end
@@ -1899,8 +1897,8 @@ const function alignCrossAxis(
 	-- baseline towards the cross-start against the cross-start of the line. That is the bottom or the right where
 	-- `wrap-reverse` or a right-to-left column puts it there, but not both.
 	-- https://www.w3.org/TR/css-flexbox-1/#valdef-align-items-baseline
-	-- Chrome measures how far the items reach with their hypothetical cross sizes, which differ from the used ones where an
-	-- item of a column that wraps is fitted into its line.
+	-- Chrome measures how far the items reach with their hypothetical cross sizes, which differ from the used ones where a
+	-- height of `stretch` stretches an item.
 	const before, after = items.lineBeforeBaseline[line], items.lineAfterBaseline[line]
 	const isBaselineAtEnd = isWrapReverse ~= isFlipped
 	for index = first, last do
@@ -1909,8 +1907,8 @@ const function alignCrossAxis(
 		items.offsetCross[index] = 0
 		if bit32.btest(auto, CROSS_BOTH) then
 			-- Step 13 of the specification makes the margin on the other side negative when the item overflows its
-			-- line. Chrome keeps auto margins at 0 then, and puts the item at the start: in a right-to-left column,
-			-- that is the right, as inline-start is there.
+			-- line. Chrome, WebKit and Gecko keep auto margins at 0 then, and put the item at the start: in a
+			-- right-to-left column, that is the right, as inline-start is there.
 			const room = math.max(freeSpace, 0)
 			items.offsetCross[index] = if isFlipped then freeSpace - room else 0
 			const share = if bit32.band(auto, CROSS_BOTH) == CROSS_BOTH then room / 2 else room
@@ -1994,8 +1992,8 @@ const function alignLines(
 	else
 		-- Without space to distribute between lines, these act as `safe center`, `space-between` as
 		-- `safe flex-start`, and `stretch` as `flex-start`. https://www.w3.org/TR/css-align-3/#distribution-values
-		-- Chrome 156 lets `space-between` overflow at the end instead. Flow follows the specification, which keeps
-		-- the start of the content reachable.
+		-- Chrome 156 and WebKit let `space-between` overflow at the end instead. Flow follows the specification and
+		-- Gecko, which keep the start of the content reachable.
 		if keyword == "space-around" or keyword == "space-evenly" then
 			keyword, isSafe = "center", true
 		elseif keyword == "space-between" then
@@ -2310,9 +2308,9 @@ const function flexbox(
 		minimum = vector.max(minimum, vector.create(minWidth or 0, minHeight or 0) + sizingInset)
 		-- The minimum wins where the two contradict each other.
 		maximum = vector.max(vector.create(maxWidth or math.huge, maxHeight or math.huge) + sizingInset, minimum)
-		-- A maximum that is not above the minimum leaves only one size. Chrome does not count a height decided that way
-		-- as definite, so percentages in the items do not resolve against it. With an aspect ratio, it limits the width
-		-- instead, and the ratio then gives a definite height, below.
+		-- A maximum that is not above the minimum leaves only one size. Chrome, WebKit and Gecko do not count a height
+		-- decided that way as definite, so percentages in the items do not resolve against it. With an aspect ratio, it
+		-- limits the width instead, and the ratio then gives a definite height, below.
 		if not width then
 			width = if styleWidth
 				then styleWidth + sizingInset.x
@@ -2476,23 +2474,30 @@ const function flexbox(
 	-- Whether the height that items get theirs from is definite: see `isHeightDefinite`.
 	const isLineHeightDefinite = definiteHeight ~= nil and not (isRow and isWrap)
 	-- Lines break against the inner main size. A column that is laid out breaks them against its height even where that
-	-- is not definite, as in Chrome, and so does one that is measured for its baseline, which has to be that of the
-	-- layout. A column that is only sized does so only where its height is definite. Otherwise it breaks them against the
-	-- height or maximum height in its style, even where the parent applies those and only asks for the size of the
-	-- content. Their percentages resolve against the height that the parent passes for them: its inner height if that is
-	-- definite, except where a column measures the height of an item. Without either, the column puts all its items in one
-	-- line. The specification breaks lines against the inner main size in any case, which is the size of the content where
-	-- that decides.
-	-- With an aspect ratio and a known width, lines break at the height that the ratio gives, also where the content then
-	-- makes the column taller than that, whether it is measured or laid out.
+	-- is not definite, as in Chrome, WebKit and Gecko, and so does one that is measured for its baseline, which has to be
+	-- that of the layout. A column that is only sized does so only where its height is definite. Otherwise it breaks
+	-- them against the height or maximum height in its style, even where the parent applies those and only asks for the
+	-- size of the content. Their percentages resolve against the height that the parent passes for them: its inner
+	-- height if that is definite, except where a column measures the height of an item. Without either, the column puts
+	-- all its items in one line. The specification breaks lines against the inner main size in any case, which is the
+	-- size of the content where that decides.
+	-- Items that all fit in a height that is not definite go into the lines that such a measurement gives, even where the
+	-- first few alone are taller, because a later one has a negative margin. So do they in Chrome, WebKit and Gecko.
+	-- WebKit and Gecko break them after all in a column that is itself an item of a column, if its height is a percentage,
+	-- or any height or the flex basis of an item. WebKit also does if its minimum or maximum height is one. Flow follows
+	-- Chrome.
+	-- With an aspect ratio and a known width, lines break at the height that the ratio gives, also where the content
+	-- then makes the column taller than that, whether it is measured or laid out.
 	const breakHeight = if not isSizeOnly or hasDefiniteHeight then height else nil
 	local columnLimit: number? = nil
+	-- Where the lines break when the content decides the height, for a column whose height comes from that.
+	local contentLimit: number? = nil
 	if isWrap and not isRow then
 		const ratio = style.aspectRatio
 		if ratio and width and percentHeight then
 			-- Its inner height if that is definite, and otherwise the one from the ratio.
 			columnLimit = percentHeight
-		elseif not breakHeight then
+		elseif not hasDefiniteHeight then
 			const sizingInset = if style.boxSizing == "content-box" then paddingBorder.y else 0
 			const minHeight = Length.resolve(style.minHeight, parentHeight) or 0
 			const maxHeight = Length.resolve(style.maxHeight, parentHeight)
@@ -2505,7 +2510,12 @@ const function flexbox(
 				limit = math.max(maxHeight, minHeight)
 			end
 			if limit then
-				columnLimit = math.max(limit + sizingInset - inset.y, 0)
+				limit = math.max(limit + sizingInset - inset.y, 0)
+			end
+			if breakHeight then
+				contentLimit = limit or math.huge
+			elseif limit then
+				columnLimit = limit
 			end
 		end
 	end
@@ -2518,11 +2528,11 @@ const function flexbox(
 	-- 9.1. Initial Setup
 	const count = generateItems(items, node, isRow, innerWidth, percentHeight, false)
 
-	-- 9.4. Cross Size Determination, step 7, comes first in columns: Chrome gives column items their widths before
-	-- their heights, which the heights of text depend on. A column that is measured for its width needs no heights,
-	-- unless it wraps and they decide how many lines it has.
+	-- 9.4. Cross Size Determination, step 7, comes first in columns: Chrome, WebKit and Gecko give column items their
+	-- widths before their heights, which the heights of text depend on. A column that is measured for its width needs no
+	-- heights, unless it wraps and they decide how many lines it has.
 	-- 9.9.2. Flex Container Intrinsic Cross Size: a column without a width is as wide as its items before they flex.
-	-- Widths that step 7 gives the items later, at their heights, do not change it, as in Chrome.
+	-- Widths that step 7 gives the items later, at their heights, do not change it, as in Chrome, WebKit and Gecko.
 	-- https://www.w3.org/TR/css-flexbox-1/#intrinsic-cross-sizes
 	local contentCross: number? = nil
 	if not isRow then
@@ -2612,14 +2622,16 @@ const function flexbox(
 					availableCross
 				)
 		else
-			-- Chrome sums the hypothetical main sizes of the items. 9.9.1 asks for their max-content contributions
-			-- instead, which would make an item with `flexBasis = 10` and `height = 50` add 50 rather than 10.
+			-- Chrome, WebKit and Gecko sum the hypothetical main sizes of the items. 9.9.1 asks for their max-content
+			-- contributions instead, which would make an item with `flexBasis = 10` and `height = 50` add 50 rather
+			-- than 10.
 			outerMain = insetMain + sumOfGaps(knownGap, count)
 			for index = 1, count do
 				outerMain += items.hypotheticalMain[index] + items.marginMain[index]
 			end
-			-- Where a column wraps, Chrome makes it as tall as its longest line, within its limits. The specification keeps
-			-- the height that the limits allow. Balanced lines without a limit are as many as `flexLineCount` asks for.
+			-- Where a column wraps, Chrome, WebKit and Gecko make it as tall as its longest line, within its limits.
+			-- The specification keeps the height that the limits allow. Balanced lines without a limit are as many as
+			-- `flexLineCount` asks for.
 			if columnLimit or (isBalance and lineCountStyle > 1) then
 				const lineCount = if isBalance
 					then collectBalancedLines(items, count, knownGap, columnLimit or math.huge, lineCountStyle)
@@ -2668,15 +2680,15 @@ const function flexbox(
 	const knownInnerWidth = if isRow then innerMain else innerWidth
 
 	-- Step 5: collects the items into lines. Lines that balance and have nothing to break against get even lengths.
-	const lineCount = if isBalance
-		then collectBalancedLines(
-			items,
-			count,
-			gap,
-			if canBreak then columnLimit or innerMain else math.huge,
-			lineCountStyle
-		)
-		else collectLines(items, count, canBreak, gap, columnLimit or innerMain)
+	const lineLimit = if canBreak then columnLimit or innerMain else math.huge
+	local lineCount = if isBalance
+		then collectBalancedLines(items, count, gap, lineLimit, lineCountStyle)
+		else collectLines(items, count, canBreak, gap, lineLimit)
+	if contentLimit and lineCount > 1 and fitsInOneLine(items, count, gap, lineLimit) then
+		lineCount = if isBalance
+			then collectBalancedLines(items, count, gap, contentLimit, lineCountStyle)
+			else collectLines(items, count, true, gap, contentLimit)
+	end
 	const lineLast = items.lineLast
 	local first = 1
 	if not isRow and not innerCross and not contentCross then
@@ -2691,7 +2703,7 @@ const function flexbox(
 			first = lineLast[line] + 1
 		end
 		-- The automatic width of a column is its fit-content width, as for a row in 9.3. Its min-content width is that of
-		-- its widest item, which can have a line of its own, as in Chrome.
+		-- its widest item, which can have a line of its own, as in Chrome, WebKit and Gecko.
 		if availableWidth < math.huge then
 			const widest = largestCrossSize(items, 1, count, false) + insetCross
 			total = math.min(total, math.max(widest, availableWidth) - insetCross)
@@ -2786,11 +2798,8 @@ const function flexbox(
 			lineLast[line],
 			isRow,
 			items.lineCross[line],
-			isWrap and not isRow,
-			innerWidth,
 			knownInnerWidth,
 			percentHeight,
-			availableCross,
 			isLineHeightDefinite
 		)
 		first = lineLast[line] + 1
@@ -2920,13 +2929,13 @@ end
 --- 4.1. Absolutely-Positioned Flex Children: the static position of an out-of-flow child is where it would be as the sole
 --- flex item of the container, in its content box, aligned on the main axis by `justify-content` and on the cross axis by
 --- its `align-self`, where `auto` takes the parent's `align-items`. Safety counts on both axes. `stretch` aligns as
---- `flex-start`, because such a child is not stretched. Distributions take their fallback alignments for a single item,
---- which are safe (CSS Box Alignment 3). https://www.w3.org/TR/css-flexbox-1/#abspos-items
---- https://www.w3.org/TR/css-align-3/#distribution-values
+--- `flex-start`, because such a child is not stretched. https://www.w3.org/TR/css-flexbox-1/#abspos-items
 ---
---- Chrome 156 ignores `safe` in `justify-content` here, and with it the safe fallbacks of the distributions. Flow follows
---- the specifications, so that the box lands where an item in flow would. See `OutOfFlow.StaticPosition` for what this
---- returns.
+--- Distributions take their fallback alignments for a single item. CSS Box Alignment 3 makes those safe, but in Chrome,
+--- WebKit and Gecko they are not, and Flow follows the browsers. An explicit `safe` in `justify-content` counts, as in the
+--- specification and WebKit. Chrome 156 and Gecko ignore it. https://www.w3.org/TR/css-align-3/#distribution-values
+---
+--- See `OutOfFlow.StaticPosition` for what this returns.
 const function staticPosition(container: Node, child: Node): (vector, vector, vector, vector)
 	const style = container._style
 	const containerStyle = style.container
@@ -2951,10 +2960,6 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	const isMainReversed = isReverse ~= isMainRtl
 	const justifyValue = containerStyle.justifyContent
 	const justify = KEYWORDS[justifyValue]
-	const isMainSafe = IS_SAFE[justifyValue]
-		or justify == "space-between"
-		or justify == "space-around"
-		or justify == "space-evenly"
 	local main = edgeOf(isMainReversed)
 	if justify == "start" then
 		main = edgeOf(isMainRtl)
@@ -2973,8 +2978,7 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 	const isCrossReversed = (flexWrap == "wrap-reverse" or flexWrap == "wrap-reverse balance") ~= isCrossRtl
 	-- CSS Box Alignment 3, align-self: `auto` behaves as the parent's `align-items`, safety included, because the
 	-- static position places the box as a flex item. https://www.w3.org/TR/css-align-3/#align-self-property
-	-- Chrome 156 takes `safe` only from the box's own `alignSelf`. Flow follows the specification, so that `auto`
-	-- means the same for a box in and out of flow.
+	-- WebKit and Gecko do the same. Chrome 156 takes `safe` only from the box's own `alignSelf`.
 	local align, isSafe = alignmentOf(child._style, style)
 	if align == "self-start" or align == "self-end" then
 		const isFlipped = not isRow and child._style.direction ~= style.direction
@@ -2991,12 +2995,13 @@ const function staticPosition(container: Node, child: Node): (vector, vector, ve
 		cross = 0.5
 	end
 
-	const safe = if isSafe then 1 else 0
-	const mainSafe = if isMainSafe then 1 else 0
+	-- A safe alignment puts a box that does not fit at the start.
+	const mainOverflow = if IS_SAFE[justifyValue] then edgeOf(isMainRtl) else main
+	const crossOverflow = if isSafe then edgeOf(isCrossRtl) else cross
 	if isRow then
-		return start, finish, vector.create(main, cross), vector.create(mainSafe, safe)
+		return start, finish, vector.create(main, cross), vector.create(mainOverflow, crossOverflow)
 	end
-	return start, finish, vector.create(cross, main), vector.create(safe, mainSafe)
+	return start, finish, vector.create(cross, main), vector.create(crossOverflow, mainOverflow)
 end
 
 --- See `Content.ScrollOrigin`.

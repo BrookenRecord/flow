@@ -1,3 +1,15 @@
+alignment.static_items_safe_flex_end_parent
+	root.children[1].children[1]: expected y -20, got 0
+	root.children[1]: expected scrollHeight 0, got 20
+alignment.static_items_safe_flex_end_root
+	root.children[1].children[1]: expected y -20, got 0
+alignment.static_safe_flex_end_row
+	root.children[1].children[1]: expected x -30, got 0
+	root.children[1]: expected scrollWidth 0, got 30
+alignment.static_self_safe_center_root
+	root.children[1].children[1]: expected y -10, got 0
+alignment.static_self_safe_flex_end_root
+	root.children[1].children[1]: expected y -20, got 0
 aspectRatio.abs_width_both_wide
 	root.children[1]: expected width 50, got 20
 	root.children[1]: expected scrollWidth 0, got 30
@@ -247,13 +259,13 @@ aspectRatio.random_980_1
 	root: expected scrollHeight 5, got 0
 balance.line_count_cross_space_wrap
 	root: expected height 20, got 30
-	root.children[1]: expected width 80, got 55
+	root.children[1]: expected width 80, got 50
 	root.children[1]: expected height 10, got 20
 	root.children[2]: expected y 10, got 20
 balance.line_count_cross_space_wrap_reverse
 	root: expected height 20, got 30
-	root.children[1]: expected x 30, got 55
-	root.children[1]: expected width 80, got 55
+	root.children[1]: expected x 30, got 60
+	root.children[1]: expected width 80, got 50
 	root.children[1]: expected height 10, got 20
 	root.children[2]: expected y 10, got 20
 balance.line_count_cross_space_wrap_reverse_balance
@@ -282,6 +294,11 @@ flex.aspect_ratio_flex_row_fill_max_height__content_box_ltr
 	root.children[1]: expected height 20, got 60
 flex.aspect_ratio_flex_row_fill_max_height__content_box_rtl
 	root.children[1]: expected height 20, got 60
+itemSizes.wrapping_column_width_80
+	root.children[2]: expected width 80, got 50
+	root.children[2].children[1]: expected width 80, got 50
+	root.children[2]: expected scrollHeight 0, got 10
+	root.children[2].children[1]: expected scrollHeight 0, got 10
 ratioItems.grow_from_border
 	root.children[1]: expected width 60, got 50
 	root.children[1]: expected height 30, got 25

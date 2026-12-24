@@ -1,5 +1,5 @@
 --- Cases that Flow is known to fail, by suite, and what each one needs. Never add a case to hide a wrong result. Where
---- Flow follows a specification that Chrome departs from, the reason says so instead.
+--- Flow follows a specification or other browsers rather than Chrome, the reason says so instead.
 ---
 --- `scrollSizes` lists cases whose scroll sizes alone differ, in the same form: the rest of each case is still compared,
 --- and its scroll sizes must still differ.
@@ -31,10 +31,22 @@ const RATIO_OWN_WIDTH = "Flow follows CSS Sizing 4, where a box with an aspect r
 const RATIO_PADDING_BASE = "Flow follows CSS Sizing 4, 4.4, where only minimum and maximum sizes pass through the "
 	.. "aspect ratio, while Chrome 156 also passes padding and border into the flex base size"
 -- CSS Box Alignment 3 and CSS Flexbox 1, 4.1: the static position of an absolute child is where it would be as the sole
--- item, so `safe` in `justify-content` keeps one that overflows at the start.
+-- item, so `safe` in `justify-content` keeps one that overflows at the start. WebKit does the same, and Gecko does not.
 -- https://www.w3.org/TR/css-align-3/#overflow-values https://www.w3.org/TR/css-flexbox-1/#abspos-items
-const STATIC_SAFE = "Flow follows CSS Box Alignment 3 and honours safe in justify-content for a static position, while "
-	.. "Chrome 156 ignores it"
+const STATIC_SAFE = "Flow follows CSS Box Alignment 3, as WebKit does, and honours safe in justify-content for a static "
+	.. "position, while Chrome 156 and Gecko ignore it"
+-- The same specification lets `safe` in `align-items` count for the children whose `align-self` is `auto`.
+-- https://www.w3.org/TR/css-align-3/#align-items-property
+const STATIC_SAFE_ITEMS = "Flow follows CSS Box Alignment 3, as WebKit and Gecko do, and honours safe in align-items for "
+	.. "a static position, while Chrome 156 honours it only in align-self"
+-- CSS Box Alignment 3, 4.4.1.2, compares the box with its inset-modified containing block, which can be much larger than
+-- its static-position rectangle. https://www.w3.org/TR/css-align-3/#auto-safety-position
+const STATIC_SAFE_AREA = "Flow follows WebKit and Gecko, where a safe alignment keeps a box in its static-position "
+	.. "rectangle, while Chrome 156 follows CSS Box Alignment 3, 4.4.1.2, and keeps it in its containing block"
+-- CSS Flexbox 1, 9.4, step 11: an item that does not stretch keeps its hypothetical cross size, which step 7 finds in the
+-- room of the container. https://www.w3.org/TR/css-flexbox-1/#algo-stretch
+const WRAPPED_COLUMN_WIDTH = "Flow follows CSS Flexbox 1, 9.4, as WebKit and Gecko do, and keeps the width that an item "
+	.. "of a wrapping column has in the container, while Chrome 156 fits it into its line"
 -- Chrome floors each derived size to its unit: in these trees 6.6640625, then 1.6640625 for a percentage of it, then
 -- 2.4921875 from the aspect ratio. The unit is 1/64 of a device pixel, and these were recorded at a device pixel ratio of
 -- 2. Chrome reports scroll sizes in whole pixels, so a box that small decides them.
@@ -88,6 +100,13 @@ const skips: { [string]: { [string]: string } } = {
 		aspect_ratio_flex_row_fill_max_height = TEXT_ITEM,
 
 		absolute_safe_justify_content_end_overflow = STATIC_SAFE,
+	},
+	alignment = {
+		static_items_safe_flex_end_parent = STATIC_SAFE_ITEMS,
+		static_items_safe_flex_end_root = STATIC_SAFE_ITEMS,
+		static_safe_flex_end_row = STATIC_SAFE,
+		static_self_safe_center_root = STATIC_SAFE_AREA,
+		static_self_safe_flex_end_root = STATIC_SAFE_AREA,
 	},
 	aspectRatio = {
 		random_2103_2 = RATIO_STRETCH,
@@ -158,6 +177,9 @@ const skips: { [string]: { [string]: string } } = {
 	balance = {
 		line_count_cross_space_wrap = LINE_COUNT_WRAP,
 		line_count_cross_space_wrap_reverse = LINE_COUNT_WRAP,
+	},
+	itemSizes = {
+		wrapping_column_width_80 = WRAPPED_COLUMN_WIDTH,
 	},
 	ratioItems = {
 		grow_from_border = RATIO_PADDING_BASE,
