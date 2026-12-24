@@ -1,5 +1,6 @@
 --- Trees for Flow's own conformance suite of used margins, which `lute run recordChrome` lays out in Chrome: those of
---- absolutely positioned boxes between insets, and `auto` margins at the end of each axis of a flex container.
+--- absolutely positioned boxes between insets, `auto` margins at the end of each axis of a flex container, and negative
+--- margins that take more than the content has.
 
 const harness = require("../harness")
 
@@ -56,6 +57,29 @@ for _, flexDirection in { "row", "column" } do
 			style[property] = value
 		end
 		add(`{flexDirection}_auto_{ends.name}`, { flexDirection = flexDirection }, style)
+	end
+end
+
+-- The content is no smaller than nothing, so the scrollbars and the padding keep their room.
+for _, flexDirection in { "row", "column" } do
+	for _, flexWrap in { "nowrap", "wrap" } do
+		const style: Style = {
+			flexDirection = flexDirection,
+			flexWrap = flexWrap,
+			overflow = "scroll",
+			scrollbarWidth = 15,
+			padding = 3,
+			maxHeight = 60,
+		}
+		const item: Style = { width = 20, height = 20, flexShrink = 0, marginRight = -30, marginBottom = -30 }
+		table.insert(trees, {
+			name = `negative_{flexDirection}_{flexWrap}`,
+			viewport = VIEWPORT,
+			input = {
+				style = { width = 200, height = 200, alignItems = "flex-start" },
+				children = { { style = style, children = { { style = item } } } },
+			},
+		})
 	end
 end
 

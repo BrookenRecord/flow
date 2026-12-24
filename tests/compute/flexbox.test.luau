@@ -3237,6 +3237,21 @@ test.suite("The scroll size of a flex container", function(suite)
 	end)
 end)
 
+test.suite("Flex containers with negative margins", function(suite)
+	-- Chrome and WebKit.
+	suite:case("keep the room of their scrollbars and padding", function(assert)
+		for _, flexDirection in { "row", "column" } :: { "row" | "column" } do
+			const item = Node.new({ width = 20, height = 20, flexShrink = 0, marginRight = -30, marginBottom = -30 })
+			const box = Node.new(
+				{ flexDirection = flexDirection, overflow = "scroll", scrollbarWidth = 15, padding = 3 },
+				{ item }
+			)
+			Flow.computeLayout(Node.new({ alignItems = "flex-start" }, { box }))
+			assert.eq({ box.layout.width, box.layout.height }, { 21, 21 })
+		end
+	end)
+end)
+
 test.suite("Flex items with an aspect ratio", function(suite)
 	-- Chrome, WebKit and Gecko.
 	suite:case("shrink from the width that a stretched height gives, whatever their maximum width", function(assert)

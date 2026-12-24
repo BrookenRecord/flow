@@ -2698,7 +2698,8 @@ const function flexbox(
 			).x
 			outerMain = math.min(outerMain, math.max(minContent, availableWidth))
 		end
-		outerMain = clamp(math.max(outerMain, knownMain or 0), minMain, maxMain)
+		-- Negative margins make the content no smaller than nothing: a scrollbar and the padding keep their room.
+		outerMain = clamp(math.max(outerMain, insetMain, knownMain or 0), minMain, maxMain)
 		innerMain = math.max(outerMain - insetMain, 0)
 	end
 	if request == (if isRow then "measureWidth" else "measureHeight") then
