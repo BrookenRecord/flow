@@ -3236,3 +3236,14 @@ test.suite("The scroll size of a flex container", function(suite)
 		assert.eq(scrollSize("visible", around), { 150, 100 })
 	end)
 end)
+
+test.suite("Flex items with an aspect ratio", function(suite)
+	-- Chrome, WebKit and Gecko.
+	suite:case("shrink from the width that a stretched height gives, whatever their maximum width", function(assert)
+		const item = Node.new({ aspectRatio = 2, maxWidth = 50, minWidth = 0 })
+		const other = Node.new({ width = 30 })
+		Flow.computeLayout(Node.new({ width = 60, height = 40 }, { item, other }), { rounding = false })
+		-- 50 at most, from a base of 80. Together with the 30 of the other item, that is 50 too much.
+		assert.that(math.abs(item.layout.width - 480 / 11) < 1 / 64, `{item.layout.width}`)
+	end)
+end)

@@ -573,7 +573,7 @@ const function generateItems(
 		const maxHeight = Length.resolve(style.maxHeight, percentHeight)
 		const lowX, lowY = (minWidth or -math.huge) + sizingInset.x, (minHeight or -math.huge) + sizingInset.y
 		const highX, highY = (maxWidth or math.huge) + sizingInset.x, (maxHeight or math.huge) + sizingInset.y
-		local transferredLowX, transferredLowY, transferredHighX, transferredHighY = lowX, lowY, highX, highY
+		local transferredLowX, transferredLowY, transferredHighX = lowX, lowY, highX
 		-- Limits pass through the aspect ratio to an axis without a size of its own, if the other has none either. A size
 		-- from the aspect ratio has the limits of the size it comes from already. As in Chrome, WebKit and Gecko, the
 		-- limits that come through the ratio apply first and those of the axis itself after them, so that these win: a
@@ -592,9 +592,8 @@ const function generateItems(
 			if maxHeight then
 				transferredHighX = clamp(maxHeight * ratio + sizingInset.x, math.max(lowX, transferredLowX), highX)
 			end
-			if maxWidth then
-				transferredHighY = clamp(maxWidth / ratio + sizingInset.y, math.max(lowY, transferredLowY), highY)
-			end
+			-- A maximum width does not pass through to the height. The width counts it already, and a stretched height
+			-- that it lowered would give the item a smaller flex base size than in Chrome, WebKit and Gecko.
 		end
 		const preferredWidth: number | false = if width then width + sizingInset.x else false
 		const preferredHeight: number | false = if height then height + sizingInset.y else false
@@ -608,7 +607,7 @@ const function generateItems(
 			items.minMain[index], items.minCross[index] = lowX, lowY
 			items.maxMain[index], items.maxCross[index] = highX, highY
 			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowX, transferredLowY
-			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighX, transferredHighY
+			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighX, highY
 		else
 			items.marginMain[index], items.marginCross[index] = margin.y, margin.x
 			items.insetMain[index], items.insetCross[index] = inset.y, inset.x
@@ -616,7 +615,7 @@ const function generateItems(
 			items.minMain[index], items.minCross[index] = lowY, lowX
 			items.maxMain[index], items.maxCross[index] = highY, highX
 			items.transferredMinMain[index], items.transferredMinCross[index] = transferredLowY, transferredLowX
-			items.transferredMaxMain[index], items.transferredMaxCross[index] = transferredHighY, transferredHighX
+			items.transferredMaxMain[index], items.transferredMaxCross[index] = highY, transferredHighX
 		end
 		const alignment = alignmentOf(style, containerStyle)
 		const hasAutoCrossMargin = bit32.btest(autoMargins, CROSS_BOTH)
