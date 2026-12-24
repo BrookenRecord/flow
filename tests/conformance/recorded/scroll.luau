@@ -646,6 +646,287 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	empty_item_no_width = {
+		children = {
+			{ children = { { height = 60, width = 0, x = 0, y = 0 } }, height = 40, width = 0, x = 0, y = 0 },
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_no_height = {
+		children = {
+			{ children = { { height = 0, width = 120, x = 0, y = 0 } }, height = 0, width = 50, x = 0, y = 0 },
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_no_width_rtl = {
+		children = {
+			{ children = { { height = 60, width = 0, x = 0, y = 0 } }, height = 40, width = 0, x = 0, y = 0 },
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_no_width_column_reverse = {
+		children = {
+			{ children = { { height = 60, width = 0, x = 0, y = -20 } }, height = 40, width = 0, x = 0, y = 0 },
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_no_width_wrap_reverse_rtl = {
+		children = {
+			{ children = { { height = 60, width = 0, x = 0, y = -20 } }, height = 40, width = 0, x = 0, y = 0 },
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_wide_row = {
+		children = {
+			{ children = { { height = 0, width = 60, x = 0, y = 0 } }, height = 0, width = 40, x = 0, y = 0 },
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_tall_row = {
+		children = {
+			{
+				children = { { height = 20, width = 0, x = 0, y = 0 } },
+				height = 0,
+				scrollHeight = 20,
+				scrollWidth = 0,
+				width = 40,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_items_wide_and_tall_row = {
+		children = {
+			{
+				children = { { height = 0, width = 60, x = 0, y = 0 }, { height = 20, width = 0, x = 60, y = 0 } },
+				height = 0,
+				scrollHeight = 20,
+				scrollWidth = 20,
+				width = 40,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_wide_column_reverse = {
+		children = {
+			{ children = { { height = 0, width = 60, x = 0, y = 0 } }, height = 0, width = 40, x = 0, y = 0 },
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_tall_column_reverse = {
+		children = {
+			{
+				children = { { height = 20, width = 0, x = 0, y = -20 } },
+				height = 0,
+				scrollHeight = 20,
+				scrollWidth = 0,
+				width = 40,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_items_wide_and_tall_column_reverse = {
+		children = {
+			{
+				children = { { height = 0, width = 60, x = 0, y = 0 }, { height = 20, width = 0, x = 0, y = -20 } },
+				height = 0,
+				scrollHeight = 20,
+				scrollWidth = 20,
+				width = 40,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_inset_static = {
+		children = {
+			{ children = { { height = 10, width = 0, x = 0, y = 0 } }, height = 20, width = 50, x = 0, y = 0 },
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_no_width_margin = {
+		children = {
+			{
+				children = { { height = 60, marginRight = 5, width = 0, x = 0, y = 0 } },
+				height = 40,
+				scrollHeight = 20,
+				scrollWidth = 5,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_no_width_margin_left = {
+		children = {
+			{
+				children = { { height = 60, marginLeft = -5, marginRight = 5, width = 0, x = -5, y = 0 } },
+				height = 40,
+				width = 0,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_content_left = {
+		children = {
+			{
+				children = {
+					{
+						children = { { height = 70, marginLeft = -10, width = 10, x = -10, y = 0 } },
+						height = 60,
+						scrollHeight = 10,
+						scrollWidth = 0,
+						width = 0,
+						x = 0,
+						y = 0,
+					},
+				},
+				height = 40,
+				scrollHeight = 20,
+				scrollWidth = 0,
+				width = 40,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_content_above = {
+		children = {
+			{
+				children = {
+					{
+						children = { { height = 10, marginTop = -10, width = 70, x = 0, y = -10 } },
+						height = 0,
+						scrollHeight = 0,
+						scrollWidth = 10,
+						width = 60,
+						x = 0,
+						y = 0,
+					},
+				},
+				height = 40,
+				scrollHeight = 0,
+				scrollWidth = 20,
+				width = 40,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_content_right_rtl = {
+		children = {
+			{
+				children = {
+					{
+						children = { { height = 70, marginRight = -10, width = 10, x = 0, y = 0 } },
+						height = 60,
+						scrollHeight = 10,
+						scrollWidth = 10,
+						width = 0,
+						x = 40,
+						y = 0,
+					},
+				},
+				height = 40,
+				scrollHeight = 20,
+				scrollWidth = 0,
+				width = 40,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	empty_item_content_above_corner_column_reverse = {
+		children = {
+			{
+				children = {
+					{
+						children = { { height = 10, width = 70, x = 0, y = 0 } },
+						height = 0,
+						marginBottom = 10,
+						scrollHeight = 10,
+						scrollWidth = 65,
+						width = 5,
+						x = 0,
+						y = 30,
+					},
+				},
+				height = 40,
+				scrollHeight = 0,
+				scrollWidth = 50,
+				width = 20,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 200,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
 	absolute_ltr = {
 		children = {
 			{

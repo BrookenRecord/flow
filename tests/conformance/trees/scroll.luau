@@ -135,7 +135,8 @@ for _, insets in { { left = 0 }, { right = 0 }, {} } :: { { [string]: number } }
 	)
 end
 
--- An empty item counts in a scroll container, with its margins, and in no other box.
+-- An empty item counts in a scroll container, with its margins, and in no other box. It counts there only if the container
+-- and the margin areas together have an area. Gecko does not count it at all.
 for _, overflow in { "visible", "hidden" } do
 	add(`empty_item_{overflow}`, box({ overflow = overflow, alignItems = "flex-start" }, { rigid(80, 0) }))
 	add(
@@ -143,6 +144,65 @@ for _, overflow in { "visible", "hidden" } do
 		box({ overflow = overflow, alignItems = "flex-start" }, { rigid(80, 0, { marginBottom = 30 }) })
 	)
 end
+
+const EMPTY = { overflow = "hidden", width = 0, height = 40, alignItems = "flex-start" }
+add("empty_item_no_width", box(EMPTY, { rigid(0, 60) }))
+add("empty_item_no_height", box({ overflow = "hidden", height = "auto" }, { rigid(120, 0) }))
+for _, style in { { direction = "rtl" }, { flexDirection = "column-reverse" } } :: { Style } do
+	const reversed = table.clone(EMPTY) :: Style
+	for property, value in style do
+		reversed[property] = value
+	end
+	add(`empty_item_no_width_{if style.direction then "rtl" else "column_reverse"}`, box(reversed, { rigid(0, 60) }))
+end
+add(
+	"empty_item_no_width_wrap_reverse_rtl",
+	box({
+		overflow = "hidden",
+		direction = "rtl",
+		flexWrap = "wrap-reverse",
+		width = 0,
+		height = 40,
+	}, { rigid(0, 60) })
+)
+for _, flexDirection in { "row", "column-reverse" } do
+	const flat =
+		{ overflow = "hidden", width = 40, height = 0, alignItems = "flex-start", flexDirection = flexDirection }
+	const name = string.gsub(flexDirection, "-", "_")
+	add(`empty_item_wide_{name}`, box(flat, { rigid(60, 0) }))
+	add(`empty_item_tall_{name}`, box(flat, { rigid(0, 20) }))
+	add(`empty_items_wide_and_tall_{name}`, box(flat, { rigid(60, 0), rigid(0, 20) }))
+end
+add("empty_item_inset_static", box({ overflow = "hidden" }, { rigid(0, 10, { left = -80, top = -40 }) }))
+add("empty_item_no_width_margin", box(EMPTY, { rigid(0, 60, { marginRight = 5 }) }))
+add("empty_item_no_width_margin_left", box(EMPTY, { rigid(0, 60, { marginLeft = -5, marginRight = 5 }) }))
+
+-- What sticks out of an empty item before the corner that a scroll container is scrolled from does not count.
+const function emptyItem(style: Style, child: harness.Input): harness.Input
+	return { style = style, children = { child } }
+end
+const CLIPPED = { overflow = "hidden", width = 40, height = 40, alignItems = "flex-start" }
+add(
+	"empty_item_content_left",
+	box(CLIPPED, { emptyItem({ width = 0, height = 60 }, rigid(10, 70, { marginLeft = -10 })) })
+)
+add(
+	"empty_item_content_above",
+	box(CLIPPED, { emptyItem({ width = 60, height = 0, flexShrink = 0 }, rigid(70, 10, { marginTop = -10 })) })
+)
+add(
+	"empty_item_content_right_rtl",
+	box({ overflow = "hidden", direction = "rtl", width = 40, height = 40 }, {
+		emptyItem({ width = 0, height = 60 }, rigid(10, 70, { marginRight = -10 })),
+	})
+)
+
+add(
+	"empty_item_content_above_corner_column_reverse",
+	box({ overflow = "hidden", width = 20, height = 40, flexDirection = "column-reverse", alignItems = "flex-start" }, {
+		emptyItem({ width = 5, height = 0, flexShrink = 0, marginBottom = 10 }, rigid(70, 10)),
+	})
+)
 
 -- An absolutely positioned box counts in its containing block, and not in the boxes between.
 for _, direction in { "ltr", "rtl" } do

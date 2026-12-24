@@ -3057,3 +3057,182 @@ test.suite("Flexbox order", function(suite)
 		assert.eq(boxesOf(ordered), boxesOf(plain))
 	end)
 end)
+
+test.suite("The scroll size of a flex container", function(suite)
+	--- The scroll width and height of a box of 100 by 100 around `child`.
+	const function scrollSize(overflow: "visible" | "hidden", child: Flow.Node): { number }
+		const box = Node.new({ width = 100, height = 100, overflow = overflow, alignItems = "flex-start" }, { child })
+		Flow.computeLayout(box)
+		return { box.layout.scrollWidth, box.layout.scrollHeight }
+	end
+
+	-- All numbers are those of Chrome, WebKit and Gecko, which agree on them.
+	suite:case("leaves out an item without an area, unless something sticks out of it", function(assert)
+		const style: Flow.StyleInput = { width = 150, height = 0, flexShrink = 0, alignItems = "flex-start" }
+		assert.eq(scrollSize("visible", Node.new(style)), { 100, 100 })
+		assert.eq(scrollSize("visible", Node.new(style, { Node.new({ width = 10, height = 10 }) })), { 150, 100 })
+	end)
+
+	suite:case("counts the margin area of an item where it was before its relative offset", function(assert)
+		const empty = Node.new({ width = 50, height = 0, position = "relative", top = 150 })
+		assert.eq(scrollSize("hidden", empty), { 100, 100 })
+		const moved = Node.new({
+			width = 50,
+			height = 10,
+			flexShrink = 0,
+			position = "relative",
+			left = -20,
+			marginRight = 60,
+		})
+		assert.eq(scrollSize("hidden", moved), { 110, 100 })
+	end)
+
+	suite:case("counts the padding after an item only where it was before its relative offset", function(assert)
+		const function moved(marginRight: number, paddingRight: number, width: number): { number }
+			const item = Node.new({
+				width = width,
+				height = 10,
+				flexShrink = 0,
+				position = "relative",
+				left = 20,
+				marginRight = marginRight,
+			})
+			const box = Node.new(
+				{ width = 100, height = 100, overflow = "hidden", paddingRight = paddingRight },
+				{ item }
+			)
+			Flow.computeLayout(box)
+			return { box.layout.scrollWidth, box.layout.scrollHeight }
+		end
+		assert.eq(moved(0, 10, 90), { 110, 100 })
+		assert.eq(moved(-7, 10, 110), { 130, 100 })
+	end)
+
+	-- Chrome, WebKit and Gecko.
+	suite:case("leaves out an item without an area in a container without one", function(assert)
+		const function sizeOf(style: Flow.StyleInput, child: Flow.StyleInput): { number }
+			const box = Node.new(style, { Node.new(child) })
+			Flow.computeLayout(Node.new({ alignItems = "flex-start" }, { box }))
+			return { box.layout.scrollWidth, box.layout.scrollHeight }
+		end
+		assert.eq(sizeOf({ width = 0, height = 40, overflow = "hidden" }, { height = 60 }), { 0, 40 })
+		assert.eq(sizeOf({ width = 10, overflow = "hidden" }, { minWidth = 120 }), { 10, 0 })
+	end)
+
+	-- Chrome, WebKit and Gecko.
+	suite:case("counts an item without an area where its margin gives the container one", function(assert)
+		const item = Node.new({ width = 0, height = 60, flexShrink = 0, marginLeft = 6 })
+		const box = Node.new({ width = 0, height = 40, flexDirection = "row-reverse", overflow = "hidden" }, { item })
+		Flow.computeLayout(box)
+		assert.eq({ box.layout.scrollWidth, box.layout.scrollHeight }, { 6, 60 })
+	end)
+
+	-- Chrome and WebKit.
+	suite:case("leaves out what sticks out of an item entirely before the corner", function(assert)
+		const content = Node.new({ width = 10, height = 170, flexShrink = 0, marginLeft = -10 })
+		assert.eq(scrollSize("hidden", Node.new({ width = 0, height = 160 }, { content })), { 100, 160 })
+		-- Gecko counts what ends at the corner.
+		const above = Node.new({ width = 170, height = 10, flexShrink = 0, marginTop = -10 })
+		assert.eq(scrollSize("hidden", Node.new({ width = 5, height = 0 }, { above })), { 100, 100 })
+		-- Chrome. WebKit and Gecko count it below a reversed column.
+		const below = Node.new({ width = 170, height = 10, flexShrink = 0 })
+		const reversed = Node.new({
+			width = 100,
+			height = 100,
+			flexDirection = "column-reverse",
+			alignItems = "flex-start",
+			overflow = "hidden",
+		}, { Node.new({ width = 5, height = 0 }, { below }) })
+		Flow.computeLayout(reversed)
+		assert.eq({ reversed.layout.scrollWidth, reversed.layout.scrollHeight }, { 100, 100 })
+	end)
+
+	-- Chrome and WebKit. Gecko does not count an item without an area at all.
+	suite:case("ends the margin area of an item without an area where a negative margin puts it", function(assert)
+		const empty = Node.new({ width = 130, height = 0, flexShrink = 0, marginRight = -20 })
+		assert.eq(scrollSize("hidden", empty), { 110, 100 })
+	end)
+
+	suite:case("counts the margins of a relative item where its offset puts them, too", function(assert)
+		-- WebKit and Gecko. Chrome counts them only where the item was.
+		const right =
+			Node.new({ width = 90, height = 10, flexShrink = 0, position = "relative", left = 20, marginRight = 7 })
+		assert.eq(scrollSize("hidden", right), { 117, 100 })
+		-- Gecko, which treats both sides alike.
+		const left =
+			Node.new({ width = 90, height = 10, flexShrink = 0, position = "relative", right = 20, marginLeft = 7 })
+		const reversed = Node.new(
+			{ width = 100, height = 100, flexDirection = "row-reverse", overflow = "hidden" },
+			{ left }
+		)
+		Flow.computeLayout(reversed)
+		assert.eq({ reversed.layout.scrollWidth, reversed.layout.scrollHeight }, { 117, 100 })
+	end)
+
+	suite:case("counts a relative item where it was, also without margins", function(assert)
+		-- Gecko. Chrome and WebKit count only the box here, which its offset puts inside the container.
+		const item = Node.new({ width = 200, height = 10, flexShrink = 0, position = "relative", left = -150 })
+		assert.eq(scrollSize("visible", item), { 200, 100 })
+	end)
+
+	suite:case("counts the margins of every item, also next to a relative one", function(assert)
+		for _, direction in { "ltr", "rtl" } :: { "ltr" | "rtl" } do
+			const wide = Node.new({
+				width = 30,
+				height = 10,
+				marginLeft = if direction == "rtl" then 90 else 0,
+				marginRight = if direction == "ltr" then 90 else 0,
+			})
+			const moved = Node.new({ width = 10, height = 10, position = "relative", left = 1 })
+			const box = Node.new({
+				width = 100,
+				height = 100,
+				direction = direction,
+				flexDirection = "column",
+				alignItems = "flex-start",
+				overflow = "hidden",
+			}, { wide, moved })
+			Flow.computeLayout(box)
+			assert.eq({ box.layout.scrollWidth, box.layout.scrollHeight }, { 120, 100 })
+		end
+	end)
+
+	suite:case("leaves out the margins of items further down", function(assert)
+		for _, overflow in { "visible", "hidden" } :: { "visible" | "hidden" } do
+			const item = Node.new({ width = 40, height = 10, flexShrink = 0, marginRight = 100 })
+			const inner = Node.new({ width = 50, height = 50, flexShrink = 0 }, { item })
+			assert.eq(scrollSize(overflow, inner), { 100, 100 })
+		end
+	end)
+
+	-- Chrome and WebKit. Gecko was only seen with scrollbars that take no room.
+	suite:case("leaves out padding that a scrollbar leaves no room for", function(assert)
+		const child = Node.new({ position = "absolute", width = 5, height = 5 })
+		const box = Node.new(
+			{ width = 30, height = 30, paddingLeft = 20, paddingRight = 10, overflow = "scroll", scrollbarWidth = 15 },
+			{ child }
+		)
+		Flow.computeLayout(box)
+		assert.eq({ box.layout.scrollWidth, box.layout.scrollHeight }, { 15, 15 })
+	end)
+
+	suite:case("leaves out the scrollbar of a reversed right-to-left row", function(assert)
+		const box = Node.new({
+			width = 60,
+			height = 50,
+			direction = "rtl",
+			flexDirection = "row-reverse",
+			overflow = "scroll",
+			scrollbarWidth = 15,
+		}, { Node.new({ width = 10, height = 10 }) })
+		Flow.computeLayout(box)
+		assert.eq({ box.layout.scrollWidth, box.layout.scrollHeight }, { 45, 35 })
+	end)
+
+	suite:case("counts what sticks out of an absolute box without an area", function(assert)
+		const content = Node.new({ width = 10, height = 10, flexShrink = 0, marginLeft = -140 })
+		const empty = Node.new({ position = "absolute", left = 150, width = 0, height = 0 }, { content })
+		const around = Node.new({ position = "relative", width = 20, height = 20 }, { empty })
+		assert.eq(scrollSize("visible", around), { 150, 100 })
+	end)
+end)

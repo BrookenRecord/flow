@@ -653,7 +653,7 @@ const function addOverflow(container: Node, box: Node, location: vector, area: v
 		boxStart = vector.min((box._overflowStart + box._borderStart) * visible, vector.zero)
 		boxEnd = vector.max((box._overflowEnd + box._borderStart) * visible, size)
 	end
-	if boxEnd.x <= 0 or boxEnd.y <= 0 then
+	if boxEnd.x <= boxStart.x or boxEnd.y <= boxStart.y then
 		return
 	end
 	boxStart += location

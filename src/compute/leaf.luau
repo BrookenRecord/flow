@@ -270,6 +270,8 @@ const function leaf(
 	node._borderStart = borderStart
 	node._borderEnd = borderEnd
 	node._scrollbarSize = scrollbarSize
+	node._marginAreaStart = vector.zero
+	node._marginAreaEnd = vector.zero
 
 	-- Content starts after the padding on the side where its lines start. Only a scroll container can also be scrolled to
 	-- the padding after the content.
