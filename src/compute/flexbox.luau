@@ -1744,6 +1744,31 @@ const function stretchLines(items: Items, lineCount: number, container: Style, g
 	end
 end
 
+--- The width that an item of a column stretches to in a column that does not wrap. Limits of its height pass through an
+--- aspect ratio to the limits that its width does not have itself, and so can make the item narrower or wider than the
+--- line. They do so also where the item has a height of its own. WebKit and Gecko do this. Chrome 156 does not.
+--- https://www.w3.org/TR/css-sizing-4/#aspect-ratio-size-transfers
+---
+--- A minimum height counts whatever height the item ends up with, as in Gecko. Where the item is taller, WebKit passes the
+--- height that it has through the ratio instead.
+---
+--- Where the width has a limit of its own, one of the same kind that comes through the ratio does not count, as in the
+--- specification, Chrome and WebKit. In Gecko the stricter one applies.
+const function stretchedWidth(items: Items, index: number, ratio: number, room: number, percentHeight: number?): number
+	local minimum, maximum = items.minCross[index], items.maxCross[index]
+	const minHeight, maxHeight, inset = items.minMain[index], items.maxMain[index], items.insetMain[index]
+	-- A percentage that does not resolve is a minimum of 0, but not a definite one, and only those pass through.
+	const isMinimumDefinite = Length.resolve(items.nodes[index]._style.minHeight, percentHeight) ~= nil
+	-- As for the height itself, a minimum wins over a maximum, and the padding and border over both.
+	if minimum == -math.huge and isMinimumDefinite then
+		minimum = math.min(transfer(items, index, true, false, ratio, math.max(minHeight, inset)), maximum)
+	end
+	if maximum == math.huge and maxHeight ~= math.huge then
+		maximum = transfer(items, index, true, false, ratio, math.max(maxHeight, minHeight, inset))
+	end
+	return clamp(room, minimum, maximum)
+end
+
 --- 9.4. Cross Size Determination, step 11: the used cross size of each item. Stretched items fill their line.
 --- https://www.w3.org/TR/css-flexbox-1/#algo-stretch
 ---
@@ -1760,6 +1785,7 @@ const function determineUsedCrossSizes(
 	first: number,
 	last: number,
 	isRow: boolean,
+	isWrap: boolean,
 	lineCross: number,
 	parentWidth: number?,
 	percentHeight: number?,
@@ -1769,8 +1795,19 @@ const function determineUsedCrossSizes(
 		if items.crossSizing[index] ~= STRETCHED then
 			continue
 		end
+		const room = lineCross - items.marginCross[index]
+		const style = items.nodes[index]._style
+		const ratio = style.aspectRatio
+		-- In a column that wraps, only WebKit passes a maximum height through, and a line is never narrower than a minimum
+		-- that passes through. In a row, only WebKit passes limits of the width through. With a width of `stretch`, Flow
+		-- gives the item the width of the line, as Chrome does. WebKit and Gecko pass the limits through there too.
 		const cross = math.max(
-			clamp(lineCross - items.marginCross[index], items.minCross[index], items.maxCross[index]),
+			if ratio
+					and not isRow
+					and not isWrap
+					and style.width == AUTO
+				then stretchedWidth(items, index, ratio, room, percentHeight)
+				else clamp(room, items.minCross[index], items.maxCross[index]),
 			items.insetCross[index]
 		)
 		items.grewByLine[index] = items.grewByLine[index] and cross > items.targetCross[index]
@@ -2827,6 +2864,7 @@ const function flexbox(
 			first,
 			lineLast[line],
 			isRow,
+			isWrap,
 			items.lineCross[line],
 			knownInnerWidth,
 			percentHeight,

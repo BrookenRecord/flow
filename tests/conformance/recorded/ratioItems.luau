@@ -697,6 +697,112 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	stretched_width_minimum_height = {
+		children = {
+			{ children = { { height = 20, width = 30, x = 0, y = 0 } }, height = 20, width = 30, x = 0, y = 0 },
+		},
+		height = 20,
+		width = 30,
+		x = 0,
+		y = 0,
+	},
+	stretched_width_maximum_height = {
+		children = {
+			{ children = { { height = 20, width = 200, x = 0, y = 0 } }, height = 20, width = 200, x = 0, y = 0 },
+		},
+		height = 20,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	stretched_width_minimum_above_height = {
+		children = {
+			{ children = { { height = 20, width = 30, x = 0, y = 0 } }, height = 20, width = 30, x = 0, y = 0 },
+		},
+		height = 20,
+		width = 30,
+		x = 0,
+		y = 0,
+	},
+	stretched_width_maximum_above_height = {
+		children = {
+			{ children = { { height = 10, width = 200, x = 0, y = 0 } }, height = 10, width = 200, x = 0, y = 0 },
+		},
+		height = 10,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	stretched_width_maximum_below_padding = {
+		children = {
+			{
+				children = { { height = 30, paddingTop = 30, width = 200, x = 0, y = 0 } },
+				height = 30,
+				width = 200,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 30,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	stretched_width_own_minimum = {
+		children = {
+			{
+				children = { { height = 20, width = 40, x = 0, y = 0 } },
+				height = 20,
+				scrollHeight = 0,
+				scrollWidth = 10,
+				width = 30,
+				x = 0,
+				y = 0,
+			},
+		},
+		height = 20,
+		scrollHeight = 0,
+		scrollWidth = 10,
+		width = 30,
+		x = 0,
+		y = 0,
+	},
+	stretched_width_own_maximum = {
+		children = {
+			{ children = { { height = 20, width = 100, x = 0, y = 0 } }, height = 20, width = 200, x = 0, y = 0 },
+		},
+		height = 20,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	stretched_width_grown = {
+		children = {
+			{ children = { { height = 60, width = 30, x = 0, y = 0 } }, height = 60, width = 30, x = 0, y = 0 },
+		},
+		height = 60,
+		width = 30,
+		x = 0,
+		y = 0,
+	},
+	stretched_width_wrapping = {
+		children = {
+			{ children = { { height = 20, width = 200, x = 0, y = 0 } }, height = 20, width = 200, x = 0, y = 0 },
+		},
+		height = 20,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
+	stretched_width_keyword = {
+		children = {
+			{ children = { { height = 20, width = 200, x = 0, y = 0 } }, height = 20, width = 200, x = 0, y = 0 },
+		},
+		height = 20,
+		width = 200,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts
