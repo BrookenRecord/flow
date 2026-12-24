@@ -3270,4 +3270,11 @@ test.suite("Flex items with an aspect ratio", function(suite)
 		assert.eq({ row.layout.width, row.layout.height }, { 10, 5 })
 		assert.eq({ item.layout.width, item.layout.height }, { 10, 5 })
 	end)
+
+	-- WebKit and Gecko. Chrome gives the item the width that the ratio gives from its height.
+	suite:case("keep a content width in a column where they shrink", function(assert)
+		const item = label({ aspectRatio = 1, width = "max-content", minHeight = 0 }, "HHHHH")
+		Flow.computeLayout(Node.new({ flexDirection = "column", width = 200, height = 20 }, { item }))
+		assert.eq({ item.layout.width, item.layout.height }, { 50, 20 })
+	end)
 end)
