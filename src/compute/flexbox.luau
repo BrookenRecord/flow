@@ -1361,6 +1361,11 @@ const function balanceSizes(sizes: { read number }, limit: number, gap: number, 
 	return counts
 end
 
+-- A limit that changes an item's size by less than this does not violate it: the two are the same but for the 32 bits
+-- that some of the sizes were stored in. Browsers have no such differences, because their sizes are whole numbers of a
+-- larger unit, such as 1/64 px in Chrome.
+const LEAST_VIOLATION = 1 / 1024
+
 --- 9.7. Resolving Flexible Lengths: grows or shrinks the items of a line to fill the main size of the container.
 --- https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths
 const function resolveFlexibleLengths(items: Items, first: number, last: number, gap: number, innerMain: number)
@@ -1431,8 +1436,10 @@ const function resolveFlexibleLengths(items: Items, first: number, last: number,
 			end
 			const clamped = clamp(size, items.usedMinMain[index], items.maxMain[index])
 			targetMain[index] = clamped
-			violation[index] = clamped - size
-			totalViolation += clamped - size
+			const change = clamped - size
+			const itemViolation = if math.abs(change) < LEAST_VIOLATION then 0 else change
+			violation[index] = itemViolation
+			totalViolation += itemViolation
 		end
 
 		-- e. Freeze over-flexed items.

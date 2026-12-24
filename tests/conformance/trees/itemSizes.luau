@@ -1,5 +1,5 @@
 --- Trees for Flow's own conformance suite of the sizes and lines of flex items, which `lute run recordChrome` lays out in
---- Chrome: columns that wrap.
+--- Chrome: columns that wrap, and items that flex by very little.
 
 const harness = require("../harness")
 
@@ -58,5 +58,14 @@ for _, height in { "auto", 20 } do
 		},
 	})
 end
+
+-- The padding of the second item is as large as the size that it shrinks to, up to the precision of its sizes.
+add("minimum_at_flexed_size", {
+	style = { columnGap = 5, paddingRight = 1, width = 10 },
+	children = {
+		{ style = { flexShrink = 0.25, width = "50%" } },
+		{ style = { paddingRight = "10%", width = "10%" } },
+	},
+})
 
 return trees

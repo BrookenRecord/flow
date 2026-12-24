@@ -107,6 +107,17 @@ const layouts: { [string]: harness.Expected } = {
 		x = 0,
 		y = 0,
 	},
+	minimum_at_flexed_size = {
+		children = {
+			{ height = 0, width = 3.1015625, x = 0, y = 0 },
+			{ height = 0, paddingRight = 0.89843799999999996, width = 0.8984375, x = 8.1015625, y = 0 },
+		},
+		height = 0,
+		paddingRight = 1,
+		width = 10,
+		x = 0,
+		y = 0,
+	},
 }
 
 return layouts

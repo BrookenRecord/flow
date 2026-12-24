@@ -607,6 +607,19 @@ test.suite("Flexbox details", function(suite)
 		end
 	end)
 
+	suite:case("not take the precision of a size for one that its minimum changed", function(assert)
+		-- The padding of the second item, which it cannot shrink below, is its width, but for the 32 bits of the padding.
+		-- Were it frozen before the first, that would have a flex factor of 0.25 to itself, and shrink by less.
+		const row = layOut({
+			style = { columnGap = 5, paddingRight = 1, width = 10 },
+			children = {
+				{ style = { flexShrink = 0.25, width = "50%" } },
+				{ style = { paddingRight = "10%", width = "10%" } },
+			},
+		})
+		assert.eq({ math.round(row[2][3] * 1000), math.round(row[3][3] * 1000) }, { 3100, 900 })
+	end)
+
 	suite:case("treat a percentage minimum of an unknown size as 0", function(assert)
 		assert.eq(
 			layOut({
