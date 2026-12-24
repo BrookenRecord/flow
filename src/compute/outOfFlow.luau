@@ -167,7 +167,7 @@ const function insetModified(
 		finish = staticEnd
 	else
 		const center = (staticStart + staticEnd) / 2
-		if math.abs(center) <= math.abs(size - center) then
+		if math.abs(center) < math.abs(size - center) then
 			finish = 2 * center
 		else
 			start = 2 * center - size

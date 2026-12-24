@@ -1035,4 +1035,12 @@ test.suite("Out-of-flow boxes with sizing keywords", function(suite)
 		Flow.computeLayout(root, { rounding = false })
 		assert.eq(boxesOf(root), { { 0, 0, 200, 50 }, { 0, 0, 60, 10 }, { 0, 20, 30, 20 }, { 0, 40, 25, 10 } })
 	end)
+
+	-- Chrome, WebKit and Gecko.
+	suite:case("give a centered box no room where its containing block has no size", function(assert)
+		const box = label({ position = "absolute" }, "HH H")
+		const item = Node.new({ marginLeft = 50, width = 20, flexShrink = 0, justifyContent = "center" }, { box })
+		Flow.computeLayout(Node.new(nil, { Node.new({ position = "relative", width = 0, height = 0 }, { item }) }))
+		assert.eq(boxOf(box), { 0, 0, 20, 20 })
+	end)
 end)
